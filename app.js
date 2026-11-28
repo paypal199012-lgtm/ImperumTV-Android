@@ -1625,8 +1625,12 @@
             for (var i = 0; i < this.stalls.length; i++) if (now - this.stalls[i] < 120000) keep.push(this.stalls[i]);
             this.stalls = keep;
             var w = this.waiting();
-            if (w > 3000 || keep.length >= 2) return 'bad';
-            if (keep.length === 1 || w > 1000) return 'mid';
+            if (w > 3000) return 'bad';
+            if (w > 1000) return 'mid';
+            // Läuft das Bild wieder ruhig, gleich wieder „gut“ zeigen (nicht erst nach 2 Minuten)
+            var calm = keep.length ? now - keep[keep.length - 1] : Infinity;
+            if (keep.length >= 2 && calm < 20000) return 'bad';
+            if (keep.length && calm < 45000) return 'mid';
             return this.started ? 'good' : 'wait';
         },
         mbit: function () {
