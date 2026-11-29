@@ -9,7 +9,7 @@ html, body {
     background: #0f1115;
 }
 /* Hinter der Oberfläche liegt das Videobild: html selbst muss durchsichtig sein */
-html { background: transparent; }
+html { background: transparent; touch-action: manipulation; }   /* Handy: Tippen ohne Wartezeit (kein Doppeltipp-Zoom) */
 /* Mac mit Maus: keine Bildlaufleiste der ganzen Seite (grauer Balken unten) */
 html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
 body {
