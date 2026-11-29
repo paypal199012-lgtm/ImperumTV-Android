@@ -15291,7 +15291,23 @@
     };
     /** Hänger mitzählen: 3 in 5 Minuten → Ersatzsender versuchen */
     PlayerScreen.prototype.noteStall = function () {
-        if (this.kind !== 'live') return false;
+        if (this.kind !== 'live') {
+            // Film/Folge: Bild bleibt wiederholt stehen (z. B. große MKV-Dateien, 30+ Mbit/s) → mit VLC an derselben Stelle weiter
+            var nowV = Date.now();
+            this.vodStalls = (this.vodStalls || []).filter(function (t) { return nowV - t < 180000; });
+            this.vodStalls.push(nowV);
+            if (this.vodStalls.length >= 2 && this.vlcFor !== this.index && AB && AB.setNextEngine && AB.hasVlc &&
+                (function () { try { return AB.hasVlc() && !(AB.usingVlc && AB.usingVlc()); } catch (e) { return false; } })()) {
+                this.vlcFor = this.index; this.vodStalls = [];
+                try { var posS = Player.current(); if (posS > 5) this.startAt = posS; } catch (eS) { /* von vorn */ }
+                this.vlcNow();
+                Report.stall(this.item(), 'Bild stand mehrfach – automatisch mit VLC weiter', this.openedAt);
+                toast(T("Wird mit VLC abgespielt …"), 3500);
+                this.start();
+                return true;
+            }
+            return false;
+        }
         var now = Date.now();
         this.stallLog = (this.stallLog || []).filter(function (t) { return now - t < 300000; });
         this.stallLog.push(now);
