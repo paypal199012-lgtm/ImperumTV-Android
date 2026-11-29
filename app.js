@@ -1651,15 +1651,18 @@
         modeLabel: function (m) { m = m || this.mode(); return m === 'problems' ? T("Nur bei Problemen") : m === 'off' ? T("Aus") : T("Immer"); },
         nextMode: function () { var m = this.mode(); Storage.set('netq', m === 'always' ? 'problems' : m === 'problems' ? 'off' : 'always'); return this.modeLabel(); },
         reset: function () { this.stalls = []; this.since = 0; this.started = false; },
+        /** Gespult/gesprungen: das Nachladen danach ist kein Verbindungsproblem */
+        quietUntil: 0,
+        seek: function () { this.quietUntil = Date.now() + 8000; },
         onBuffer: function (on) {
             var now = Date.now();
             if (on) { if (!this.since) this.since = now; return; }
-            if (this.since && this.started && now - this.since > 700) this.stalls.push(now);
+            if (this.since && this.started && now - this.since > 700 && now > this.quietUntil) this.stalls.push(now);
             this.since = 0;
             this.started = true;
         },
         /** Wie lange hängt das Bild gerade schon (ms, 0 = läuft) */
-        waiting: function () { return this.since && this.started ? Date.now() - this.since : 0; },
+        waiting: function () { return this.since && this.started && Date.now() > this.quietUntil ? Date.now() - this.since : 0; },
         level: function () {
             var now = Date.now(), keep = [];
             for (var i = 0; i < this.stalls.length; i++) if (now - this.stalls[i] < 120000) keep.push(this.stalls[i]);
@@ -1669,8 +1672,8 @@
             if (w > 1000) return 'mid';
             // Läuft das Bild wieder ruhig, gleich wieder „gut“ zeigen (nicht erst nach 2 Minuten)
             var calm = keep.length ? now - keep[keep.length - 1] : Infinity;
-            if (keep.length >= 2 && calm < 20000) return 'bad';
-            if (keep.length && calm < 45000) return 'mid';
+            if (keep.length >= 2 && calm < 12000) return 'bad';
+            if (keep.length && calm < 25000) return 'mid';
             return this.started ? 'good' : 'wait';
         },
         mbit: function () {
@@ -5794,6 +5797,7 @@
         /** Zu einer festen Stelle springen (Sekunden) */
         seekTo: function (sec) {
             sec = Math.max(0, sec);
+            try { NetQ.seek(); } catch (eN) { /* egal */ }
             if (this.android) {
                 if (AB.seekTo) AB.seekTo(sec); else AB.seekBy(sec - AB.position());
                 return;
@@ -5812,6 +5816,7 @@
         },
 
         seekBy: function (sec) {
+            try { NetQ.seek(); } catch (eN) { /* egal */ }
             if (this.android) { AB.seekBy(sec); return; }
             if (this.tizen) {
                 try {
@@ -15868,7 +15873,11 @@
      */
     PlayerScreen.prototype.scrub = function (dir, step) {
         var self = this, now = Date.now(), dur = Player.duration();
-        if (!this.scrubT) { this.scrubFrom = Player.current(); this.scrubTo = this.scrubFrom; this.scrubN = 0; }
+        if (!dur) dur = this.lastDur || 0;
+        if (!this.scrubT) {
+            var held = this.seekHold && Date.now() < this.seekHold.until ? this.seekHold.to : 0;
+            this.scrubFrom = held || Player.current() || this.lastPos || 0; this.scrubTo = this.scrubFrom; this.scrubN = 0;
+        }
         clearTimeout(this.scrubT);
         this.scrubN = (this.scrubDir === dir && now - (this.scrubAt || 0) < 900) ? this.scrubN + 1 : 0;
         this.scrubDir = dir; this.scrubAt = now;
@@ -15878,6 +15887,7 @@
         this.drawScrub();
         this.scrubT = setTimeout(function () {
             self.scrubT = null;
+            self.seekHold = { to: self.scrubTo, until: Date.now() + 12000 };
             Player.seekTo(self.scrubTo);
             if (self.scrubPill) self.scrubPill.classList.add('hidden');
             self.updateBar();
@@ -15887,7 +15897,7 @@
     };
     PlayerScreen.prototype.drawScrub = function () {
         if (!this.barFill) return;
-        var dur = Player.duration(), to = this.scrubTo, diff = to - this.scrubFrom;
+        var dur = Player.duration() || this.lastDur || 0, to = this.scrubTo, diff = to - this.scrubFrom;
         this.barFill.style.width = (dur > 0 ? Math.min(100, to / dur * 100) : 0) + '%';
         this.timeLeft.textContent = fmtTime(to);
         this.timeRight.textContent = dur > 0 ? '-' + fmtTime(dur - to) : '';
@@ -15907,6 +15917,12 @@
         }
         if (!this.barFill || this.scrubT) return;           // beim Spulen zeigt die Leiste das Ziel
         var cur = Player.current(), dur = Player.duration();
+        // Direkt nach dem Sprung meldet der Player kurz 0 (lädt nach): bis er am Ziel ist, das Ziel zeigen
+        var hold = this.seekHold;
+        if (hold && Date.now() < hold.until && Math.abs(cur - hold.to) > 20) cur = hold.to;
+        else if (hold && Math.abs(cur - hold.to) <= 20) this.seekHold = null;
+        if (dur > 0) this.lastDur = dur; else dur = this.lastDur || 0;
+        if (cur > 0) this.lastPos = cur;
         this.barFill.style.width = (dur > 0 ? Math.min(100, cur / dur * 100) : 0) + '%';
         this.timeLeft.textContent = fmtTime(cur);
         this.timeRight.textContent = dur > 0 ? '-' + fmtTime(dur - cur) : '';
