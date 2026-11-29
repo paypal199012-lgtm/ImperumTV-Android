@@ -1351,7 +1351,7 @@ body:not(.clock-on) #sleepbadge { right: 40px; }
 .live-b .col-info { left: 1000px; right: 40px; }
 .live-b .preview-box { left: 0; top: 10px; width: 880px; height: 495px; border-radius: 14px; overflow: hidden; border: 2px solid rgba(217,176,102,.6); }
 .live-b .preview-box.empty { background: rgba(10,12,16,.9); }
-.live-b .preview-placeholder { top: 170px; }
+.live-b .preview-placeholder { top: 24%; }   /* Prozent: bei kleinerer Vorschau nicht über dem Sendernamen */
 .pv-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 28px 22px; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
 .pv-title { display: flex; align-items: center; font-size: 32px; font-weight: bold; }
 .pv-now { font-size: 23px; color: #f4dc9e; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1768,18 +1768,18 @@ body.preview-mode #app::before, body.video-mode #app::before { display: none; }
 .fb-lg.lg-WWE { background: #2b2b2b; border: 1px solid #c9a227; } .fb-time.fb-open { font-size: 20px; color: #a7a39a; }
 
 /* iPhone: linke Spalten breiter und Zeilen höher, damit man beim Tippen nicht daneben trifft */
-body.ios.wide .col-cats { width: 600px; }
-body.ios.wide .col-list { left: 600px; }
-body.ios.wide .col-grid { left: 600px; }
-body.ios.wide .live-b .col-cats { left: 20px; width: 600px; }
-body.ios.wide .live-b .col-list { left: 640px; width: 840px; }
-body.ios .col-cats .cat { padding-top: 22px; padding-bottom: 22px; margin: 7px 0; font-size: 29px; line-height: 33px; }
-body.ios .live-b .cat { font-size: 30px; line-height: 34px; padding: 22px 20px; }
-body.ios .live-b .cat .cat-n { font-size: 22px; }
-body.ios .live-b .row.lv { height: 122px; margin: 7px 4px; }
-body.ios .live-b .row.lv .rn { font-size: 30px; line-height: 36px; }
-body.ios .live-b .row.lv .logo { width: 100px; height: 64px; }
-body.ios .lv-act { padding: 12px 16px; margin-right: 10px; font-size: 21px; white-space: nowrap; }
+body.ios:not(.mac).wide .col-cats { width: 600px; }
+body.ios:not(.mac).wide .col-list { left: 600px; }
+body.ios:not(.mac).wide .col-grid { left: 600px; }
+body.ios:not(.mac).wide .live-b .col-cats { left: 20px; width: 600px; }
+body.ios:not(.mac).wide .live-b .col-list { left: 640px; width: 840px; }
+body.ios:not(.mac) .col-cats .cat { padding-top: 22px; padding-bottom: 22px; margin: 7px 0; font-size: 29px; line-height: 33px; }
+body.ios:not(.mac) .live-b .cat { font-size: 30px; line-height: 34px; padding: 22px 20px; }
+body.ios:not(.mac) .live-b .cat .cat-n { font-size: 22px; }
+body.ios:not(.mac) .live-b .row.lv { height: 122px; margin: 7px 4px; }
+body.ios:not(.mac) .live-b .row.lv .rn { font-size: 30px; line-height: 36px; }
+body.ios:not(.mac) .live-b .row.lv .logo { width: 100px; height: 64px; }
+body.ios:not(.mac) .lv-act { padding: 12px 16px; margin-right: 10px; font-size: 21px; white-space: nowrap; }
 
 /* Wiedergabeliste wartet auf Freischaltung durch den Support */
 .pl-card.pl-wait { opacity: .75; border-style: dashed; }
@@ -2065,7 +2065,7 @@ body.oldstick #app.anim-in *, body.lite #app.anim-in * { -webkit-animation: none
 .cu-row.focused .cu-desc { white-space: normal; }
 .lv-act { white-space: nowrap; }
 .lv-acts.five .lv-act { padding: 14px 15px; margin-right: 9px; font-size: 21px; }
-body.ios .lv-acts.five .lv-act { padding: 12px 10px; margin-right: 7px; font-size: 19px; }
+body.ios:not(.mac) .lv-acts.five .lv-act { padding: 12px 10px; margin-right: 7px; font-size: 19px; }
 
 /* Serien: Besetzung mit Fotos unter den Knöpfen */
 .detail.s1 .s1-castrow { margin-top: 4px; }
