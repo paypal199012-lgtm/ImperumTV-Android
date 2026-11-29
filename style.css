@@ -2244,4 +2244,13 @@ body .mv-cell.press, body .mv-cell.focused.press { -webkit-animation: none !impo
     font-size: 26px; font-weight: 800; padding: 8px 18px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
 .pb-scrub::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -8px; border: 8px solid transparent; border-bottom: 0; border-top-color: #f4dc9e; }
 .pb-scrub.hidden { display: none; }
+/* Leiste ansteuerbar (Filme/Serien): markiert = dicker, Punkt an der Stelle, Hinweis darüber */
+.pb-bar.pb-seek { cursor: pointer; }
+.pb-bar.pb-seek.focused { height: 12px; box-shadow: 0 0 0 3px rgba(244,220,158,.35); }
+.pb-bar.pb-seek.focused .bar { height: 12px; background: #f4dc9e; }
+.pb-bar.pb-seek.focused .bar::after { content: ''; position: absolute; right: -11px; top: 50%; width: 24px; height: 24px; margin-top: -12px; border-radius: 50%;
+    background: #fff; box-shadow: 0 0 0 4px rgba(244,220,158,.5); }
+.pb-bar.pb-seek .pb-tip { bottom: 26px; left: auto; right: 0; transform: none; -webkit-transform: none; }
+.pb-bar.pb-seek.focused .pb-tip { display: block; }
+.pb-bar.pb-seek.focused.scrubbing .pb-tip { display: none; }
 
