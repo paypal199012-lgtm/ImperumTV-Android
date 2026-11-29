@@ -14806,6 +14806,7 @@
         document.body.classList.add('video-mode');
         this.ui = $('#player-ui');
         this.ui.classList.remove('hidden');
+        if (this.kind !== 'live') this.focusKey = 'pl-play';   // Film/Folge startet mit Fokus auf Pause/Play (nicht auf Spulen/Zurück)
         this.start();
         this.showOverlay(this.kind === 'live' ? 2000 : 0);   // Sender gewählt: Name kurz zeigen, dann freies Bild
         var self = this;
@@ -15611,7 +15612,8 @@
             var bar = h('div', 'pl-bar pb-bar pb-seek'); this.barFill = h('div', 'bar'); bar.appendChild(this.barFill);
             // Spulen: Knopf „Spulen“ bringt auf die Leiste, dort ◀ ▶ spulen, OK springt sofort, ▲ ▼ / Zurück wieder zu den Knöpfen
             bar.appendChild(h('span', 'pb-tip', T("◀ ▶ spulen · OK springen")));
-            focusable(bar, 'pl-seek', function () { self.scrubNow(); self.leaveSeek(); }, 'pbseek');
+            // nur ansteuerbar, wenn man spulen will – sonst landet der Fokus beim Start nie auf der Leiste
+            if (this.seekWanted) focusable(bar, 'pl-seek', function () { self.scrubNow(); self.leaveSeek(); }, 'pbseek');
             info.appendChild(bar);
             var times = h('div', 'pb-next pb-times');
             this.timeLeft = h('span', null, '0:00');
@@ -15645,7 +15647,7 @@
                 this.behindPill.textContent = '⏱ ' + Math.round(this.behindMs() / 1000) + ' s hinter live';
             }
         } else {
-            btn('pl-seekbtn', '⇆', T("Spulen"), function () { var sk = Focus.byKey('pl-seek'); if (sk) Focus.set(sk); });
+            btn('pl-seekbtn', '⇆', T("Spulen"), function () { self.seekWanted = true; });   // danach zeichnet die Leiste neu und markiert den Balken
             btn('pl-rw', '«', T("10 s zurück"), function () { self.scrub(-1); });
             btn('pl-play', playing ? '❚❚' : '▶', playing ? T("Pause") : T("Weiter"), function () { Player.toggle(); self.renderOverlay(); });
             btn('pl-ff', '»', T("10 s vor"), function () { self.scrub(1); });
@@ -15728,6 +15730,9 @@
         }
         ui.appendChild(banner);
 
+        // Auf die Leiste nur, wenn man selbst spulen wollte (Knopf „Spulen“ oder ◀ ▶) – sonst startet alles ganz normal auf Pause/Play
+        if (this.seekWanted) focusedKey = 'pl-seek';
+        else if (focusedKey === 'pl-seek') focusedKey = 'pl-play';
         var target = Focus.byKey(focusedKey) || Focus.byKey('pl-play') || Focus.byKey('pl-list') || buttons.firstChild;
         if (target) Focus.set(target);
         if (this.scrubT) this.drawScrub(); else this.updateBar();     // gerade am Spulen: Ziel zeigen (nicht auf 0)
@@ -15901,8 +15906,10 @@
     };
     /** Von der Leiste zurück zum Knopf „Spulen“ */
     PlayerScreen.prototype.leaveSeek = function () {
+        this.seekWanted = false;
         var b = Focus.byKey('pl-seekbtn') || Focus.byKey('pl-play');
         if (b) Focus.set(b);
+        this.showOverlay();                             // neu zeichnen: Balken ist dann wieder nicht ansteuerbar
     };
     /** OK auf der Leiste: nicht warten, sofort ans Ziel springen */
     PlayerScreen.prototype.scrubNow = function () {
@@ -15962,6 +15969,7 @@
     };
     PlayerScreen.prototype.hideOverlay = function () {
         if (Nav.top() !== this) { this.overlay = false; return; }   // nicht den Fokus anderer Bildschirme löschen
+        this.seekWanted = false;
         if (!Player.isPlaying() && Player.tizen) {      // Bei Pause stehen lassen
             var self = this;
             clearTimeout(this.hideTimer);
@@ -16105,8 +16113,8 @@
         if (!this.overlay) {
             if (k === KEY.ENTER) { if (live && this.items.length > 1) this.openZap(); else this.showOverlay(); return true; }
             if (!live && (k === KEY.LEFT || k === KEY.RIGHT)) {
+                this.seekWanted = true;
                 this.showOverlay();
-                var sk = Focus.byKey('pl-seek'); if (sk) Focus.set(sk);
                 this.scrub(k === KEY.RIGHT ? 1 : -1); return true;
             }
             if (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN) { this.showOverlay(); return true; }
