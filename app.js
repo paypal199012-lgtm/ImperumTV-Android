@@ -12348,8 +12348,10 @@
             row.appendChild(tv);
             list.appendChild(focusable(row, 'fbm-' + m.id, function () { self.open(m); }, 'fblist'));
         });
-        list.appendChild(h('div', 'fb-src', self.sport === 'fb' ? T("Daten: OpenLigaDB · Football data provided by the Football-Data.org API · API-Football")
-            : self.sport === 'del' ? T("Daten: OpenLigaDB") : self.sport === 'ice' ? T("Daten: TheSportsDB (ohne Gewähr)") : self.sport === 'wwe' ? T("WWE-Termine ohne Gewähr") : T("Daten: ESPN (ohne Gewähr)")));
+        // Quelle laut Website: TheSportsDB (fällt sie aus, liefert die Website die bisherigen Quellen)
+        var src = d.src === 'tsdb' ? T("Daten: TheSportsDB (ohne Gewähr)") : self.sport === 'fb' ? T("Daten: OpenLigaDB · Football data provided by the Football-Data.org API · API-Football")
+            : self.sport === 'del' ? T("Daten: OpenLigaDB") : T("Daten: ESPN (ohne Gewähr)");
+        list.appendChild(h('div', 'fb-src', self.sport === 'wwe' ? T("WWE-Termine ohne Gewähr") : src));
         // Event-Sender mit beiden Vereinen im Namen eintragen (braucht kein Programm).
         // Die Suche geht durch die ganze Senderliste: in kleinen Häppchen, damit die Fernbedienung nicht hängt
         // (beim ersten Mal sonst mehrere Sekunden auf dem Fire TV Stick). Schon gesuchte Spiele kommen sofort.
