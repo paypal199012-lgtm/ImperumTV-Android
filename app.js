@@ -15637,9 +15637,9 @@
                 this.behindPill.textContent = '⏱ ' + Math.round(this.behindMs() / 1000) + ' s hinter live';
             }
         } else {
-            btn('pl-rw', '«', T("10 s zurück"), function () { Player.seekBy(-10); });
+            btn('pl-rw', '«', T("10 s zurück"), function () { self.scrub(-1); });
             btn('pl-play', playing ? '❚❚' : '▶', playing ? T("Pause") : T("Weiter"), function () { Player.toggle(); self.renderOverlay(); });
-            btn('pl-ff', '»', T("10 s vor"), function () { Player.seekBy(10); });
+            btn('pl-ff', '»', T("10 s vor"), function () { self.scrub(1); });
             if (this.kind === 'episode' && this.index < this.items.length - 1) {
                 btn('pl-nextep', '»|', T("Nächste Folge"), function () { self.goNext(); });
             }
@@ -15861,13 +15861,51 @@
         buttons.push({ label: T("Abbrechen"), action: function () { self.showOverlay(); } });
         Modal.open(Tf("Aufnehmen: {0}", [ch.name]), this.nowTitle ? Tf("Jetzt: {0}", [this.nowTitle]) : '', buttons);
     };
+    /**
+     * Spulen (Filme/Serien): Tastendrücke sammeln statt jedes Mal sofort zu springen – erst wenn man kurz loslässt,
+     * springt der Player einmal ans Ziel. Hält man die Taste, werden die Schritte größer (10 s → 30 s → 1 Min → 2 Min).
+     * Spart bei Anbietern das ständige Neu-Laden (vorher bei jedem Druck) und geht viel schneller.
+     */
+    PlayerScreen.prototype.scrub = function (dir, step) {
+        var self = this, now = Date.now(), dur = Player.duration();
+        if (!this.scrubT) { this.scrubFrom = Player.current(); this.scrubTo = this.scrubFrom; this.scrubN = 0; }
+        clearTimeout(this.scrubT);
+        this.scrubN = (this.scrubDir === dir && now - (this.scrubAt || 0) < 900) ? this.scrubN + 1 : 0;
+        this.scrubDir = dir; this.scrubAt = now;
+        var n = this.scrubN, st = step || (n < 3 ? 10 : n < 8 ? 30 : n < 14 ? 60 : 120);
+        this.scrubTo = Math.max(0, this.scrubTo + dir * st);
+        if (dur > 0) this.scrubTo = Math.min(this.scrubTo, Math.max(0, dur - 3));
+        this.drawScrub();
+        this.scrubT = setTimeout(function () {
+            self.scrubT = null;
+            Player.seekTo(self.scrubTo);
+            if (self.scrubPill) self.scrubPill.classList.add('hidden');
+            self.updateBar();
+        }, 700);
+        clearTimeout(this.hideTimer);
+        this.hideTimer = setTimeout(function () { if (!self.scrubT) self.hideOverlay(); }, 5000);
+    };
+    PlayerScreen.prototype.drawScrub = function () {
+        if (!this.barFill) return;
+        var dur = Player.duration(), to = this.scrubTo, diff = to - this.scrubFrom;
+        this.barFill.style.width = (dur > 0 ? Math.min(100, to / dur * 100) : 0) + '%';
+        this.timeLeft.textContent = fmtTime(to);
+        this.timeRight.textContent = dur > 0 ? '-' + fmtTime(dur - to) : '';
+        var bar = this.barFill.parentNode;
+        if (!this.scrubPill || !bar.contains(this.scrubPill)) { this.scrubPill = h('div', 'pb-scrub'); bar.appendChild(this.scrubPill); }
+        this.scrubPill.classList.remove('hidden');
+        this.scrubPill.textContent = (diff >= 0 ? '» +' : '« −') + fmtTime(Math.abs(diff)) + '   ' + fmtTime(to);
+        this.scrubPill.style.left = (dur > 0 ? Math.min(100, to / dur * 100) : 0) + '%';
+        bar.classList.add('scrubbing');
+    };
     PlayerScreen.prototype.updateBar = function () {
+        if (this.barFill && !this.scrubT) { var pb = this.barFill.parentNode; if (pb) pb.classList.remove('scrubbing'); }
         if (this.kind === 'live') {
             var cur = this.liveFill && this.epgNow();
             if (cur && cur.end > cur.start) this.liveFill.style.width = Math.max(0, Math.min(100, (Date.now() - cur.start) / (cur.end - cur.start) * 100)) + '%';
             return;
         }
-        if (!this.barFill) return;
+        if (!this.barFill || this.scrubT) return;           // beim Spulen zeigt die Leiste das Ziel
         var cur = Player.current(), dur = Player.duration();
         this.barFill.style.width = (dur > 0 ? Math.min(100, cur / dur * 100) : 0) + '%';
         this.timeLeft.textContent = fmtTime(cur);
@@ -16016,19 +16054,21 @@
         if (k === KEY.CH_DOWN || (live && k === KEY.DOWN && !this.overlay)) { this.step(1); return true; }
         if (live && this.overlay && (k === KEY.UP || k === KEY.DOWN)) { this.step(k === KEY.UP ? -1 : 1); return true; }
         if (k === KEY.PLAY || k === KEY.PAUSE || k === KEY.PLAYPAUSE) { Player.toggle(); this.showOverlay(); return true; }
-        if (k === KEY.FF) { Player.seekBy(30); this.showOverlay(); return true; }
-        if (k === KEY.RW) { Player.seekBy(-30); this.showOverlay(); return true; }
+        if (k === KEY.FF) { if (live) Player.seekBy(30); else this.scrub(1, 30); this.showOverlay(); return true; }
+        if (k === KEY.RW) { if (live) Player.seekBy(-30); else this.scrub(-1, 30); this.showOverlay(); return true; }
         if (k === KEY.STOP) { this.close(); return true; }
         if (k === KEY.GREEN) { this.trackMenu('audio'); return true; }
         if (k === KEY.BLUE) { this.trackMenu('text'); return true; }
 
+        // Gerade gespult: weitere Links/Rechts spulen weiter (statt in der Leiste die Knöpfe zu wechseln)
+        if (!live && this.overlay && (k === KEY.LEFT || k === KEY.RIGHT) && Date.now() - (this.scrubAt || 0) < 1500) { this.scrub(k === KEY.RIGHT ? 1 : -1); return true; }
         if (!this.overlay && this.pop) {
             if (k === KEY.ENTER) { if (this.pop === 'intro') this.skipIntro(); else this.goNext(); return true; }
             if (this.pop === 'next' && (k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE)) { this.cancelNext(); return true; }
         }
         if (!this.overlay) {
             if (k === KEY.ENTER) { if (live && this.items.length > 1) this.openZap(); else this.showOverlay(); return true; }
-            if (!live && (k === KEY.LEFT || k === KEY.RIGHT)) { Player.seekBy(k === KEY.RIGHT ? 10 : -10); this.showOverlay(); return true; }
+            if (!live && (k === KEY.LEFT || k === KEY.RIGHT)) { this.showOverlay(); this.scrub(k === KEY.RIGHT ? 1 : -1); return true; }
             if (k === KEY.LEFT || k === KEY.RIGHT || k === KEY.UP || k === KEY.DOWN) { this.showOverlay(); return true; }
             return false;   // Zurück-Taste → Nav.back()
         }

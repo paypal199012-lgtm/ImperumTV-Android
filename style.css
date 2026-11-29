@@ -2233,4 +2233,15 @@ body .mv-cell.press, body .mv-cell.focused.press { -webkit-animation: none !impo
     background: linear-gradient(90deg, #f4dc9e 0, #f4dc9e var(--p, 100%), rgba(255,255,255,.25) var(--p, 100%)); }
 .pb-vol-range::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 6px rgba(0,0,0,.5); }
 .pb-vol-n { min-width: 64px; font-size: 19px; font-weight: 700; color: #d8d2c4; text-align: right; }
+/* Spulen: Ziel über der Leiste (erst nach kurzem Loslassen wird gesprungen) */
+.pb-bar { position: relative; }
+.pb-bar.scrubbing { height: 10px; }
+.pb-bar.scrubbing .bar { background: #f4dc9e; height: 10px; }
+.pb-bar.scrubbing .bar::after { content: ''; position: absolute; right: -9px; top: 50%; width: 22px; height: 22px; margin-top: -11px; border-radius: 50%;
+    background: #fff; box-shadow: 0 0 0 4px rgba(244,220,158,.45); }
+.pb-bar .bar { position: relative; }
+.pb-scrub { position: absolute; bottom: 22px; transform: translateX(-50%); white-space: nowrap; background: #f4dc9e; color: #1a1408;
+    font-size: 26px; font-weight: 800; padding: 8px 18px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+.pb-scrub::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -8px; border: 8px solid transparent; border-bottom: 0; border-top-color: #f4dc9e; }
+.pb-scrub.hidden { display: none; }
 
