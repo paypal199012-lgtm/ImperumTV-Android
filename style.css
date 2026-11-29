@@ -2220,3 +2220,15 @@ body .mv-cell.press, body .mv-cell.focused.press { -webkit-animation: none !impo
 .mv-cell.mv-show.mv-audio .mv-snd { margin-right: 10px; }
 .mv-cell.mv-show:not(.mv-audio) .mv-snd { display: none; }
 .mv-cell.empty .mv-lab { display: none; }
+/* Mac: Lautstärke-Regler in der Player-Leiste */
+.pb-vol { display: inline-flex; align-items: center; gap: 12px; vertical-align: middle; height: 66px; margin: 0 5px 0 14px; padding: 0 20px 0 8px;
+    border-radius: 33px; background: rgba(255,255,255,.13); color: #eee; }
+.pb-vol-ic { width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.pb-vol-ic:hover { background: rgba(255,255,255,.14); }
+.pb-vol-ic svg { width: 30px; height: 30px; }
+.pb-vol.muted .pb-vol-ic { color: #ff9a8f; }
+.pb-vol-range { -webkit-appearance: none; appearance: none; width: 190px; height: 8px; border-radius: 4px; outline: none; cursor: pointer; margin: 0;
+    background: linear-gradient(90deg, #f4dc9e 0, #f4dc9e var(--p, 100%), rgba(255,255,255,.25) var(--p, 100%)); }
+.pb-vol-range::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 6px rgba(0,0,0,.5); }
+.pb-vol-n { min-width: 64px; font-size: 19px; font-weight: 700; color: #d8d2c4; text-align: right; }
+
