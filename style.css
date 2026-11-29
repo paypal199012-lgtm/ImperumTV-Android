@@ -10,6 +10,8 @@ html, body {
 }
 /* Hinter der Oberfläche liegt das Videobild: html selbst muss durchsichtig sein */
 html { background: transparent; }
+/* Mac mit Maus: keine Bildlaufleiste der ganzen Seite (grauer Balken unten) */
+html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
 body {
     background: linear-gradient(135deg, #1d1a17, #0c0d10);
     color: #f2efe8;
