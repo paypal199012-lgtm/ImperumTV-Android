@@ -4748,7 +4748,7 @@
         },
         LEAGUES: [['', T("Alle")], ['BL1', 'Bundesliga'], ['BL2', '2. Liga'], ['DFB', 'DFB-Pokal'], ['CL', 'Champions League'], ['EL', 'Europa League'], ['ECL', 'Conference L.'], ['PL', 'Premier League'], ['SA', 'Serie A'], ['SB', 'Serie B'], ['PD', 'LaLiga'], ['FL1', 'Ligue 1']],
         SHORT: { BL1: 'BL', BL2: '2.BL', DFB: 'POK', CL: 'CL', EL: 'EL', ECL: 'ECL', PL: 'PL', SA: 'SA', SB: 'SB', PD: 'LL', FL1: 'L1' },
-        STOP: { 'club': 1, 'real': 1, 'borussia': 1, 'united': 1, 'city': 1, 'sporting': 1, 'athletic': 1, 'atletico': 1, 'olympique': 1, 'stade': 1, 'calcio': 1, 'football': 1, 'fussball': 1, 'hotspur': 1, 'albion': 1, 'wanderers': 1, 'deportivo': 1, 'racing': 1, 'union': 1, 'saint': 1, 'paris': 1, 'germain': 1, 'munchen': 1, 'internazionale': 1, 'milano': 1, 'town': 1, 'county': 1, 'rovers': 1, 'villa': 1, 'palace': 1, 'forest': 1, 'ham': 1, 'hove': 1, 'sport': 1, 'sports': 1, 'verein': 1, 'olympic': 1, 'dynamo': 1, 'calcio': 1, 'balompie': 1, 'futbol': 1 },
+        STOP: { 'women': 1, 'womens': 1, 'ladies': 1, 'damen': 1, 'frauen': 1, 'hockey': 1, 'eishockey': 1, 'icehockey': 1, 'junior': 1, 'juniors': 1, 'club': 1, 'real': 1, 'borussia': 1, 'united': 1, 'city': 1, 'sporting': 1, 'athletic': 1, 'atletico': 1, 'olympique': 1, 'stade': 1, 'calcio': 1, 'football': 1, 'fussball': 1, 'hotspur': 1, 'albion': 1, 'wanderers': 1, 'deportivo': 1, 'racing': 1, 'union': 1, 'saint': 1, 'paris': 1, 'germain': 1, 'munchen': 1, 'internazionale': 1, 'milano': 1, 'town': 1, 'county': 1, 'rovers': 1, 'villa': 1, 'palace': 1, 'forest': 1, 'ham': 1, 'hove': 1, 'sport': 1, 'sports': 1, 'verein': 1, 'olympic': 1, 'dynamo': 1, 'calcio': 1, 'balompie': 1, 'futbol': 1 },
         data: null, at: 0, pending: null, searchSeq: 0, searchCb: {},
         load: function (force) {
             var self = this;
@@ -12336,7 +12336,7 @@
                 teams.appendChild(side(m.a, false));
             }
             row.appendChild(teams);
-            var stTxt = live ? ({ PAUSED: 'HALBZEIT', EXTRA_TIME: Tf("VERLÄNGERUNG{0}", [m.mn ? ' ' + m.mn : '']), PENALTY_SHOOTOUT: 'ELFMETER', SUSPENDED: 'UNTERBROCHEN' }[m.s] || (m.mn ? 'LIVE ' + m.mn : 'LIVE'))
+            var stTxt = live ? ({ PAUSED: self.sport === 'fb' ? 'HALBZEIT' : 'PAUSE', EXTRA_TIME: Tf("VERLÄNGERUNG{0}", [m.mn ? ' ' + m.mn : '']), PENALTY_SHOOTOUT: self.sport === 'fb' ? 'ELFMETER' : 'PENALTYS', SUSPENDED: 'UNTERBROCHEN' }[m.s] || (m.mn ? 'LIVE ' + m.mn : 'LIVE'))
                 : (m.s === 'FINISHED' || m.s === 'AWARDED') ? T("Ende") : m.s === 'POSTPONED' ? 'verlegt' : '';
             var stEl = h('div', 'fb-state' + (live ? ' live' : ''));
             if (stTxt) stEl.appendChild(h('span', 'fb-pill' + (m.s === 'PAUSED' ? ' ht' : live ? ' lv' : ' end'), live && m.s !== 'PAUSED' ? '● ' + stTxt : stTxt));
