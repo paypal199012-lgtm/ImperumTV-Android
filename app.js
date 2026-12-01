@@ -9459,6 +9459,12 @@
             error: function (msg) {
                 // Verbindung beim Anbieter noch belegt (z. B. gerade App neu geöffnet): nicht andere Qualitäten durchprobieren
                 // (das öffnet nur weitere Verbindungen), sondern kurz warten und denselben Sender noch einmal
+                if (SURFACE_RE.test(msg || '') && (self.surfN || 0) < 2) {
+                    self.surfN = (self.surfN || 0) + 1;
+                    clearTimeout(self.busyT);
+                    self.busyT = setTimeout(function () { if (Nav.top() === self && self.pvCur === ch) self.startPreview(ch, true); }, 800);
+                    return;
+                }
                 if (BUSY_RE.test(msg || '')) {
                     self.busyN = (self.busyN || 0) + 1;
                     if (self.busyN <= 6) {
@@ -9471,7 +9477,7 @@
                 }
                 if (!self.previewNext(ch, Tf("Fehler{0}", [msg ? ': ' + msg : '']), true)) toast(Tf("Vorschau nicht verfügbar: {0}", [ch.name]));
             },
-            ready: function () { self.busyN = 0; clearTimeout(self.pvT); Player.applyPreferences(); Watch.set(Watch.of('preview', ch.name)); },
+            ready: function () { self.busyN = 0; self.surfN = 0; clearTimeout(self.pvT); Player.applyPreferences(); Watch.set(Watch.of('preview', ch.name)); },
             notice: function (msg) { if (/^Bild hing/.test(msg || '')) Report.stall(ch, 'Vorschau: Bild stand still – Sender automatisch neu geöffnet'); },
             stall: function (msg) { Report.stall(ch, 'Vorschau: ' + msg); },
             blank: function (what) { self.previewNoPicture(ch, what); },
@@ -15423,7 +15429,16 @@
         return true;
     };
     var BUSY_RE = /\b(407|456|458|460|461)\b|PROXY_AUTH/i;
+    // Gerät hat die Bildfläche nicht rechtzeitig freigegeben (schwache Boxen): kein echter Fehler – einfach neu starten
+    var SURFACE_RE = /Detaching surface|ERROR_CODE_TIMEOUT/i;
     PlayerScreen.prototype.onError = function (msg) {
+        if (SURFACE_RE.test(msg || '') && (this.surfN || 0) < 2) {
+            this.surfN = (this.surfN || 0) + 1;
+            if (this.kind !== 'live' && this.startAt == null) { var bpS = Math.max(Player.current() || 0, this.lastTime || 0); if (bpS >= 5) this.startAt = bpS; }
+            var meS = this, atS = this.index;
+            setTimeout(function () { if (Nav.top() === meS && meS.index === atS) meS.start(); }, 800);
+            return;
+        }
         var it = this.item(), self = this;
         if (Net.check()) { this.netWait = true; return; }    // Internet weg: Meldung oben, weiter geht es, wenn es zurück ist
         if (Net.backAt && Date.now() - Net.backAt < 4000) return;   // alter Fehler aus der Zeit ohne Internet: Neustart läuft schon

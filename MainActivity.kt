@@ -589,6 +589,9 @@ class MainActivity : Activity() {
             .setLoadControl(loadControl)
             // Während der Wiedergabe WLAN-Stromsparen aus (Fire TV/Boxen drosseln sonst das WLAN → Hänger)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // Schwache Geräte geben die Bildfläche beim Umschalten (Vorschau ↔ Vollbild) manchmal zu langsam frei:
+            // Standard 2 s → „Detaching surface timed out“. Mehr Zeit lassen statt mit Fehler abzubrechen.
+            .setDetachSurfaceTimeoutMs(8_000)
             .build()
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
