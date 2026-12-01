@@ -2170,6 +2170,8 @@ class MainActivity : Activity() {
             getSharedPreferences("imptv_native", Context.MODE_PRIVATE).edit()
                 .putString("tunnel", if (mode == "off") "off" else "auto")
                 .putBoolean("tunnelBroken", false).apply()
+            // Sofort wirksam (vorher erst nach App-Neustart)
+            handler.post { applyTunnel(tunnelWanted()) }
         }
 
         @JavascriptInterface
