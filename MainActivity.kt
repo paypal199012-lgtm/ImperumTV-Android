@@ -1751,6 +1751,17 @@ class MainActivity : Activity() {
         placeView(playerView, x, y, w, h)
     }
 
+    /** Bild ausblenden, OHNE die Bildfläche zu zerstören: winzig klein außerhalb des Bildschirms parken.
+     *  Bei GONE/INVISIBLE wird die Fläche zerstört – manche Boxen (z. B. Amlogic/Formuler) geben den Decoder
+     *  dann nicht rechtzeitig frei → „Detaching surface timed out“. */
+    private fun parkVideo() {
+        val lp = FrameLayout.LayoutParams(1, 1)
+        lp.leftMargin = -4
+        lp.topMargin = -4
+        playerView.layoutParams = lp
+        playerView.visibility = View.VISIBLE
+    }
+
     // ---------- Fernhilfe: Videobild ----------
     private var frameBusy = false
     private fun frameDone(b64: String) {
@@ -2361,7 +2372,7 @@ class MainActivity : Activity() {
                 if (useVlc) {
                     player.stop()
                     player.clearMediaItems()
-                    playerView.visibility = View.GONE
+                    parkVideo()
                     placeView(vlc.view(root), x, y, w, h)
                     vlc.open(url, true, prefs.getString("buffer", "normal") ?: "normal")
                     updateCache()
@@ -2387,7 +2398,7 @@ class MainActivity : Activity() {
                 try {
                     // Normaler Player aus: die Fenster brauchen die Decoder
                     if (currentUrl.isNotEmpty()) {
-                        player.stop(); player.clearMediaItems(); playerView.visibility = View.GONE
+                        player.stop(); player.clearMediaItems(); parkVideo()
                         vlc.stop(); useVlc = false; currentUrl = ""; updateCache()
                     }
                     mv().open(i, url, x, y, w, h)
@@ -2417,7 +2428,7 @@ class MainActivity : Activity() {
             handler.post {
                 player.stop()
                 player.clearMediaItems()
-                playerView.visibility = View.GONE
+                parkVideo()
                 vlc.stop()
                 useVlc = false
                 currentUrl = ""

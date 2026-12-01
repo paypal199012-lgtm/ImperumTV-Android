@@ -9461,7 +9461,7 @@
                 // (das öffnet nur weitere Verbindungen), sondern kurz warten und denselben Sender noch einmal
                 if (SURFACE_RE.test(msg || '') && (self.surfN || 0) < 2) {
                     self.surfN = (self.surfN || 0) + 1;
-                    surfaceHung(ch);
+                    surfaceHung(ch, self.surfN, true);
                     clearTimeout(self.busyT);
                     self.busyT = setTimeout(function () { if (Nav.top() === self && self.pvCur === ch) self.startPreview(ch, true); }, 800);
                     return;
@@ -15432,19 +15432,20 @@
     var BUSY_RE = /\b(407|456|458|460|461)\b|PROXY_AUTH/i;
     // Gerät hat die Bildfläche nicht rechtzeitig freigegeben (schwache Boxen): kein echter Fehler – einfach neu starten
     var SURFACE_RE = /Detaching surface|ERROR_CODE_TIMEOUT/i;
-    /** Bildfläche hing: liegt fast immer an der „direkten Bildausgabe“ (Tunneling) des Geräts – dann auf diesem Gerät abschalten */
-    function surfaceHung(item) {
+    /** Bildfläche hing schon einmal: Live-Sender beim zweiten Versuch mit VLC öffnen (eigene Bildfläche, anderer Decoder-Weg) */
+    function surfaceHung(item, n, live) {
+        if (n < 2 || !live) return;
         try {
-            if (AB && AB.getTunnel && AB.setTunnel && AB.getTunnel() === 'auto') {
-                AB.setTunnel('off');
-                Report.stall(item, 'Bildfläche hing (Detaching surface timed out) – direkte Bildausgabe auf diesem Gerät automatisch abgeschaltet');
+            if (AB && AB.setNextEngine && AB.hasVlc && AB.hasVlc()) {
+                AB.setNextEngine('vlc');
+                Report.stall(item, 'Bildfläche hing zweimal (Detaching surface timed out) – Sender mit VLC neu gestartet');
             }
         } catch (e) { /* egal */ }
     }
     PlayerScreen.prototype.onError = function (msg) {
         if (SURFACE_RE.test(msg || '') && (this.surfN || 0) < 2) {
             this.surfN = (this.surfN || 0) + 1;
-            surfaceHung(this.item());
+            surfaceHung(this.item(), this.surfN, this.kind === 'live');
             if (this.kind !== 'live' && this.startAt == null) { var bpS = Math.max(Player.current() || 0, this.lastTime || 0); if (bpS >= 5) this.startAt = bpS; }
             var meS = this, atS = this.index;
             setTimeout(function () { if (Nav.top() === meS && meS.index === atS) meS.start(); }, 800);
