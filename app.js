@@ -15125,16 +15125,18 @@
             // Nach einem Sprung einmal messen, wie genau er war, und den Vorlauf fürs nächste Mal anpassen
             if (this.jumpAt && !this.jumpChecked) {
                 this.jumpChecked = true;
-                this.lead = Math.max(300, Math.min(6000, (this.lead || 1500) - err));
+                // Ziel war: ca. 0,6 s vor dem Gastgeber landen (danach ein kurzes Anhalten – das ist genauer als ein zweiter Sprung)
+                this.lead = Math.max(300, Math.min(6000, (this.lead || 1800) - (err - 600)));
             }
             // Standbild erkennen: Zeitmarke bewegt sich nicht, obwohl abgespielt wird
             var moving = this.lastMine === undefined || mine - this.lastMine > 300;
             if (moving) { this.lastMine = mine; this.lastMineAt = now; }
-            var frozen = Player.isPlaying() && host.run && now - (this.lastMineAt || now) > 3000;
+            var frozen = host.run && !this.adjusting && now - (this.lastMineAt || now) > 3000;
             if (this.adjusting || !host.run) return true;
             if (!frozen && !Player.isPlaying()) return true;
             var abs = Math.abs(err);
-            if (!frozen && abs <= 250) {
+            // bis 0,25 s vorne / 0,5 s hinten gilt als gleich (hinten lässt sich nur per Sprung ausgleichen → nicht wegen Kleinigkeiten neu laden)
+            if (!frozen && err <= 250 && err >= -500) {
                 if (this.wasOff) { this.wasOff = false; toast(T('👥 Synchron ✓'), 1500); }
                 return true;
             }
@@ -15155,7 +15157,7 @@
             // hinten (oder weit vorne / Standbild): direkt an die Stelle des Gastgebers springen –
             // die Daten liegen schon im Vorrat, VLC öffnet nur neu (dauert ca. 1–2 s statt langem Aufholen)
             if (now - (this.jumpAt || 0) < 8000) return true;
-            var lead = this.lead || 1500, target = hostNow() + lead, r1 = -1;
+            var lead = this.lead || 1800, target = hostNow() + lead + 600, r1 = -1;
             try { r1 = +AB.syncRange1(); } catch (e) { r1 = -1; }
             if (r1 > 0 && this.ptsDiff(target, r1 - 800) > 0) {
                 // so weit ist meine Verbindung noch nicht: Stelle liegt (noch) nicht vor → später erneut
