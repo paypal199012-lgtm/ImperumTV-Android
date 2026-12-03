@@ -14912,16 +14912,17 @@
             var c = '';
             for (var i = 0; i < 6; i++) c += Math.floor(Math.random() * 10);
             if (c.charAt(0) === '0') c = '7' + c.slice(1);
+            this.isHost = true;
             this.connect(c, false);
             return c;
         },
-        join: function (code) { this.connect(code, true); },
+        join: function (code) { this.isHost = false; this.connect(code, true); },
         leave: function () {
             if (!this.code) return;
             this.send('bye', {});
             this.closing = true;
             try { this.ws.close(); } catch (e) { /* egal */ }
-            this.ws = null; this.code = ''; this.joined = false; this.peers = {}; this.curKey = '';
+            this.ws = null; this.code = ''; this.joined = false; this.peers = {}; this.curKey = ''; this.isHost = false;
             this.setSpeed(1);
             this.timers.forEach(clearInterval); this.timers = [];
             try { if (AB && AB.setPtsProbe) AB.setPtsProbe(!!Storage.get('syncProbe', false)); } catch (eP) { /* egal */ }
@@ -15085,63 +15086,54 @@
          * Genau gleich: jedes Gerät kennt den Zeitstempel seines gezeigten Bildes. Wer weiter ist, wartet (einmal kurz)
          * bzw. spielt minimal langsamer, bis er beim Langsamsten ist. Ergebnis: Abweichung meist unter 0,1 s.
          */
+        /**
+         * Live genau gleich (Gastgeber/Gäste): Der Gastgeber (wer den Code erstellt hat) läuft frei und wird nie angehalten.
+         * Jeder Gast gleicht nur sich selbst an den Gastgeber an – über die Zeitstempel im Bild und die gemeinsame Serveruhr:
+         * vorne → einmal kurz anhalten bzw. minimal langsamer; hinten → schneller abspielen (Vorrat ist meist reichlich da).
+         * So kann sich nichts gegenseitig blockieren.
+         */
         ptsTick: function (scr) {
             var mine = this.pts();
             if (mine < 0) return false;
             var clk = !!SyncProbe.lastSync;
             if (clk && Date.now() - SyncProbe.lastSync > 300000) SyncProbe.clock();
-            this.send('lpts', { p: mine, run: Player.isPlaying(), t: clk ? Math.round(SyncProbe.srvNow()) : 0, b: !!Player.isBuf });
-            // Lädt ein anderes Gerät gerade nach (Hänger)? Dann sofort mit anhalten und gemeinsam weiter – höchstens 15 s
-            var nowB = Date.now(), waitFor = '', kb;
-            for (kb in this.peers) { var pb = this.peers[kb]; if (pb.b && nowB - (pb.pAt || 0) < 3000) waitFor = pb.nm || 'anderes Gerät'; }
-            if (waitFor && !this.adjusting && !(this.heldAt && nowB - this.heldAt > 15000)) {
-                if (!this.held && Player.isPlaying()) { this.held = true; this.heldAt = nowB; this.apply(function () { Player.toggle(); }); toast('👥 Warte auf ' + waitFor + ' …', 2000); }
-                this.setSpeed(1);
-                return true;
-            }
-            if (this.held) { this.held = false; this.heldAt = 0; if (!Player.isPlaying()) this.apply(function () { Player.toggle(); }); return true; }
-            if (!waitFor) this.heldAt = 0;
-            var now = Date.now(), k, minDiff = 0, n = 0, mism = [];
-            for (k in this.peers) {
-                var pe = this.peers[k];
-                if (pe.p === undefined || now - pe.pAt > 4000) continue;
-                // weitergerechnet bis jetzt: mit gemeinsamer Serveruhr genau (Laufzeit der Nachricht egal), sonst geschätzt
-                var theirs = pe.p + (pe.run ? (pe.t && clk ? Math.max(0, SyncProbe.srvNow() - pe.t) : (now - pe.pAt) + 120) : 0);
-                var d = this.ptsDiff(mine, theirs);                          // > 0: ich bin weiter
-                if (Math.abs(d) > 120000) { mism.push(k); continue; }       // anderes Signal: Anbieter hat eine eigene, neu gestartete Verbindung geliefert
-                n++;
-                if (n === 1 || d > minDiff) minDiff = d;                    // größter Vorsprung gegenüber dem Langsamsten
-            }
-            // Zeitstempel passen nicht zusammen: einer verbindet neu (meist passt es danach) – immer das Gerät mit der „größeren“ Kennung, höchstens 3×
-            if (!n && mism.length) {
+            this.send('lpts', { p: mine, run: Player.isPlaying(), t: clk ? Math.round(SyncProbe.srvNow()) : 0, host: !!this.isHost });
+            if (this.isHost) { this.setSpeed(1); return true; }
+            var now = Date.now(), k, host = null, hostKey = '';
+            for (k in this.peers) { var pe = this.peers[k]; if (pe.host && pe.p !== undefined && now - pe.pAt < 4000) { host = pe; hostKey = k; } }
+            if (!host) { this.setSpeed(1); return true; }               // Gastgeber nicht da (oder alte Version): nichts verstellen
+            var theirs = host.p + (host.run ? (host.t && clk ? Math.max(0, SyncProbe.srvNow() - host.t) : (now - host.pAt) + 120) : 0);
+            var err = this.ptsDiff(mine, theirs);                        // > 0: ich bin weiter als der Gastgeber
+            if (Math.abs(err) > 120000) {
+                // anderes Signal (Anbieter hat eine eigene, neu gestartete Verbindung geliefert): neu verbinden, höchstens 3×
                 this.misN = (this.misN || 0) + 1;
-                var iDo = mism.every(function (x) { return this.me > x; }, this);
-                if (this.misN >= 5 && iDo && (this.misTries || 0) < 3 && Date.now() - (this.misAt || 0) > 8000) {
-                    this.misTries = (this.misTries || 0) + 1; this.misAt = Date.now(); this.misN = 0;
-                    toast('👥 Bild passt nicht zum anderen Gerät – verbinde neu (' + this.misTries + '/3) …', 3000);
+                if (this.misN >= 4 && (this.misTries || 0) < 3 && now - (this.misAt || 0) > 8000) {
+                    this.misTries = (this.misTries || 0) + 1; this.misAt = now; this.misN = 0;
+                    toast('👥 Bild passt nicht zum Gastgeber – verbinde neu (' + this.misTries + '/3) …', 3000);
                     var s3 = scr; this.apply(function () { s3.start(); });
                 }
                 this.setSpeed(1); return true;
             }
             this.misN = 0;
-            if (!n) { this.setSpeed(1); return true; }
-            var err = minDiff;
-            if (err <= 150 || this.adjusting) { if (!this.adjusting) this.setSpeed(1); return true; }
-            if (err > 250 && Date.now() - (this.adjAt || 0) > 2000 && Player.isPlaying()) {
-                // Großer Vorsprung: einmal kurz anhalten (sonst dauert das Angleichen zu lange)
-                var self = this, ms = Math.min(err - 60, 20000);
-                this.adjusting = true; this.adjAt = Date.now();
-                this.setSpeed(1);
-                if (ms > 1500) toast('👥 Gleiche mit den anderen ab …', Math.min(ms, 3000));
+            if (this.adjusting || !Player.isPlaying() || !host.run) return true;
+            var abs = Math.abs(err);
+            if (abs <= 150) { if (this.speed !== 1) { this.setSpeed(1); if (this.wasOff) { this.wasOff = false; toast('👥 Synchron ✓', 1500); } } return true; }
+            this.wasOff = true;
+            if (err > 600 && now - (this.adjAt || 0) > 3000) {
+                // deutlich vorne: einmal genau so lange anhalten
+                var self = this, ms = Math.min(err - 50, 20000);
+                this.adjusting = true; this.adjAt = now; this.setSpeed(1);
+                if (ms > 1500) toast('👥 Warte kurz auf den Gastgeber …', Math.min(ms, 3000));
                 this.apply(function () { Player.toggle(); });
                 setTimeout(function () {
                     self.apply(function () { if (!Player.isPlaying()) Player.toggle(); });
-                    setTimeout(function () { self.adjusting = false; }, 800);
+                    setTimeout(function () { self.adjusting = false; }, 1000);
                 }, ms);
                 return true;
             }
-            // Kleiner Vorsprung (unter 0,4 s): kurz langsamer, bis 10 % – nach 1–4 s gleich
-            this.setSpeed(1 - Math.min(0.12, Math.max(0.04, err / 2000)));
+            if (err > 0) { this.setSpeed(err > 300 ? 0.85 : 0.92); return true; }        // leicht vorne: langsamer
+            // hinten: schneller abspielen (ohne Hänger, solange Vorrat da ist)
+            this.setSpeed(abs > 3000 ? 1.5 : abs > 1000 ? 1.25 : 1.1);
             return true;
         },
         liveTick: function (scr) {
@@ -15255,7 +15247,7 @@
                     }
                     break;
                 case 'lpts':
-                    if (this.peers[m.from]) { this.peers[m.from].p = m.p; this.peers[m.from].pAt = Date.now(); this.peers[m.from].run = !!m.run; this.peers[m.from].t = +m.t || 0; this.peers[m.from].b = !!m.b; }
+                    if (this.peers[m.from]) { this.peers[m.from].p = m.p; this.peers[m.from].pAt = Date.now(); this.peers[m.from].run = !!m.run; this.peers[m.from].t = +m.t || 0; this.peers[m.from].host = !!m.host; }
                     break;
                 case 'ldelay':
                     if (this.peers[m.from]) { this.peers[m.from].d = m.d; this.peers[m.from].dAt = Date.now(); }
@@ -15993,6 +15985,8 @@
     };
     /** Auf denselben Sender in anderer Variante umschalten. true = umgeschaltet */
     PlayerScreen.prototype.tryAlt = function (why) {
+        // Gemeinsam schauen: nie still auf eine andere Fassung wechseln (die hat andere Zeitstempel → nicht mehr gleich)
+        if (Party.active() && this.kind === 'live') return false;
         if (this.kind !== 'live' || !Settings.altSwitch || (Api.acc && Api.acc.demo)) return false;
         if (Net.check()) return false;                       // Internet weg: kein Durchprobieren der Varianten
         if (this.hs) this.hs.bad = true;
