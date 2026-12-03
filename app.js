@@ -15112,7 +15112,7 @@
             if (!n) { this.setSpeed(1); return true; }
             var err = minDiff;
             if (err <= 80 || this.adjusting) { if (!this.adjusting) this.setSpeed(1); return true; }
-            if (err > 400 && Date.now() - (this.adjAt || 0) > 3000 && Player.isPlaying()) {
+            if (err > 250 && Date.now() - (this.adjAt || 0) > 2000 && Player.isPlaying()) {
                 // Großer Vorsprung: einmal kurz anhalten (sonst dauert das Angleichen zu lange)
                 var self = this, ms = Math.min(err - 60, 20000);
                 this.adjusting = true; this.adjAt = Date.now();
@@ -15126,7 +15126,7 @@
                 return true;
             }
             // Kleiner Vorsprung (unter 0,4 s): kurz langsamer, bis 10 % – nach 1–4 s gleich
-            this.setSpeed(1 - Math.min(0.1, Math.max(0.03, err / 4000)));
+            this.setSpeed(1 - Math.min(0.12, Math.max(0.04, err / 2000)));
             return true;
         },
         liveTick: function (scr) {
@@ -15268,7 +15268,7 @@
         openLater: function (item, pos, paused) {
             var self = this, rank = 0, now = Date.now(), k, sent = now;
             for (k in this.peers) if (now - this.peers[k].at < 25000 && k < this.me) rank++;
-            var wait = 300 + rank * 1500 + Math.random() * 400, key = this.keyOf(item), seq = this.openSeq = (this.openSeq || 0) + 1;
+            var wait = 150 + rank * 700 + Math.random() * 250, key = this.keyOf(item), seq = this.openSeq = (this.openSeq || 0) + 1;
             setTimeout(function () {
                 if (!self.active() || self.openSeq !== seq) return;           // inzwischen etwas anderes gewählt
                 var lag = item.kind === 'live' || paused ? 0 : (Date.now() - sent) / 1000;   // Film lief beim anderen weiter
