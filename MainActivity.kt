@@ -556,7 +556,29 @@ class MainActivity : Activity() {
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         // Standard-Einstellungen für TS-Sender (Sonder-Flags ließen auf manchen Fire-TV-Chips das Bild hängen)
-        val extractors = DefaultExtractorsFactory()
+        val baseExtractors = DefaultExtractorsFactory()
+        // Sync-Messung (Test): bei TS-Sendern eigener Zeitstempel-Umrechner, damit die App den echten Zeitstempel (PTS)
+        // des gezeigten Bildes kennt. Nur wenn die Messung an ist – sonst genau die Standard-Extraktoren.
+        val extractors = object : androidx.media3.extractor.ExtractorsFactory {
+            private fun wrap(list: Array<androidx.media3.extractor.Extractor>): Array<androidx.media3.extractor.Extractor> {
+                if (!ptsProbe) return list
+                return Array(list.size) { i ->
+                    val e = list[i]
+                    if (e is androidx.media3.extractor.ts.TsExtractor) {
+                        val adj = androidx.media3.common.util.TimestampAdjuster(0)
+                        tsAdjuster = adj
+                        androidx.media3.extractor.ts.TsExtractor(
+                            androidx.media3.extractor.ts.TsExtractor.MODE_SINGLE_PMT, 0,
+                            androidx.media3.extractor.text.DefaultSubtitleParserFactory(), adj,
+                            androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory(0),
+                            androidx.media3.extractor.ts.TsExtractor.DEFAULT_TIMESTAMP_SEARCH_BYTES)
+                    } else e
+                }
+            }
+            override fun createExtractors(): Array<androidx.media3.extractor.Extractor> = wrap(baseExtractors.createExtractors())
+            override fun createExtractors(uri: android.net.Uri, responseHeaders: Map<String, List<String>>): Array<androidx.media3.extractor.Extractor> =
+                wrap(baseExtractors.createExtractors(uri, responseHeaders))
+        }
         // Schneller Start: schon nach 1 s Video loslegen (Standard 2,5 s), nach einem Hänger nach 2 s (Standard 5 s).
         // Der große Vorrat (bis 50 s) bleibt, damit es danach nicht öfter nachlädt.
         // Puffer aus den Einstellungen: klein = schnellster Start, groß = weniger Ruckler bei schwachem Internet
@@ -1387,6 +1409,16 @@ class MainActivity : Activity() {
         val d = player.duration
         cachedDuration = if (d == C.TIME_UNSET || d <= 0 || player.isCurrentMediaItemLive) 0.0 else d / 1000.0
         cachedLiveSeekable = player.isCurrentMediaItemLive && player.isCurrentMediaItemSeekable
+        if (ptsProbe) {
+            cachedPtsMs = try {
+                val off = tsAdjuster?.timestampOffsetUs ?: C.TIME_UNSET
+                if (off == C.TIME_UNSET || player.playbackState == Player.STATE_IDLE) -1.0
+                else (player.currentPosition * 1000L - off) / 1000.0
+            } catch (e: Throwable) { -1.0 }
+            cachedPtsAt = android.os.SystemClock.elapsedRealtime()
+            cachedPtsRunning = try { player.isPlaying } catch (e: Throwable) { false }
+            cachedBufMs = try { (player.bufferedPosition - player.currentPosition).toDouble() } catch (e: Throwable) { -1.0 }
+        }
         trackBehind(player.isPlaying || player.playbackState == Player.STATE_BUFFERING, player.currentPosition)
     }
 
@@ -1394,6 +1426,13 @@ class MainActivity : Activity() {
     // Seit dem Start vergangene Zeit minus abgespielte Zeit: jeder Hänger (Nachladen) lässt den Sender weiter
     // hinter das echte Live-Bild rutschen. Springt die Position zurück (Sender neu geöffnet), beginnt die Messung neu.
     @Volatile private var cachedBehind = 0L
+    // Sync-Messung (Test)
+    @Volatile private var ptsProbe = false
+    @Volatile private var tsAdjuster: androidx.media3.common.util.TimestampAdjuster? = null
+    @Volatile private var cachedPtsMs = -1.0
+    @Volatile private var cachedPtsAt = 0L
+    @Volatile private var cachedPtsRunning = false
+    @Volatile private var cachedBufMs = -1.0
     @Volatile private var cachedLiveSeekable = false
     private var behindWall = 0L
     private var behindPos = 0L
@@ -2164,6 +2203,22 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun setNextEngine(mode: String) { forceVlcNext = mode == "vlc" }
 
+        /** Sync-Messung (Test) an/aus – gilt ab dem nächsten Öffnen eines Senders */
+        @JavascriptInterface
+        fun setPtsProbe(on: Boolean) { ptsProbe = on; if (!on) { tsAdjuster = null; cachedPtsMs = -1.0 } }
+
+        /** Zeitstempel (ms) des gerade gezeigten Bildes aus dem Sender-Signal (90-kHz-PTS), -1 = unbekannt */
+        @JavascriptInterface
+        fun streamPtsMs(): Double {
+            val p = cachedPtsMs
+            if (p < 0 || !ptsProbe) return -1.0
+            return if (cachedPtsRunning) p + (android.os.SystemClock.elapsedRealtime() - cachedPtsAt) else p
+        }
+
+        /** Gepufferter Vorrat in ms (für die Messung) */
+        @JavascriptInterface
+        fun bufferedMs(): Double = cachedBufMs
+
         /** Direkte Bildausgabe: "auto" (an, schaltet bei Problemen selbst ab) oder "off". Rückgabe von getTunnel: auto | off | broken */
         @JavascriptInterface
         fun setTunnel(mode: String) {
@@ -2369,7 +2424,7 @@ class MainActivity : Activity() {
                 currentUrl = url
                 // Live TV mit VLC? (Einstellungen → Player Live TV)
                 val prefs = getSharedPreferences("imptv_native", Context.MODE_PRIVATE)
-                useVlc = currentIsLive && vlc.available && (forceVlcNext || prefs.getString("liveEngine", "exo") == "vlc")
+                useVlc = currentIsLive && vlc.available && !ptsProbe && (forceVlcNext || prefs.getString("liveEngine", "exo") == "vlc")
                 forceVlcNext = false
                 if (useVlc) {
                     player.stop()

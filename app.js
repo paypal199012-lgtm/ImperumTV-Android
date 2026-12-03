@@ -3198,6 +3198,87 @@
      * „Schaut gerade“ für die Admin-Seite: nur Art und Name (z. B. „Live: DE: DAZN 2“), keine Adresse, keine Zugangsdaten.
      * Erst nach 4 s melden (beim schnellen Umschalten nicht jeden Sender); alle 10 Minuten auffrischen.
      */
+    /**
+     * TEST „Gemeinsam schauen“: Sync-Messung. Misst, ob der Anbieter auf allen Verbindungen dieselben Zeitstempel (PTS) liefert.
+     * Alle 2 s: Serverzeit (Uhr mit dem Server abgeglichen) + PTS des gezeigten Bildes → Tabelle sync_probe. Nur Android/ImperumTV-Player.
+     */
+    var SyncProbe = {
+        on: false, off: 0, rtt: -1, rows: [], timer: null, upTimer: null, view: null, drawT: null, lastSync: 0,
+        init: function () { if (Storage.get('syncProbe', false) && AB && AB.setPtsProbe) this.start(); },
+        label: function () { return this.on ? T("An") : T("Aus"); },
+        toggle: function () { if (this.on) this.stop(); else this.start(); Storage.set('syncProbe', this.on); },
+        start: function () {
+            if (!AB || !AB.setPtsProbe) { toast(T("Nur auf Android-Geräten")); return; }
+            this.on = true; AB.setPtsProbe(true);
+            var self = this;
+            this.clock();
+            this.timer = setInterval(function () { self.tick(); }, 2000);
+            this.upTimer = setInterval(function () { self.upload(); }, 10000);
+            this.drawT = setInterval(function () { self.draw(); }, 100);
+            toast(T("Sync-Messung an – Sender neu öffnen"));
+        },
+        stop: function () {
+            this.on = false; try { AB.setPtsProbe(false); } catch (e) { /* egal */ }
+            clearInterval(this.timer); clearInterval(this.upTimer); clearInterval(this.drawT);
+            this.upload(); if (this.view) { this.view.remove(); this.view = null; }
+        },
+        /** Uhr mit dem Server abgleichen: 6 Anfragen, die schnellste zählt */
+        clock: function () {
+            var self = this, best = null, n = 0;
+            function one() {
+                var t0 = Date.now();
+                Remote.rpc('sync_now', {}).then(function (srv) {
+                    var t1 = Date.now(), rtt = t1 - t0;
+                    if (srv && (!best || rtt < best.rtt)) best = { rtt: rtt, off: +srv - (t0 + t1) / 2 };
+                }, function () { /* egal */ }).then(function () {
+                    if (++n < 6) setTimeout(one, 300);
+                    else if (best) { self.off = best.off; self.rtt = best.rtt; self.lastSync = Date.now(); }
+                });
+            }
+            one();
+        },
+        srvNow: function () { return Date.now() + this.off; },
+        cur: function () {
+            var top = Nav.top();
+            if (top instanceof PlayerScreen && (top.kind || 'live') === 'live') return top.items && top.items[top.index];
+            if (top instanceof LiveScreen && top.pvCur) return top.pvCur;
+            return null;
+        },
+        tick: function () {
+            if (Date.now() - this.lastSync > 300000) this.clock();
+            var it = this.cur(); if (!it) return;
+            var pts = -1, buf = -1;
+            try { pts = +AB.streamPtsMs(); } catch (e) { pts = -1; }
+            try { buf = +AB.bufferedMs(); } catch (e2) { buf = -1; }
+            if (!(pts >= 0)) return;
+            this.rows.push({ s: String(it.id || ''), c: String(it.name || '').slice(0, 100), t: Math.round(this.srvNow()), p: Math.round(pts * 10) / 10, b: Math.round(buf), r: this.rtt, v: Report.version() });
+            if (this.rows.length > 120) this.rows.shift();
+        },
+        upload: function () {
+            if (!this.rows.length || !Device.validMac(Device.mac)) return;
+            var rows = this.rows.splice(0, 60);
+            Remote.rpc('sync_probe_add', { p_mac: Device.mac, p_key: Device.key, p_rows: rows }).then(null, function () { /* egal */ });
+        },
+        /** Große Anzeige oben links – zum Abfilmen zweier Geräte nebeneinander */
+        draw: function () {
+            var it = this.cur();
+            if (!it) { if (this.view) this.view.style.display = 'none'; return; }
+            if (!this.view) {
+                this.view = document.createElement('div');
+                this.view.style.cssText = 'position:fixed;left:30px;top:30px;z-index:99999;background:rgba(0,0,0,.78);color:#f3d99b;border:2px solid #c9a24a;border-radius:16px;padding:14px 20px;font:700 26px/1.35 monospace;pointer-events:none;white-space:pre';
+                document.body.appendChild(this.view);
+            }
+            this.view.style.display = '';
+            var pts = -1, buf = -1; try { pts = +AB.streamPtsMs(); buf = +AB.bufferedMs(); } catch (e) { /* egal */ }
+            var d = new Date(this.srvNow()), p2 = function (n, l) { return ('000' + n).slice(-(l || 2)); };
+            var clk = p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p2(d.getMilliseconds(), 3);
+            this.view.textContent = 'SYNC-TEST  ' + String(it.name || '').slice(0, 30) +
+                '\nPTS     ' + (pts >= 0 ? (pts / 1000).toFixed(3) + ' s' : '– (ImperumTV-Player, TS-Sender?)') +
+                '\nServer  ' + clk + '   Uhr ±' + (this.rtt >= 0 ? Math.round(this.rtt / 2) : '?') + ' ms' +
+                '\nVorrat  ' + (buf >= 0 ? (buf / 1000).toFixed(1) + ' s' : '–');
+        }
+    };
+
     var Watch = {
         cur: '', sent: null, sentAt: 0, timer: null,
         set: function (what) {
@@ -13749,6 +13830,9 @@
         row('still', 'clock', T("Schaust du noch?"), StillWatching.label(), function (v) {
             StillWatching.menu(function () { v.textContent = StillWatching.label(); });
         });
+        if (AB && AB.setPtsProbe) row('syncprobe', 'tv', 'Sync-Messung (Test)', SyncProbe.label(), function (v) {
+            SyncProbe.toggle(); v.textContent = SyncProbe.label();
+        });
 
         col('tv', T("ANZEIGE & SPRACHE"));
         // Sprache: Name jeder Sprache in ihrer eigenen Sprache, damit man sie auch findet, wenn man die aktuelle nicht versteht
@@ -16331,6 +16415,7 @@
         Player.init();
         Updater.autoCheck();                               // gleich beim Start nach neuer Version suchen
         applyStallWait();
+        try { SyncProbe.init(); } catch (eS) { /* nur Test */ }
         setTimeout(function () { GenreScan.start(); }, 30000);
         setTimeout(function () { try { Metrics.send(); } catch (eM) { /* nur Messung */ } }, 45000);
         // Live TV vorbereiten (Sender zusammenfassen, zählen), damit das erste Öffnen schnell geht
