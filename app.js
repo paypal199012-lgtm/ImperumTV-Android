@@ -15090,7 +15090,17 @@
             if (mine < 0) return false;
             var clk = !!SyncProbe.lastSync;
             if (clk && Date.now() - SyncProbe.lastSync > 300000) SyncProbe.clock();
-            this.send('lpts', { p: mine, run: Player.isPlaying(), t: clk ? Math.round(SyncProbe.srvNow()) : 0 });
+            this.send('lpts', { p: mine, run: Player.isPlaying(), t: clk ? Math.round(SyncProbe.srvNow()) : 0, b: !!Player.isBuf });
+            // Lädt ein anderes Gerät gerade nach (Hänger)? Dann sofort mit anhalten und gemeinsam weiter – höchstens 15 s
+            var nowB = Date.now(), waitFor = '', kb;
+            for (kb in this.peers) { var pb = this.peers[kb]; if (pb.b && nowB - (pb.pAt || 0) < 3000) waitFor = pb.nm || 'anderes Gerät'; }
+            if (waitFor && !this.adjusting && !(this.heldAt && nowB - this.heldAt > 15000)) {
+                if (!this.held && Player.isPlaying()) { this.held = true; this.heldAt = nowB; this.apply(function () { Player.toggle(); }); toast('👥 Warte auf ' + waitFor + ' …', 2000); }
+                this.setSpeed(1);
+                return true;
+            }
+            if (this.held) { this.held = false; this.heldAt = 0; if (!Player.isPlaying()) this.apply(function () { Player.toggle(); }); return true; }
+            if (!waitFor) this.heldAt = 0;
             var now = Date.now(), k, minDiff = 0, n = 0, mism = [];
             for (k in this.peers) {
                 var pe = this.peers[k];
@@ -15245,7 +15255,7 @@
                     }
                     break;
                 case 'lpts':
-                    if (this.peers[m.from]) { this.peers[m.from].p = m.p; this.peers[m.from].pAt = Date.now(); this.peers[m.from].run = !!m.run; this.peers[m.from].t = +m.t || 0; }
+                    if (this.peers[m.from]) { this.peers[m.from].p = m.p; this.peers[m.from].pAt = Date.now(); this.peers[m.from].run = !!m.run; this.peers[m.from].t = +m.t || 0; this.peers[m.from].b = !!m.b; }
                     break;
                 case 'ldelay':
                     if (this.peers[m.from]) { this.peers[m.from].d = m.d; this.peers[m.from].dAt = Date.now(); }
