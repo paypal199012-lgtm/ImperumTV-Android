@@ -15117,23 +15117,29 @@
             this.misN = 0;
             if (this.adjusting || !Player.isPlaying() || !host.run) return true;
             var abs = Math.abs(err);
-            if (abs <= 150) { if (this.speed !== 1) { this.setSpeed(1); if (this.wasOff) { this.wasOff = false; toast('👥 Synchron ✓', 1500); } } return true; }
+            // Jede Geschwindigkeitsänderung kostet am iPhone kurz den Ton – darum selten und mit Abstand umschalten:
+            // bis 0,2 s gilt als gleich; läuft gerade eine Korrektur, erst bei unter 0,08 s wieder auf normal
+            if (this.speed !== 1) {
+                if (abs <= 80 || err > 0) { this.setSpeed(1); if (this.wasOff) { this.wasOff = false; toast('👥 Synchron ✓', 1500); } }
+                return true;
+            }
+            if (abs <= 200) return true;
             this.wasOff = true;
-            if (err > 600 && now - (this.adjAt || 0) > 3000) {
-                // deutlich vorne: einmal genau so lange anhalten
-                var self = this, ms = Math.min(err - 50, 20000);
-                this.adjusting = true; this.adjAt = now; this.setSpeed(1);
+            if (err > 0) {
+                // vorne: einmal genau so lange anhalten (kein Langsamer-Spielen → Ton bleibt)
+                if (now - (this.adjAt || 0) < 3000) return true;
+                var self = this, ms = Math.min(err - 30, 20000);
+                this.adjusting = true; this.adjAt = now;
                 if (ms > 1500) toast('👥 Warte kurz auf den Gastgeber …', Math.min(ms, 3000));
                 this.apply(function () { Player.toggle(); });
                 setTimeout(function () {
                     self.apply(function () { if (!Player.isPlaying()) Player.toggle(); });
-                    setTimeout(function () { self.adjusting = false; }, 1000);
+                    setTimeout(function () { self.adjusting = false; if (self.wasOff) { self.wasOff = false; toast('👥 Synchron ✓', 1500); } }, 1200);
                 }, ms);
                 return true;
             }
-            if (err > 0) { this.setSpeed(err > 300 ? 0.85 : 0.92); return true; }        // leicht vorne: langsamer
-            // hinten: schneller abspielen (ohne Hänger, solange Vorrat da ist)
-            this.setSpeed(abs > 3000 ? 1.5 : abs > 1000 ? 1.25 : 1.1);
+            // hinten: kurz schneller abspielen, bis aufgeholt (dauert nur wenige Sekunden)
+            this.setSpeed(abs > 3000 ? 1.5 : 1.25);
             return true;
         },
         liveTick: function (scr) {
