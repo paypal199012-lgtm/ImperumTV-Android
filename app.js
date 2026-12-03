@@ -14931,6 +14931,8 @@
             var self = this;
             if (this.code && this.code !== code) this.leave();
             this.code = code; this.closing = false; this.wantState = !!ask;
+            // Gemeinsame Uhr (Serverzeit): damit zählt die Laufzeit der Nachrichten nicht mehr mit
+            try { if (!SyncProbe.lastSync || Date.now() - SyncProbe.lastSync > 300000) SyncProbe.clock(); } catch (eC) { /* egal */ }
             this.me = this.me || (Device.mac || '') + '-' + Math.floor(Math.random() * 1e6);
             var url = REMOTE.url.replace(/^http/, 'ws').replace(/\/+$/, '') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(REMOTE.key) + '&vsn=1.0.0';
             var ws;
@@ -15086,12 +15088,15 @@
         ptsTick: function (scr) {
             var mine = this.pts();
             if (mine < 0) return false;
-            this.send('lpts', { p: mine, run: Player.isPlaying() });
+            var clk = !!SyncProbe.lastSync;
+            if (clk && Date.now() - SyncProbe.lastSync > 300000) SyncProbe.clock();
+            this.send('lpts', { p: mine, run: Player.isPlaying(), t: clk ? Math.round(SyncProbe.srvNow()) : 0 });
             var now = Date.now(), k, minDiff = 0, n = 0, mism = [];
             for (k in this.peers) {
                 var pe = this.peers[k];
                 if (pe.p === undefined || now - pe.pAt > 4000) continue;
-                var theirs = pe.p + (pe.run ? (now - pe.pAt) + 40 : 0);      // weitergerechnet bis jetzt (+ Laufzeit der Nachricht)
+                // weitergerechnet bis jetzt: mit gemeinsamer Serveruhr genau (Laufzeit der Nachricht egal), sonst geschätzt
+                var theirs = pe.p + (pe.run ? (pe.t && clk ? Math.max(0, SyncProbe.srvNow() - pe.t) : (now - pe.pAt) + 120) : 0);
                 var d = this.ptsDiff(mine, theirs);                          // > 0: ich bin weiter
                 if (Math.abs(d) > 120000) { mism.push(k); continue; }       // anderes Signal: Anbieter hat eine eigene, neu gestartete Verbindung geliefert
                 n++;
@@ -15111,7 +15116,7 @@
             this.misN = 0;
             if (!n) { this.setSpeed(1); return true; }
             var err = minDiff;
-            if (err <= 80 || this.adjusting) { if (!this.adjusting) this.setSpeed(1); return true; }
+            if (err <= 150 || this.adjusting) { if (!this.adjusting) this.setSpeed(1); return true; }
             if (err > 250 && Date.now() - (this.adjAt || 0) > 2000 && Player.isPlaying()) {
                 // Großer Vorsprung: einmal kurz anhalten (sonst dauert das Angleichen zu lange)
                 var self = this, ms = Math.min(err - 60, 20000);
@@ -15240,7 +15245,7 @@
                     }
                     break;
                 case 'lpts':
-                    if (this.peers[m.from]) { this.peers[m.from].p = m.p; this.peers[m.from].pAt = Date.now(); this.peers[m.from].run = !!m.run; }
+                    if (this.peers[m.from]) { this.peers[m.from].p = m.p; this.peers[m.from].pAt = Date.now(); this.peers[m.from].run = !!m.run; this.peers[m.from].t = +m.t || 0; }
                     break;
                 case 'ldelay':
                     if (this.peers[m.from]) { this.peers[m.from].d = m.d; this.peers[m.from].dAt = Date.now(); }
