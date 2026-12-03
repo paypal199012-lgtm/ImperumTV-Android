@@ -2254,3 +2254,8 @@ body .mv-cell.press, body .mv-cell.focused.press { -webkit-animation: none !impo
 .pb-bar.pb-seek.focused .pb-tip { display: block; }
 .pb-bar.pb-seek.focused.scrubbing .pb-tip { display: none; }
 
+
+/* ---------- Gemeinsam schauen (Test) ---------- */
+.party-badge { position: absolute; left: 50%; transform: translateX(-50%); top: 26px; z-index: 60; padding: 8px 18px; border-radius: 22px; font-size: 22px; font-weight: 700;
+  background: rgba(0,0,0,.65); color: #f4dc9e; border: 1px solid rgba(217,176,102,.6); pointer-events: none; }
+body.video-mode:not(.osd) .party-badge { opacity: .55; }
