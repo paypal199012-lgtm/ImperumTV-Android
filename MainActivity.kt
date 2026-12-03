@@ -355,7 +355,7 @@ class MainActivity : Activity() {
             firstReadyAt = 0L
             applyTunnel(false)
             player.stop()
-            if (currentUrl.isNotEmpty()) player.setMediaItem(MediaItem.fromUri(currentUrl))
+            if (currentUrl.isNotEmpty()) player.setMediaItem(playItem())
             player.prepare()
             player.playWhenReady = true
             emit("notice", "Direkte Bildausgabe: $what – Sender läuft jetzt im normalen Modus …")
@@ -406,7 +406,7 @@ class MainActivity : Activity() {
             }
             // Wie beim Umschalten: Sender ganz neu öffnen (nur Nachladen half beim zweiten Hänger oft nicht)
             player.stop()
-            player.setMediaItem(MediaItem.fromUri(currentUrl))
+            player.setMediaItem(playItem())
             player.prepare()
             player.playWhenReady = true
             if (!(tunnelOn && tunnelFreezes >= 2)) emit("notice", "Bild hing – Sender wird neu geladen …")
@@ -536,6 +536,10 @@ class MainActivity : Activity() {
         } catch (e: Throwable) { }
     }
 
+    /** Was der Player für den aktuellen Sender öffnet (Gemeinsam schauen: über den Vorrat, sonst direkt) */
+    private fun playItem(): MediaItem =
+        if (SyncTap.active && currentIsLive && ptsProbe) MediaItem.fromUri(SyncTap.uri()) else MediaItem.fromUri(currentUrl)
+
     /** Player bauen (beim Start und wenn der Puffer in den Einstellungen geändert wird) */
     private fun createPlayer(http: DefaultHttpDataSource.Factory): ExoPlayer {
         // Ton, den das Gerät selbst nicht kann (MP2 vieler TV-Sender, Dolby, DTS …): FFmpeg springt ein, falls eingebaut.
@@ -601,7 +605,7 @@ class MainActivity : Activity() {
                 rebufferMs)
             .build()
         // Kurze Netz-Aussetzer (WLAN) nicht gleich als Fehler werten: öfter still neu versuchen
-        val sources = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http), extractors)
+        val sources = DefaultMediaSourceFactory(SyncTap.Factory(DefaultDataSource.Factory(this, http)), extractors)
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(10))
         trackSelector = DefaultTrackSelector(this)
         trackSelector.setParameters(trackSelector.buildUponParameters().setTunnelingEnabled(tunnelWanted()))
@@ -2215,6 +2219,27 @@ class MainActivity : Activity() {
             return if (cachedPtsRunning) p + (android.os.SystemClock.elapsedRealtime() - cachedPtsAt) else p
         }
 
+        /** Gemeinsam schauen (Test): Player neu öffnen und ab dieser Zeitmarke (ms) abspielen – Daten kommen sofort aus dem Vorrat */
+        @JavascriptInterface
+        fun syncJump(pts: Double): Boolean {
+            if (!SyncTap.active) return false
+            handler.post {
+                val u = SyncTap.prepareJump(pts) ?: return@post
+                cachedPtsMs = -1.0
+                player.setPlaybackSpeed(1f)
+                player.setMediaItem(MediaItem.fromUri(u))
+                player.prepare()
+                player.playWhenReady = true
+                updateCache()
+            }
+            cachedPtsMs = -1.0
+            return true
+        }
+
+        /** Neueste empfangene Zeitmarke (ms) im Vorrat, -1 = keine */
+        @JavascriptInterface
+        fun syncRange1(): Double = SyncTap.lastPts
+
         /** Gepufferter Vorrat in ms (für die Messung) */
         @JavascriptInterface
         fun bufferedMs(): Double = cachedBufMs
@@ -2427,6 +2452,7 @@ class MainActivity : Activity() {
                 useVlc = currentIsLive && vlc.available && !ptsProbe && (forceVlcNext || prefs.getString("liveEngine", "exo") == "vlc")
                 forceVlcNext = false
                 if (useVlc) {
+                    SyncTap.stop()
                     player.stop()
                     player.clearMediaItems()
                     parkVideo()
@@ -2438,7 +2464,9 @@ class MainActivity : Activity() {
                 vlc.stop()
                 placeVideo(x, y, w, h)
                 player.setPlaybackSpeed(1f)
-                player.setMediaItem(MediaItem.fromUri(url))
+                // Gemeinsam schauen (Test): Live-Sender über den eigenen Vorrat, damit das Gerät an jede Stelle springen kann
+                if (currentIsLive && ptsProbe && !url.contains(".m3u8")) player.setMediaItem(MediaItem.fromUri(SyncTap.start(url, httpFactory)))
+                else { SyncTap.stop(); player.setMediaItem(MediaItem.fromUri(url)) }
                 player.prepare()
                 player.playWhenReady = true
                 updateCache()
@@ -2455,7 +2483,7 @@ class MainActivity : Activity() {
                 try {
                     // Normaler Player aus: die Fenster brauchen die Decoder
                     if (currentUrl.isNotEmpty()) {
-                        player.stop(); player.clearMediaItems(); parkVideo()
+                        SyncTap.stop(); player.stop(); player.clearMediaItems(); parkVideo()
                         vlc.stop(); useVlc = false; currentUrl = ""; updateCache()
                     }
                     mv().open(i, url, x, y, w, h)
@@ -2483,6 +2511,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun stop() {
             handler.post {
+                SyncTap.stop()
                 player.stop()
                 player.clearMediaItems()
                 parkVideo()
