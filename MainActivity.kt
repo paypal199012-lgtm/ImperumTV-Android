@@ -2236,6 +2236,16 @@ class MainActivity : Activity() {
             return true
         }
 
+        /** „Auf Fernseher“ nur auf Handys/Tablets: Fire TV, Android-TV-Boxen und Geräte ohne Touchscreen sind selbst am Fernseher */
+        @JavascriptInterface
+        fun castAvailable(): Boolean = try {
+            val ui = getSystemService(Context.UI_MODE_SERVICE) as android.app.UiModeManager
+            ui.currentModeType != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION &&
+                !packageManager.hasSystemFeature("android.software.leanback") &&
+                !packageManager.hasSystemFeature("amazon.hardware.fire_tv") &&
+                packageManager.hasSystemFeature("android.hardware.touchscreen")
+        } catch (e: Throwable) { false }
+
         /** TEST „Auf Fernseher“ (DLNA): Fernseher im WLAN suchen → Ereignis castDevices (JSON-Liste) */
         @JavascriptInterface
         fun castScan(ip: String?): Boolean { TvCast.scan(this@MainActivity, ip ?: "") { emit("castDevices", it) }; return true }

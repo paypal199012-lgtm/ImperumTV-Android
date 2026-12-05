@@ -15467,7 +15467,12 @@
         on: false,
         dev: null,
         devs: [],
-        available: function () { return !!(AB && AB.castScan); },
+        // nur auf Handys/Tablets – Fire TV und TV-Boxen hängen ja schon am Fernseher
+        available: function () {
+            if (!(AB && AB.castScan)) return false;
+            try { if (AB.castAvailable && !AB.castAvailable()) return false; } catch (e) { return false; }
+            return true;
+        },
         onEvent: function (name, a) {
             if (name === 'castDevices') {
                 try { this.devs = JSON.parse(a) || []; } catch (e) { this.devs = []; }
