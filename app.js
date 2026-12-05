@@ -582,7 +582,10 @@
         tallStyle.textContent = sh === 1080 ? '' :
             '#stage,#app,#app::before,.detail-bg,.detail-shade,#player-ui,#loader,.pl,.eg,#modal,.trailer,.trailer-frame,.pf,.live-bg,#app .home-sparks,#uplock{height:' + sh + 'px !important}' +
             // Startseite, Ladebild und Fenster: Inhalt in die Mitte der größeren Fläche
-            '#app.is-home>*:not(.home-sparks),#loader>*,#modal>*,#uplock>*,.pl>*{transform:translateY(' + d + 'px)}';
+            '#app.is-home>*:not(.home-sparks),#loader>*,#modal>*,#uplock>*,.pl>*{transform:translateY(' + d + 'px)}' +
+            // Infoleiste (VPN · Abo · Spiele live) ist mit translateX(-50%) mittig gesetzt – das darf nicht verloren gehen,
+            // sonst rutscht sie nach rechts über „Suchen“/„Aktualisieren“ (z. B. Galaxy Fold, iPad)
+            '#app.is-home>.home-info{transform:translateX(-50%) translateY(' + d + 'px)}';
         if (document.body) document.body.classList.toggle('tall', sh > 1080);
     }
     function setStageWidth(sw) {
