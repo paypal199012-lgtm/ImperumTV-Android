@@ -2236,6 +2236,20 @@ class MainActivity : Activity() {
             return true
         }
 
+        /** TEST „Auf Fernseher“ (DLNA): Fernseher im WLAN suchen → Ereignis castDevices (JSON-Liste) */
+        @JavascriptInterface
+        fun castScan(ip: String?): Boolean { TvCast.scan(this@MainActivity, ip ?: "") { emit("castDevices", it) }; return true }
+
+        /** Sender an den Fernseher schicken → Ereignis castResult ({ok,msg}) */
+        @JavascriptInterface
+        fun castPlay(id: String, url: String, title: String?): Boolean {
+            TvCast.play(id, url, title ?: "") { ok, msg -> emit("castResult", JSONObject().put("ok", ok).put("msg", msg).toString()) }
+            return true
+        }
+
+        @JavascriptInterface
+        fun castStop(id: String): Boolean { TvCast.stop(id); return true }
+
         /** Neueste empfangene Zeitmarke (ms) im Vorrat, -1 = keine */
         @JavascriptInterface
         fun syncRange1(): Double = SyncTap.lastPts
