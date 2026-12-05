@@ -7714,10 +7714,9 @@
         // Knöpfe mit Text (verständlicher als nur Symbole)
         [
             ['search', 'search', T("Suchen"), function () { Nav.push(new SearchScreen()); }],
-            Party.allowed() ? ['party', 'users', 'Gemeinsam (Test)', function () { Party.menu(); }] : null,
+            ['party', 'users', 'Gemeinsam (Test)', function () { Party.menu(); }],
             ['reload', 'refresh', T("Aktualisieren"), function () { reloadAll(); }]
         ].forEach(function (b) {
-            if (!b) return;
             var node = h('div', 'text-btn');
             node.innerHTML = icon(b[1], 32) + '<span class="tb-t"><span></span></span>';
             node.querySelector('.tb-t span').textContent = b[2];
@@ -15421,10 +15420,6 @@
             if (!b) { b = h('div', 'party-badge'); b.id = 'party-badge'; ($('#stage') || document.body).appendChild(b); }
             b.textContent = '👥 ' + this.code + ' · ' + this.count() + (this.joined ? '' : ' · verbindet …');
         },
-        /** Gemeinsam schauen (Test): nicht auf dem Mac */
-        allowed: function () {
-            try { return !(AB && AB.isMacApp && AB.isMacApp()); } catch (e) { return true; }
-        },
         menu: function () {
             var self = this;
             if (this.active()) {
@@ -16496,7 +16491,7 @@
         if (TvCast.available()) {
             btn('pl-tv', '📺', TvCast.on ? Tf("Auf {0}", [TvCast.dev.name]) : T("Auf Fernseher"), function () { clearTimeout(self.hideTimer); TvCast.menu(self); });
         }
-        if (Party.allowed()) btn('pl-party', '👥', Party.active() ? 'Gemeinsam · ' + Party.code : 'Gemeinsam schauen', function () { clearTimeout(self.hideTimer); Party.menu(); });
+        btn('pl-party', '👥', Party.active() ? 'Gemeinsam · ' + Party.code : 'Gemeinsam schauen', function () { clearTimeout(self.hideTimer); Party.menu(); });
         if (this.kind !== 'live' && this.resumable() && (VodPlayer.available() || (AB && AB.usingVlc))) {
             btn('pl-switch', '⇄', T("Anderer Player"), function () { self.switchPlayer(); });
         }
