@@ -7773,15 +7773,26 @@
                 if (!bar.parentNode) return;
                 bar.classList.remove('compact');
                 btns.classList.remove('compact');
+                bar.style.marginLeft = '';
                 var tight = function () { var b = btns.getBoundingClientRect(), r = bar.getBoundingClientRect(); return b.width && r.width && r.right > b.left - 12; };
                 if (tight()) bar.classList.add('compact');
                 if (tight()) btns.classList.add('compact');
+                // immer noch zu eng (z. B. mit „Gemeinsam“-Knopf oder vielen Infos): Leiste nach links schieben, bis sie neben den Knöpfen steht
+                if (tight()) {
+                    var b2 = btns.getBoundingClientRect(), r2 = bar.getBoundingClientRect(), sc = scale || 1;
+                    var shift = (r2.right - (b2.left - 16)) / sc;
+                    var room = (r2.left - offX) / sc - 24;                 // nicht über den linken Rand hinaus
+                    bar.style.marginLeft = -Math.round(Math.max(0, Math.min(shift, room))) + 'px';
+                }
             }, 0);
         }
         setLive();
         Football.load(false).then(function () { if (Nav.top() instanceof HomeScreen) setLive(); }, function () { });
         root.appendChild(bar);
         fitTop();
+        // Fenstergröße geändert (Mac, Handy gedreht, Fold auf-/zugeklappt): neu einpassen
+        window.__homeFit = fitTop;
+        if (!window.__homeFitOn) { window.__homeFitOn = true; window.addEventListener('resize', function () { setTimeout(function () { if (window.__homeFit) window.__homeFit(); }, 120); }); }
 
         var circles = h('div', 'home-circles');
         [
