@@ -7717,7 +7717,6 @@
         // Knöpfe mit Text (verständlicher als nur Symbole)
         [
             ['search', 'search', T("Suchen"), function () { Nav.push(new SearchScreen()); }],
-            ['party', 'users', 'Gemeinsam (Test)', function () { Party.menu(); }],
             ['reload', 'refresh', T("Aktualisieren"), function () { reloadAll(); }]
         ].forEach(function (b) {
             var node = h('div', 'text-btn');
@@ -7822,6 +7821,8 @@
         );
         // Multi-View: 4 Sender gleichzeitig (nur Android, nicht im Kinder-Profil)
         if (!Profiles.isKids() && MV.available()) tileList.push(['multiview', 'grid', 'MULTI-VIEW', function () { Nav.push(new MultiViewScreen()); }]);
+        // Gemeinsam schauen (Test): als Kachel unten, damit oben Infoleiste und Knöpfe nicht ineinander laufen
+        if (!Profiles.isKids()) tileList.push(['party', 'users', 'GEMEINSAM', function () { Party.menu(); }]);
         if (!Profiles.isKids()) tileList.push(['settings', 'gear', T("EINSTELLUNGEN"), function () { Nav.push(new SettingsScreen()); }]);                                               // Listen: nur noch unter Einstellungen
         tileList.forEach(function (t) {
             var node = h('div', 'tile');
