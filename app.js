@@ -3207,7 +3207,8 @@
      */
     var SyncProbe = {
         on: false, off: 0, rtt: -1, rows: [], timer: null, upTimer: null, view: null, drawT: null, lastSync: 0,
-        init: function () { if (Storage.get('syncProbe', false) && AB && AB.setPtsProbe) this.start(); },
+        // Die Messung läuft nur noch beim Gemeinsam schauen mit – war sie früher von Hand an, hier wieder aus
+        init: function () { if (Storage.get('syncProbe', false)) { Storage.set('syncProbe', false); try { if (AB && AB.setPtsProbe) AB.setPtsProbe(false); } catch (e) { /* egal */ } } },
         label: function () { return this.on ? T("An") : T("Aus"); },
         toggle: function () { if (this.on) this.stop(); else this.start(); Storage.set('syncProbe', this.on); },
         start: function () {
@@ -13945,9 +13946,6 @@
         row('guide', 'list', T("Was kann ImperumTV?"), '', function () { Nav.push(new GuideScreen()); });
         row('devcheck', 'speed', T("Gerät prüfen"), DevCheck.saved() ? Tf("Geprüft am {0}", [new Date(DevCheck.saved().at).toLocaleDateString(LANG_UI === 'de' ? 'de-DE' : LANG_UI)]) : '', function () { Nav.push(new DevCheckScreen(false)); });
         if (Chat.available()) row('chat', 'user', T("Support-Chat"), Chat.unread ? Chat.unread + ' neue Nachricht' + (Chat.unread > 1 ? 'en' : '') : T("Schreib uns"), function () { Chat.open(); });
-        if (AB && AB.setPtsProbe) row('syncprobe', 'tv', 'Sync-Messung (Test)', SyncProbe.label(), function (v) {
-            SyncProbe.toggle(); v.textContent = SyncProbe.label();
-        });
         if (Help.available()) row('help', 'shield', T("Fernhilfe"), Help.on ? Tf("Läuft · Code {0}", [Help.codeText()]) : T("Support hilft aus der Ferne"), function () { if (Help.on) Help.menu(); else Help.ask(false); });
         if (!STORE_BUILD) row('account', 'user', T("Konto"), License.activated() ? T("Aktiviert") : (License.free() ? License.freeText() : License.text()), function () { Nav.push(new AccountScreen()); });
 
