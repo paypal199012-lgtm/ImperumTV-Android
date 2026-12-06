@@ -7777,12 +7777,11 @@
                 var tight = function () { var b = btns.getBoundingClientRect(), r = bar.getBoundingClientRect(); return b.width && r.width && r.right > b.left - 12; };
                 if (tight()) bar.classList.add('compact');
                 if (tight()) btns.classList.add('compact');
-                // immer noch zu eng (z. B. mit „Gemeinsam“-Knopf oder vielen Infos): Leiste nach links schieben, bis sie neben den Knöpfen steht
+                // immer noch zu eng (z. B. mit „Gemeinsam“-Knopf oder vielen Infos): Leiste ganz nach links oben –
+                // dort ist frei; in der Mitte stünde sie sonst über dem Logo
                 if (tight()) {
-                    var b2 = btns.getBoundingClientRect(), r2 = bar.getBoundingClientRect(), sc = scale || 1;
-                    var shift = (r2.right - (b2.left - 16)) / sc;
-                    var room = (r2.left - offX) / sc - 24;                 // nicht über den linken Rand hinaus
-                    bar.style.marginLeft = -Math.round(Math.max(0, Math.min(shift, room))) + 'px';
+                    var r2 = bar.getBoundingClientRect(), sc = scale || 1;
+                    bar.style.marginLeft = -Math.round(Math.max(0, (r2.left - offX) / sc - 40)) + 'px';
                 }
             }, 0);
         }
