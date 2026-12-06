@@ -12620,7 +12620,9 @@
         var title = m.ti || ((m.h.s || m.h.n) + ' – ' + (m.a.s || m.a.n));
         var when = Tf("{0} Uhr{1}", [fmtClock(new Date(m.t)), m.sub ? ' · ' + m.sub : '']);
         var sure = (this.events[String(m.id)] || []).slice(0, 8);
-        var more = Sport.channels(this.sport).filter(function (c) { return sure.indexOf(c) < 0; }).slice(0, 25);
+        // Allgemeine Sportart-Sender (z. B. Magenta Sport bei Eishockey) nur, wenn kein Sender das Event im Namen hat –
+        // sonst stünden bei einem schwedischen Spiel deutsche Sender dabei, die es gar nicht zeigen
+        var more = sure.length ? [] : Sport.channels(this.sport).filter(function (c) { return sure.indexOf(c) < 0; }).slice(0, 25);
         if (!sure.length && !more.length) { toast(Tf("{0}: kein passender Sender in deiner Liste gefunden.", [title]), 5000); return; }
         var all = sure.concat(more), now = Epg.nowMap(all);
         function btn(ch, primary, mark) {
