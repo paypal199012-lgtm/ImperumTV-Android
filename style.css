@@ -2272,3 +2272,7 @@ body.video-mode:not(.osd) .party-badge { opacity: .55; }
     background: linear-gradient(rgba(0,0,0,.12), rgba(0,0,0,.12)), url(../img/bg-marmor.jpg) center / cover no-repeat;
 }
 #app .home-sparks::before { display: none; }
+.live-bg-p { background-image: linear-gradient(rgba(0,0,0,.12), rgba(0,0,0,.12)), url(../img/bg-marmor.jpg); background-size: 1920px 1080px; }
+/* in Listen etwas dunkler, damit Schrift über den Goldadern gut lesbar bleibt */
+#app:not(.is-home), #app:not(.is-home)::before { background: linear-gradient(rgba(0,0,0,.32), rgba(0,0,0,.32)), url(../img/bg-marmor.jpg) center / cover no-repeat; }
+.live-bg-p { background-image: linear-gradient(rgba(0,0,0,.32), rgba(0,0,0,.32)), url(../img/bg-marmor.jpg); }
