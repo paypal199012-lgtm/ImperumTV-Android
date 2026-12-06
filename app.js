@@ -12480,7 +12480,10 @@
         var shown = d.matches.filter(function (m) {
             if (self.league === '__live') { if (!Football.isLive(m)) return false; }
             else if (self.league && m.c !== self.league) return false;
-            if (m.s === 'FINISHED' && m.t < now - 6 * 3600 * 1000) return false;   // alte Ergebnisse weglassen
+            // vorbei: nur noch kurz mit Ergebnis zeigen (Anstoß + 3 Std. ≈ 1 Std. nach Spielende), dann raus
+            if (m.s === 'FINISHED' && m.t < now - 3 * 3600 * 1000) return false;
+            // ohne Endstand-Meldung, aber längst vorbei (nicht live, Anstoß vor über 5 Std.)
+            if (m.s !== 'FINISHED' && !Football.isLive(m) && m.t < now - 5 * 3600 * 1000) return false;
             return m.s !== 'CANCELLED';
         });
         if (!shown.length) { list.appendChild(h('div', 'fb-note', self.sport === 'f1' ? T("Gerade kein Rennwochenende.") : T("In den nächsten Tagen keine Spiele."))); return; }
