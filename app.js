@@ -12625,7 +12625,14 @@
         var sure = (this.events[String(m.id)] || []).slice(0, 8);
         // Allgemeine Sportart-Sender (z. B. Magenta Sport bei Eishockey) nur, wenn kein Sender das Event im Namen hat –
         // sonst stünden bei einem schwedischen Spiel deutsche Sender dabei, die es gar nicht zeigen
-        var more = sure.length ? [] : Sport.channels(this.sport).filter(function (c) { return sure.indexOf(c) < 0; }).slice(0, 25);
+        // Eishockey: allgemeine Sender nur für Ligen, die sie wirklich zeigen (Magenta Sport = DEL, NHL-Sender = NHL) –
+        // bei anderen Ligen (z. B. ICE Hockey League, SHL) lieber „kein Sender gefunden“ als falsche Vorschläge
+        var gen = this.sport;
+        if (gen === 'ice') gen = /^DEL2?$/.test(m.c) ? 'del' : m.c === 'NHL' ? 'nhl' : '';
+        var more = sure.length || !gen ? [] : Sport.channels(gen).filter(function (c) {
+            // Event-Sender anderer Spiele („A vs B“, „@ Dec 6“, Datum) gehören nicht in die allgemeine Liste
+            return sure.indexOf(c) < 0 && !/\bvs\.?\s|\s@\s|\d{4}-\d\d-\d\d|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s\d{1,2}\b/i.test(c.name);
+        }).slice(0, 25);
         if (!sure.length && !more.length) { toast(Tf("{0}: kein passender Sender in deiner Liste gefunden.", [title]), 5000); return; }
         var all = sure.concat(more), now = Epg.nowMap(all);
         function btn(ch, primary, mark) {
