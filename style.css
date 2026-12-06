@@ -2266,3 +2266,9 @@ body.video-mode:not(.osd) .party-badge { opacity: .55; }
 .tvcast-head { font-size: 40px; font-weight: 700; color: #fff; }
 .tvcast-sub { margin-top: 12px; font-size: 30px; color: #e8e2c8; }
 .tvcast-tip { margin-top: 18px; font-size: 24px; color: rgba(255, 255, 255, .7); line-height: 1.35; }
+
+/* BETA (nur Android): Hintergrund „Marmor“ – schwarzer Marmor mit Goldadern */
+#app, #app::before {
+    background: linear-gradient(rgba(0,0,0,.12), rgba(0,0,0,.12)), url(../img/bg-marmor.jpg) center / cover no-repeat;
+}
+#app .home-sparks::before { display: none; }

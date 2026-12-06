@@ -54,6 +54,7 @@ cp style.css "$OUT/app/src/main/assets/www/css/style.css"
 cp app.js qrcode.js "$OUT/app/src/main/assets/www/js/"
 cp logo.png "$OUT/app/src/main/assets/www/img/icon.png"
 cp logo-frei.png "$OUT/app/src/main/assets/www/img/logo-frei.png"
+cp bg-marmor.jpg "$OUT/app/src/main/assets/www/img/bg-marmor.jpg"
 
 # FFmpeg-Ton-Decoder (MP2 vieler TV-Sender, Dolby, DTS …) – nur eintragen, wenn es die passende Version gibt,
 # damit der Build sonst trotzdem klappt
