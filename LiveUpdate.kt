@@ -20,8 +20,8 @@ import java.security.MessageDigest
  * - „base“ = kleinste APK-Version, zu der die app.js passt (sonst fehlen Befehle des Players).
  */
 object LiveUpdate {
-    /** Testversion: eigener Kanal. Für alle später "live". */
-    const val CHANNEL = "live-test"
+    /** Kanal: "live" = alle Kunden (Testversionen bauen mit "live-test", siehe Workflow „Live-Update veröffentlichen“) */
+    const val CHANNEL = "live"
     private const val BASE = "https://github.com/paypal199012-lgtm/ImperumTV-Android/releases/download/"
     private const val PREFS = "imptv_live"
 
