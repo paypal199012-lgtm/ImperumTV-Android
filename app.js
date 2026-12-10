@@ -7112,7 +7112,7 @@
             var row = h('div', 'modal-buttons vscroll');
             var self = this, first = null;
             buttons.forEach(function (b, i) {
-                var node = h('div', 'button' + (b.primary ? ' primary' : ''), b.label);
+                var node = h('div', 'button' + (b.primary ? ' primary' : '') + (b.cls ? ' ' + b.cls : ''), b.label);
                 if (b.svg) { var ic = h('span', 'btn-svg'); ic.innerHTML = b.svg; node.insertBefore(ic, node.firstChild); }
                 focusable(node, 'modal-' + i, function () {
                     self.close();
@@ -13927,7 +13927,7 @@
                     toast(T("Farbthema: ") + t[1]);
                 } };
             });
-            b.push({ label: T("Abbrechen") });
+            b.push({ label: T("Abbrechen"), cls: 'own-line' });   // eigene Zeile, nicht zwischen den Farben
             Modal.open(T("Farbthema"), T("Farbe der Oberfläche auf diesem Gerät. Senderlogos, Cover und das Bild bleiben unverändert."), b);
         });
         row('health', 'tv', T("Sender-Ampel"), Health.on() ? T("An") : T("Aus"), function (v) {
