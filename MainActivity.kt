@@ -2867,6 +2867,22 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun liveVersion(): Int = LiveUpdate.active
 
+        /** „Updates“ gedrückt: sofort nach einem Live-Update schauen (Ergebnis über liveState) */
+        @Volatile private var liveStateText = ""
+        @JavascriptInterface
+        fun liveCheckNow(deviceId: String) {
+            val ctx = this@MainActivity
+            liveStateText = "busy"
+            Thread { liveStateText = "done:" + (try { LiveUpdate.check(ctx, deviceId) } catch (e: Throwable) { "" }) }.start()
+        }
+        @JavascriptInterface
+        fun liveState(): String = liveStateText
+        @JavascriptInterface
+        fun liveNext(): Int = LiveUpdate.nextVersion(this@MainActivity)
+        /** Geladenes Live-Update sofort aktivieren: Oberfläche neu aufbauen */
+        @JavascriptInterface
+        fun liveApply() { this@MainActivity.handler.post { recreate() } }
+
         @JavascriptInterface
         fun appVersion(): Int {
             return try {
