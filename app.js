@@ -15902,6 +15902,8 @@
             },
             error: function (msg) { self.onError(msg); },
             notice: function (msg) {
+                // „~“ vorne: nur an den Admin melden, dem Kunden nichts zeigen (z. B. Ton läuft jetzt über VLC)
+                if ((msg || '').charAt(0) === '~') { Report.player(self.item(), 'Hinweis: ' + msg.slice(1)); return; }
                 toast(msg, 6000);
                 if (/^Bild hing/.test(msg || '')) { Report.stall(self.item(), 'Bild stand still – Sender automatisch neu geöffnet', self.openedAt); self.noteStall(); }
                 else Report.player(self.item(), 'Hinweis: ' + msg);

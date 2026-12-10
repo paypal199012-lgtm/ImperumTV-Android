@@ -1755,7 +1755,7 @@ class MainActivity : Activity() {
                 val prefs = getSharedPreferences("imptv_native", Context.MODE_PRIVATE)
                 vlc.open(url, currentIsLive, prefs.getString("buffer", "normal") ?: "normal", pos)
                 updateCache()
-                emit("notice", "Der Ton (${codecName(mime)}) läuft im eingebauten Player nicht – weiter mit VLC.")
+                emit("notice", "~Der Ton (${codecName(mime)}) läuft im eingebauten Player nicht – automatisch weiter mit VLC")
                 return true
             } catch (e: Throwable) { useVlc = false }
         }
