@@ -805,6 +805,10 @@ class MainActivity : Activity() {
                 // Poster verkleinert liefern (läuft im Hintergrund, nicht auf dem Haupt-Thread)
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     val uri = request.url
+                    val lf = LiveUpdate.file
+                    if (lf != null && uri.scheme == "file" && (uri.path ?: "").endsWith("/www/js/app.js")) {
+                        return try { WebResourceResponse("application/javascript", "utf-8", java.io.FileInputStream(lf)) } catch (e: Throwable) { null }
+                    }
                     if (uri.host == THUMB_HOST) return thumbResponse(uri)
                     if (uri.host == LIST_HOST) return listResponse(uri)
                     // Anfragen an den IPTV-Server selbst stellen: ohne die Zusatz-Kennungen der Oberfläche
@@ -826,7 +830,19 @@ class MainActivity : Activity() {
         setContentView(root)
         // Leisten erst ausblenden, wenn das Fenster steht (sonst Absturz auf Fire OS 8 / Android 11)
         hideSystemBars()
+        // Live-Update: neuere Oberfläche (app.js) vom Server statt der eingebauten – mit Sicherheitsnetz
+        LiveUpdate.prepare(this)
         webView.loadUrl("file:///android_asset/www/index.html")
+        if (LiveUpdate.active > 0) {
+            val v = LiveUpdate.active
+            handler.postDelayed({
+                // Neue Oberfläche meldet sich nicht → zurück zur eingebauten (nur wenn man gerade davor sitzt)
+                if (LiveUpdate.active == v && LiveUpdate.isPending(this) && inFront && !isFinishing) {
+                    LiveUpdate.rollBack(this, v, "keine Rückmeldung nach 25 s")
+                    recreate()
+                }
+            }, 25_000)
+        }
         trimThumbs()
         epgLoadSaved()
         watchNetwork()
@@ -2805,6 +2821,22 @@ class MainActivity : Activity() {
             }
             if (cert == null) "" else java.security.MessageDigest.getInstance("SHA-256").digest(cert).joinToString("") { "%02x".format(it) }
         } catch (e: Throwable) { "" }
+
+        /** Live-Update: Oberfläche läuft. Danach im Hintergrund nach einer neueren Fassung schauen. */
+        @JavascriptInterface
+        fun liveOk(deviceId: String): String {
+            val ctx = this@MainActivity
+            LiveUpdate.ok(ctx)
+            val rb = LiveUpdate.takeRollback(ctx)
+            Thread {
+                try { Thread.sleep(20_000) } catch (e: InterruptedException) { }
+                try { LiveUpdate.check(ctx, deviceId) } catch (e: Throwable) { }
+            }.start()
+            return org.json.JSONObject().put("v", LiveUpdate.active).put("rb", rb).toString()
+        }
+
+        @JavascriptInterface
+        fun liveVersion(): Int = LiveUpdate.active
 
         @JavascriptInterface
         fun appVersion(): Int {

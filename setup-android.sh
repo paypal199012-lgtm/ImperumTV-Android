@@ -25,6 +25,7 @@ cp ListMapper.kt "$OUT/app/src/main/java/tv/imperum/app/ListMapper.kt"
 cp MultiView.kt "$OUT/app/src/main/java/tv/imperum/app/MultiView.kt"
 cp SyncTap.kt "$OUT/app/src/main/java/tv/imperum/app/SyncTap.kt"
 cp TvCast.kt "$OUT/app/src/main/java/tv/imperum/app/TvCast.kt"
+cp LiveUpdate.kt "$OUT/app/src/main/java/tv/imperum/app/LiveUpdate.kt"
 # Bilder in der richtigen Auflösung, damit sie auf dem Fernseher scharf und mittig sind
 # (Fire TV nimmt je nach Modell eine andere Größe, deshalb liegt das Logo in allen Ordnern)
 RES="$OUT/app/src/main/res"

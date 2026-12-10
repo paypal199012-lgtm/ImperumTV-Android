@@ -3113,10 +3113,14 @@
     var Report = {
         sent: {}, count: 0,
         platform: function () {
-            if (AB) { try { return AB.deviceName ? AB.deviceName() : 'Android'; } catch (e) { return 'Android'; } }
+            if (AB) { try { return (AB.deviceName ? AB.deviceName() : 'Android') + Report.live(); } catch (e) { return 'Android'; } }
             if (window.webapis) return 'Samsung Tizen';
             if (/Web0S|webOS/i.test(navigator.userAgent)) return 'LG webOS';
             return 'Browser';
+        },
+        /** „ · Live 3“, wenn die Oberfläche per Live-Update kam (sonst leer) */
+        live: function () {
+            try { var v = AB && typeof AB.liveVersion === 'function' ? AB.liveVersion() : 0; return v > 0 ? ' · Live ' + v : ''; } catch (e) { return ''; }
         },
         version: function () {
             try { if (AB && AB.appVersion) return '1.0.' + AB.appVersion(); } catch (e) { /* egal */ }
@@ -13967,7 +13971,7 @@
         }
         act('reload', 'refresh', T("Neu laden"), T("Sender, Filme, Serien"), function () { reloadAll(); });
         act('cache', 'clean', T("Cache leeren"), T("Bilder & Programm"), function () { clearCacheFlow(); });
-        if (Updater.available()) act('update', 'up', T("Updates"), Tf("Version {0}", [Updater.versionText(Updater.current())]), function () { Updater.check(true); });
+        if (Updater.available()) act('update', 'up', T("Updates"), Tf("Version {0}", [Updater.versionText(Updater.current())]) + Report.live(), function () { Updater.check(true); });
         act('nettest', 'speed', T("Verbindungstest"), T("Internet & Sender"), function () { Nav.push(new NetTestScreen()); });
         box.appendChild(acts);
 
@@ -17427,6 +17431,14 @@
                 try { Report.send('kennung', 'Geräte-Kennung behalten: ' + Device.mac + ' (neu berechnet wäre ' + Device.changed + ')'); Storage.rawSet('idChgSent', Device.changed); } catch (eK) { /* egal */ }
             }, 20000);
         }
+        // Live-Update (Android): Oberfläche läuft → melden; im Hintergrund nach einer neueren Fassung schauen
+        setTimeout(function () {
+            try {
+                if (!AB || typeof AB.liveOk !== 'function') return;
+                var li = JSON.parse(AB.liveOk(String(Device.mac || '')) || '{}');
+                if (li.rb) setTimeout(function () { Report.send('diagnose', li.rb); }, 15000);
+            } catch (e) { /* egal */ }
+        }, 3000);
         if (Profiles.askOnStart()) Nav.replace(new WhoScreen(loadLists));
         else loadLists();
 
