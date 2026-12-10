@@ -36,6 +36,8 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
     private var reconnects = 0
     private var playingSince = 0L
     private var scale = "fit"
+    /** Film ab dieser Stelle starten (Sekunden), z. B. nach dem Wechsel vom eingebauten Player */
+    private var startAt = 0.0
 
     /** Während VLC spielt: WLAN nicht in den Stromsparmodus (sonst Aussetzer auf Fire TV/Boxen) */
     private val wifiLock: WifiManager.WifiLock? by lazy {
@@ -130,15 +132,17 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
         m.setHWDecoderEnabled(true, false)
         m.addOption(":network-caching=$cacheMs")
         m.addOption(":http-user-agent=ImperumTV/1.0 (Android)")
+        if (startAt > 1) { m.addOption(":start-time=" + String.format(java.util.Locale.US, "%.1f", startAt)); startAt = 0.0 }
         p.setMedia(m)
         m.release()
         applyScale()
         p.play()
     }
 
-    fun open(u: String, isLive: Boolean, bufferMode: String) {
+    fun open(u: String, isLive: Boolean, bufferMode: String, startSec: Double = 0.0) {
         url = u
         live = isLive
+        startAt = if (isLive) 0.0 else startSec
         cacheMs = when (bufferMode) { "small" -> 1000; "large" -> 5000; else -> 2500 }
         readySent = false
         buffering = false

@@ -13,7 +13,7 @@ class VlcEngine(private val ctx: Context, @Suppress("UNUSED_PARAMETER") emit: (S
     val active = false
     private var layout: View? = null
     fun view(root: FrameLayout): View = layout ?: View(ctx).also { it.visibility = View.GONE; root.addView(it, 0, FrameLayout.LayoutParams(1, 1)); layout = it }
-    fun open(u: String, isLive: Boolean, bufferMode: String) {}
+    fun open(u: String, isLive: Boolean, bufferMode: String, startSec: Double = 0.0) {}
     fun stop() {}
     fun pause() {}
     fun toggle() {}

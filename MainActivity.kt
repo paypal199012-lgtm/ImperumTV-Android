@@ -1738,6 +1738,27 @@ class MainActivity : Activity() {
             code == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
         if (!audioProblem || audioOffRetry) return false
         audioOffRetry = true
+        // Zuerst mit VLC weiter: VLC kann viele Tonformate (z. B. AAC-LATM, AC-3 auf Geräten ohne Decoder),
+        // die der eingebaute Player hier nicht kann – Filme an derselben Stelle, Sender live
+        if (::vlc.isInitialized && vlc.available && !useVlc && currentUrl.isNotEmpty()) {
+            try {
+                val url = currentUrl
+                val pos = if (currentIsLive) 0.0 else (player.currentPosition.coerceAtLeast(0L) / 1000.0)
+                val lp = playerView.layoutParams as? FrameLayout.LayoutParams
+                useVlc = true
+                SyncTap.stop()
+                player.stop()
+                player.clearMediaItems()
+                val v = vlc.view(root)
+                if (lp != null && lp.width > 4) { v.layoutParams = FrameLayout.LayoutParams(lp); v.visibility = View.VISIBLE }
+                parkVideo()
+                val prefs = getSharedPreferences("imptv_native", Context.MODE_PRIVATE)
+                vlc.open(url, currentIsLive, prefs.getString("buffer", "normal") ?: "normal", pos)
+                updateCache()
+                emit("notice", "Der Ton (${codecName(mime)}) läuft im eingebauten Player nicht – weiter mit VLC.")
+                return true
+            } catch (e: Throwable) { useVlc = false }
+        }
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
             .build()
