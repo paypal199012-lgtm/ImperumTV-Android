@@ -809,6 +809,10 @@ class MainActivity : Activity() {
                     if (lf != null && uri.scheme == "file" && (uri.path ?: "").endsWith("/www/js/app.js")) {
                         return try { WebResourceResponse("application/javascript", "utf-8", java.io.FileInputStream(lf)) } catch (e: Throwable) { null }
                     }
+                    val lc = LiveUpdate.css
+                    if (lc != null && uri.scheme == "file" && (uri.path ?: "").endsWith("/www/css/style.css")) {
+                        return try { WebResourceResponse("text/css", "utf-8", java.io.FileInputStream(lc)) } catch (e: Throwable) { null }
+                    }
                     if (uri.host == THUMB_HOST) return thumbResponse(uri)
                     if (uri.host == LIST_HOST) return listResponse(uri)
                     // Anfragen an den IPTV-Server selbst stellen: ohne die Zusatz-Kennungen der Oberfläche
