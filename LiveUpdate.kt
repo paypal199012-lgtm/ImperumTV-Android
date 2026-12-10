@@ -100,6 +100,9 @@ object LiveUpdate {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("pending", false).putInt("fails", 0).apply()
     }
 
+    /** Schon geladene, noch nicht aktive Fassung (0 = keine) */
+    fun nextVersion(ctx: Context): Int = try { JSONObject(File(dir(ctx), "next.json").readText()).optInt("v") } catch (e: Throwable) { 0 }
+
     fun isPending(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("pending", false)
 
     /** Zuletzt zurückgenommene Fassung (für den Fehlerbericht), danach vergessen */
