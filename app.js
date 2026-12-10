@@ -17441,7 +17441,7 @@
                 if (!AB || typeof AB.liveOk !== 'function') return;
                 var li = JSON.parse(AB.liveOk(String(Device.mac || '')) || '{}');
                 if (li.rb) setTimeout(function () { Report.send('diagnose', li.rb); }, 15000);
-                if (li.v > 0) toast('✅ Live-Update ' + li.v + ' ist aktiv – ohne neue Installation', 7000);
+                if (li.v > 0) toast('✅ Version ' + Report.version() + Report.liveDot() + ' ist aktiv – ohne neue Installation', 7000);
             } catch (e) { /* egal */ }
         }, 3000);
         if (Profiles.askOnStart()) Nav.replace(new WhoScreen(loadLists));
