@@ -1,0 +1,67 @@
+# Live-Update: nur die Oberfläche (app.js) neu verteilen – ohne neue APK.
+# Die App lädt sie im Hintergrund und nimmt sie beim nächsten Start (Android/Fire TV).
+# Player-Änderungen (Kotlin) brauchen weiter ein normales Update.
+name: Live-Update veröffentlichen
+
+on:
+  workflow_dispatch:
+    inputs:
+      kanal:
+        description: 'live-test = nur die Testversion · live = alle Kunden'
+        type: choice
+        options: [live-test, live]
+        default: live-test
+      base:
+        description: 'Kleinste App-Version (z. B. 438), zu der diese app.js passt – leer = aktuelle Version'
+        required: false
+        default: ''
+      prozent:
+        description: 'Anteil der Geräte in % (1–100)'
+        required: false
+        default: '100'
+      zurueckziehen:
+        description: 'Live-Update zurückziehen (alle wieder mit der eingebauten Oberfläche)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KANAL: ${{ inputs.kanal }}
+          BASE_IN: ${{ inputs.base }}
+          PCT: ${{ inputs.prozent }}
+          OFF: ${{ inputs.zurueckziehen }}
+          V: ${{ github.run_number }}
+          REF: ${{ github.ref_name }}
+        run: |
+          set -e
+          case "$PCT" in (''|*[!0-9]*) echo "Prozent ungültig"; exit 1;; esac
+          [ "$PCT" -ge 1 ] && [ "$PCT" -le 100 ] || { echo "Prozent muss 1–100 sein"; exit 1; }
+          BASE="$BASE_IN"
+          if [ -z "$BASE" ]; then BASE=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' | sed 's/^v1\.0\.//'); fi
+          case "$BASE" in (''|*[!0-9]*) echo "base ungültig: $BASE"; exit 1;; esac
+          if [ "$OFF" = "true" ]; then
+            printf '{"v":%s,"off":true}\n' "$V" > live.json
+          else
+            node --check app.js
+            SHA=$(sha256sum app.js | cut -d' ' -f1)
+            printf '{"v":%s,"base":%s,"pct":%s,"sha256":"%s","ref":"%s"}\n' "$V" "$BASE" "$PCT" "$SHA" "$REF" > live.json
+          fi
+          cat live.json
+          if ! gh release view "$KANAL" >/dev/null 2>&1; then
+            gh release create "$KANAL" --prerelease --target "$GITHUB_SHA" --title "Live-Update ($KANAL)" \
+              --notes "Oberfläche (app.js) für Live-Updates. Nicht von Hand ändern – Workflow „Live-Update veröffentlichen“ benutzen."
+          fi
+          # erst die Datei, dann die Beschreibung (die App prüft die Prüfsumme)
+          if [ "$OFF" != "true" ]; then gh release upload "$KANAL" app.js --clobber; fi
+          gh release upload "$KANAL" live.json --clobber
+          echo "### Live-Update $V → $KANAL" >> "$GITHUB_STEP_SUMMARY"
+          echo "base $BASE · $PCT % · zurückziehen: $OFF · Zweig $REF" >> "$GITHUB_STEP_SUMMARY"
