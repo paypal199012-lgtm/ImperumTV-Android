@@ -1,4 +1,4 @@
-# Live-Update: nur die Oberfläche (app.js) neu verteilen – ohne neue APK.
+# Live-Update: die Oberfläche (app.js) und das Design (style.css) neu verteilen – ohne neue APK.
 # Die App lädt sie im Hintergrund und nimmt sie beim nächsten Start (Android/Fire TV).
 # Player-Änderungen (Kotlin) brauchen weiter ein normales Update.
 name: Live-Update veröffentlichen
@@ -53,7 +53,8 @@ jobs:
           else
             node --check app.js
             SHA=$(sha256sum app.js | cut -d' ' -f1)
-            printf '{"v":%s,"base":%s,"pct":%s,"sha256":"%s","ref":"%s"}\n' "$V" "$BASE" "$PCT" "$SHA" "$REF" > live.json
+            CSS=$(sha256sum style.css | cut -d' ' -f1)
+            printf '{"v":%s,"base":%s,"pct":%s,"sha256":"%s","sha256css":"%s","ref":"%s"}\n' "$V" "$BASE" "$PCT" "$SHA" "$CSS" "$REF" > live.json
           fi
           cat live.json
           if ! gh release view "$KANAL" >/dev/null 2>&1; then
@@ -61,7 +62,7 @@ jobs:
               --notes "Oberfläche (app.js) für Live-Updates. Nicht von Hand ändern – Workflow „Live-Update veröffentlichen“ benutzen."
           fi
           # erst die Datei, dann die Beschreibung (die App prüft die Prüfsumme)
-          if [ "$OFF" != "true" ]; then gh release upload "$KANAL" app.js --clobber; fi
+          if [ "$OFF" != "true" ]; then gh release upload "$KANAL" app.js style.css --clobber; fi
           gh release upload "$KANAL" live.json --clobber
           echo "### Live-Update $V → $KANAL" >> "$GITHUB_STEP_SUMMARY"
           echo "base $BASE · $PCT % · zurückziehen: $OFF · Zweig $REF" >> "$GITHUB_STEP_SUMMARY"

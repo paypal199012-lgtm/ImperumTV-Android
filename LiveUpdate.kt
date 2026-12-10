@@ -29,6 +29,8 @@ object LiveUpdate {
         private set
     @Volatile var file: File? = null  // Datei, die statt der eingebauten app.js geladen wird
         private set
+    @Volatile var css: File? = null   // Datei, die statt der eingebauten style.css geladen wird (Farben, Design)
+        private set
     @Volatile private var checking = false
 
     private fun dir(ctx: Context) = File(ctx.filesDir, "live").apply { mkdirs() }
@@ -49,21 +51,22 @@ object LiveUpdate {
 
     private fun clear(ctx: Context) {
         val d = dir(ctx)
-        listOf("app.js", "meta.json", "next.js", "next.json").forEach { File(d, it).delete() }
-        active = 0; file = null
+        listOf("app.js", "style.css", "meta.json", "next.js", "next.css", "next.json").forEach { File(d, it).delete() }
+        active = 0; file = null; css = null
     }
 
     /** Beim Start, VOR dem Laden der Oberfläche: welche app.js gilt? */
     fun prepare(ctx: Context): File? {
-        active = 0; file = null
+        active = 0; file = null; css = null
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         try {
             val d = dir(ctx)
             // Heruntergeladene neue Fassung übernehmen
             val nj = File(d, "next.js"); val nm = File(d, "next.json")
             if (nj.exists() && nm.exists()) {
-                File(d, "app.js").delete(); File(d, "meta.json").delete()
+                File(d, "app.js").delete(); File(d, "style.css").delete(); File(d, "meta.json").delete()
                 nj.renameTo(File(d, "app.js")); nm.renameTo(File(d, "meta.json"))
+                File(d, "next.css").let { if (it.exists()) it.renameTo(File(d, "style.css")) }
                 p.edit().putBoolean("pending", false).putInt("fails", 0).apply()
             }
             val js = File(d, "app.js"); val mf = File(d, "meta.json")
@@ -71,12 +74,14 @@ object LiveUpdate {
             val m = JSONObject(mf.readText())
             val v = m.optInt("v"); val base = m.optInt("base"); val sha = m.optString("sha256")
             if (v <= 0 || base > nativeVersion(ctx) || sha.isEmpty() || sha256(js) != sha) { clear(ctx); return null }
+            val cssSha = m.optString("sha256css"); val cf = File(d, "style.css")
+            if (cssSha.isNotEmpty() && (!cf.exists() || sha256(cf) != cssSha)) { clear(ctx); return null }
             // Letzter Start mit dieser Fassung hat sich nicht als „läuft“ gemeldet?
             var fails = p.getInt("fails", 0)
             if (p.getBoolean("pending", false)) fails++
             if (fails >= 2) { rollBack(ctx, v, "2 Starts ohne Rückmeldung"); return null }
             p.edit().putBoolean("pending", true).putInt("fails", fails).apply()
-            active = v; file = js
+            active = v; file = js; css = if (cssSha.isNotEmpty()) cf else null
             return js
         } catch (e: Throwable) {
             clear(ctx); return null
@@ -153,7 +158,7 @@ object LiveUpdate {
             if (v <= 0 || v <= have || v == p.getInt("bad", 0) || v <= p.getInt("seenOff", 0)) return ""
             // Live-Update zurückgezogen: wieder die eingebaute Oberfläche (ab dem nächsten Start)
             if (m.optBoolean("off")) {
-                listOf("app.js", "meta.json", "next.js", "next.json").forEach { File(d, it).delete() }
+                listOf("app.js", "style.css", "meta.json", "next.js", "next.css", "next.json").forEach { File(d, it).delete() }
                 p.edit().putInt("seenOff", v).apply()
                 return "Live-Update zurückgezogen ($v)"
             }
@@ -166,8 +171,18 @@ object LiveUpdate {
             val data = fetch(BASE + CHANNEL + "/app.js", 20 * 1024 * 1024)
             val got = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
             if (sha.isEmpty() || got != sha) return "Live-Update $v: Prüfsumme falsch – nicht übernommen"
+            // Farben/Design (style.css) – nur wenn mitgeschickt
+            val cssSha = m.optString("sha256css")
+            var cssData: ByteArray? = null
+            if (cssSha.isNotEmpty()) {
+                cssData = fetch(BASE + CHANNEL + "/style.css", 8 * 1024 * 1024)
+                val gc = MessageDigest.getInstance("SHA-256").digest(cssData).joinToString("") { "%02x".format(it) }
+                if (gc != cssSha) return "Live-Update $v: Prüfsumme (Design) falsch – nicht übernommen"
+            }
+            File(d, "next.json").delete()
             File(d, "next.js").writeBytes(data)
-            File(d, "next.json").writeText(JSONObject().put("v", v).put("base", base).put("sha256", sha).toString())
+            if (cssData != null) File(d, "next.css").writeBytes(cssData) else File(d, "next.css").delete()
+            File(d, "next.json").writeText(JSONObject().put("v", v).put("base", base).put("sha256", sha).put("sha256css", cssSha).toString())
             return "Live-Update $v geladen – gilt ab dem nächsten Start"
         } catch (e: Throwable) {
             return ""
