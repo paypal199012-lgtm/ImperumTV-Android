@@ -7439,7 +7439,7 @@
             (function poll() {
                 var st = '';
                 try { st = String(AB.liveState() || ''); } catch (e) { st = 'done:'; }
-                if (st.indexOf('done:') !== 0 && ++tries < 60) { setTimeout(poll, 500); return; }
+                if (st.indexOf('done:') !== 0 && ++tries < 180) { setTimeout(poll, 500); return; }   // bis 90 s (langsames Internet/VPN)
                 loader(false);
                 var nv = 0;
                 try { nv = AB.liveNext() || 0; } catch (e) { nv = 0; }
