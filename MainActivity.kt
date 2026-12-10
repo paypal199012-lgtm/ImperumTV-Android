@@ -80,6 +80,8 @@ class MainActivity : Activity() {
         const val THUMB_HOST = "thumbs.imperum.local"
         /** Erfundene Adresse: große Listen des Anbieters liest der Android-Teil und gibt sie gekürzt weiter */
         const val LIST_HOST = "lists.imperum.local"
+        /** Oberfläche (app.js, style.css) kommt über diese Adresse – so kann ein Live-Update sie austauschen */
+        const val UI_HOST = "ui.imperum.local"
     }
 
     private lateinit var root: FrameLayout
@@ -809,6 +811,7 @@ class MainActivity : Activity() {
                     if (lf != null && uri.scheme == "file" && (uri.path ?: "").endsWith("/www/js/app.js")) {
                         return try { WebResourceResponse("application/javascript", "utf-8", java.io.FileInputStream(lf)) } catch (e: Throwable) { null }
                     }
+                    if (uri.host == UI_HOST) return uiResponse(uri)
                     val lc = LiveUpdate.css
                     if (lc != null && uri.scheme == "file" && (uri.path ?: "").endsWith("/www/css/style.css")) {
                         return try { WebResourceResponse("text/css", "utf-8", java.io.FileInputStream(lc)) } catch (e: Throwable) { null }
@@ -1649,6 +1652,28 @@ class MainActivity : Activity() {
             }
             return Pair(code, conn)
         }
+    }
+
+    /** Datei der Oberfläche: Live-Update (falls aktiv) oder die eingebaute aus der App */
+    private fun uiResponse(uri: android.net.Uri): WebResourceResponse? {
+        val path = (uri.path ?: "").trimStart('/')
+        if (path.isEmpty() || path.contains("..")) return null
+        val mime = when {
+            path.endsWith(".js") -> "application/javascript"
+            path.endsWith(".css") -> "text/css"
+            path.endsWith(".png") -> "image/png"
+            path.endsWith(".jpg") || path.endsWith(".jpeg") -> "image/jpeg"
+            path.endsWith(".svg") -> "image/svg+xml"
+            path.endsWith(".json") -> "application/json"
+            else -> "application/octet-stream"
+        }
+        return try {
+            val live = when (path) { "js/app.js" -> LiveUpdate.file; "css/style.css" -> LiveUpdate.css; else -> null }
+            val ins = if (live != null) java.io.FileInputStream(live) else assets.open("www/$path")
+            val r = WebResourceResponse(mime, if (mime.startsWith("image/")) null else "utf-8", ins)
+            r.responseHeaders = mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store")
+            r
+        } catch (e: Throwable) { null }
     }
 
     private fun thumbResponse(uri: Uri): WebResourceResponse {
