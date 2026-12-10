@@ -3122,6 +3122,10 @@
         live: function () {
             try { var v = AB && typeof AB.liveVersion === 'function' ? AB.liveVersion() : 0; return v > 0 ? ' · Live ' + v : ''; } catch (e) { return ''; }
         },
+        /** Für Kunden: „.3“ hinten an der Version (1.0.438.3), wenn die Oberfläche per Live-Update kam */
+        liveDot: function () {
+            try { var v = AB && typeof AB.liveVersion === 'function' ? AB.liveVersion() : 0; return v > 0 ? '.' + v : ''; } catch (e) { return ''; }
+        },
         version: function () {
             try { if (AB && AB.appVersion) return '1.0.' + AB.appVersion(); } catch (e) { /* egal */ }
             return 'web';
@@ -13971,7 +13975,7 @@
         }
         act('reload', 'refresh', T("Neu laden"), T("Sender, Filme, Serien"), function () { reloadAll(); });
         act('cache', 'clean', T("Cache leeren"), T("Bilder & Programm"), function () { clearCacheFlow(); });
-        if (Updater.available()) act('update', 'up', T("Updates"), Tf("Version {0}", [Updater.versionText(Updater.current())]) + Report.live(), function () { Updater.check(true); });
+        if (Updater.available()) act('update', 'up', T("Updates"), Tf("Version {0}", [Updater.versionText(Updater.current()) + Report.liveDot()]), function () { Updater.check(true); });
         act('nettest', 'speed', T("Verbindungstest"), T("Internet & Sender"), function () { Nav.push(new NetTestScreen()); });
         box.appendChild(acts);
 
