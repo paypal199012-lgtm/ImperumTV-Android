@@ -17535,6 +17535,8 @@
                 var li = JSON.parse(AB.liveOk(String(Device.mac || '')) || '{}');
                 if (li.rb) setTimeout(function () { Report.send('diagnose', li.rb); }, 15000);
                 if (li.v > 0) toast('✅ Version ' + Report.version() + Report.liveDot() + ' ist aktiv – ohne neue Installation', 7000);
+                // Läuft die App lange am Stück (Fire TV): alle 30 Min. still nach einem neuen Live-Update schauen (gilt ab dem nächsten Start)
+                if (typeof AB.liveCheckNow === 'function') setInterval(function () { try { AB.liveCheckNow(String(Device.mac || '')); } catch (e2) { /* egal */ } }, 30 * 60000);
             } catch (e) { /* egal */ }
         }, 3000);
         if (Profiles.askOnStart()) Nav.replace(new WhoScreen(loadLists));
