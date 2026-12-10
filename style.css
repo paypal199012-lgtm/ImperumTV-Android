@@ -702,6 +702,7 @@ body.touch .settings { overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .modal-text { font-size: 26px; color: #d9b066; margin-bottom: 8px; }
 .modal-buttons { margin-top: 30px; }
 .modal-buttons .button { margin: 0 16px 16px 0; }
+.modal-buttons .button.own-line { display: table; margin-top: 10px; }
 .modal-list .modal-buttons .button { display: block; margin: 0 0 12px 0; text-align: left; }
 
 /* ---------- Aufnahmen ---------- */
