@@ -22,6 +22,9 @@ import java.security.MessageDigest
 object LiveUpdate {
     /** Kanal: "live" = alle Kunden (Testversionen bauen mit "live-test", siehe Workflow „Live-Update veröffentlichen“) */
     const val CHANNEL = "live"
+    /** Höchstes Live-Update, das in dieser APK schon fest eingebaut ist: ältere/gleiche Live-Fassungen nicht mehr verwenden
+     *  (sonst würde eine alte heruntergeladene Oberfläche die neuere eingebaute überdecken). Bei jeder APK anpassen. */
+    const val BUILT_IN = 14
     private const val BASE = "https://github.com/paypal199012-lgtm/ImperumTV-Android/releases/download/"
     private const val PREFS = "imptv_live"
 
@@ -73,7 +76,7 @@ object LiveUpdate {
             if (!js.exists() || !mf.exists()) return null
             val m = JSONObject(mf.readText())
             val v = m.optInt("v"); val base = m.optInt("base"); val sha = m.optString("sha256")
-            if (v <= 0 || base > nativeVersion(ctx) || sha.isEmpty() || sha256(js) != sha) { clear(ctx); return null }
+            if (v <= BUILT_IN || base > nativeVersion(ctx) || sha.isEmpty() || sha256(js) != sha) { clear(ctx); return null }
             val cssSha = m.optString("sha256css"); val cf = File(d, "style.css")
             if (cssSha.isNotEmpty() && (!cf.exists() || sha256(cf) != cssSha)) { clear(ctx); return null }
             // Letzter Start mit dieser Fassung hat sich nicht als „läuft“ gemeldet?
@@ -157,7 +160,7 @@ object LiveUpdate {
             val m = JSONObject(String(fetch(BASE + CHANNEL + "/live.json", 64 * 1024)))
             val v = m.optInt("v")
             val d = dir(ctx)
-            val have = maxOf(active, try { JSONObject(File(d, "next.json").readText()).optInt("v") } catch (e: Throwable) { 0 })
+            val have = maxOf(BUILT_IN, active, try { JSONObject(File(d, "next.json").readText()).optInt("v") } catch (e: Throwable) { 0 })
             if (v <= 0 || v <= have || v == p.getInt("bad", 0) || v <= p.getInt("seenOff", 0)) return ""
             // Live-Update zurückgezogen: wieder die eingebaute Oberfläche (ab dem nächsten Start)
             if (m.optBoolean("off")) {
