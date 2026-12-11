@@ -3625,6 +3625,7 @@
                 var m = null;
                 try { m = JSON.parse(e.data); } catch (x) { return; }
                 if (m && m.topic === topic && m.event === 'broadcast') {
+                    if (m.payload && m.payload.event === 'live') { try { LiveAuto.pull(!!(m.payload.payload && m.payload.payload.now)); } catch (eL) { /* egal */ } return; }
                     if (m.payload && m.payload.event === 'lic') { License.refresh(); try { Remote.recheck(); } catch (eR) { /* egal */ } return; }
                     self.hurry(); self.poll(false);
                 }
@@ -7284,26 +7285,53 @@
      */
     /**
      * Live-Update (Android) ohne Zutun einspielen: liegt eine neuere Oberfläche bereit, startet die App kurz neu –
-     * aber nur, wenn gerade nichts läuft (kein Sender, kein Film, kein Fenster, keine Fernhilfe, kein gemeinsames Schauen)
-     * und entweder 10 Minuten niemand bedient hat oder die App gerade wieder geöffnet wurde. Je Fassung nur ein Versuch.
+     * aber nur, wenn gerade nichts läuft (kein Sender, kein Film, kein Fenster, keine Fernhilfe, kein gemeinsames Schauen).
+     * Wann: gleich nach dem Start (solange noch nicht bedient), wenn die App wieder geöffnet wird,
+     * nach 5 Minuten ohne Bedienung – oder sofort, wenn der Admin es für dieses Gerät anstößt. Je Fassung nur ein Versuch.
      */
     var LiveAuto = {
-        IDLE: 10 * 60000,
+        IDLE: 5 * 60000, bootAt: Date.now(), force: false, pulling: false,
+        ready: function () {
+            try {
+                if (!AB || typeof AB.liveNext !== 'function' || typeof AB.liveApply !== 'function') return 0;
+                var nv = AB.liveNext() || 0, cur = (AB.liveVersion && AB.liveVersion()) || 0;
+                return nv > cur && Storage.get('liveAutoTried', 0) < nv ? nv : 0;
+            } catch (e) { return 0; }
+        },
         run: function (why) {
             try {
-                if (!AB || typeof AB.liveNext !== 'function' || typeof AB.liveApply !== 'function') return false;
-                var nv = AB.liveNext() || 0, cur = (AB.liveVersion && AB.liveVersion()) || 0;
-                if (!(nv > cur) || Storage.get('liveAutoTried', 0) >= nv) return false;
-                if (why === 'idle' && Date.now() - (Nav.userAt || 0) < this.IDLE) return false;
+                var nv = this.ready();
+                if (!nv) return false;
+                // im Hintergrund nicht (dort fehlt die Rückmeldung der neuen Oberfläche) – beim Zurückkommen dann sofort
+                if (window.__imHidden) return false;
+                var idle = Date.now() - (Nav.userAt || 0);
+                var ok = this.force || why === 'resume' ||
+                    idle >= this.IDLE ||
+                    (Date.now() - this.bootAt < 4 * 60000 && ((Nav.userAt || 0) < this.bootAt + 2000 || idle >= 30000));
+                if (!ok) return false;
                 var top = Nav.top();
                 if (!top || top instanceof PlayerScreen || (typeof MultiViewScreen !== 'undefined' && top instanceof MultiViewScreen)) return false;
                 if (Modal.node || UpdateLock.on || Help.on || Party.active() || TvCast.on) return false;
                 try { if (Player.isPlaying()) return false; } catch (eP) { /* egal */ }
                 Storage.set('liveAutoTried', nv);
-                if (!window.__imHidden) toast(T("ImperumTV wird aktualisiert …"), 3000);
-                setTimeout(function () { try { AB.liveApply(); } catch (e) { /* egal */ } }, window.__imHidden ? 0 : 1500);
+                toast(T("ImperumTV wird aktualisiert …"), 3000);
+                setTimeout(function () { try { AB.liveApply(); } catch (e) { /* egal */ } }, 1500);
                 return true;
             } catch (e) { return false; }
+        },
+        /** Sofort nach einem neuen Live-Update schauen (Start, Admin-Knopf); now = für dieses Gerät gleich einspielen */
+        pull: function (now) {
+            var self = this;
+            if (now) this.force = true;
+            if (this.pulling || !AB || typeof AB.liveCheckNow !== 'function') return;
+            this.pulling = true;
+            try { AB.liveCheckNow(String(Device.mac || '')); } catch (e) { this.pulling = false; return; }
+            var n = 0, t = setInterval(function () {
+                var st = ''; try { st = AB.liveState() || ''; } catch (e) { /* egal */ }
+                if (++n < 60 && st === 'busy') return;
+                clearInterval(t); self.pulling = false;
+                self.run('pull');
+            }, 3000);
         }
     };
 
@@ -17587,9 +17615,13 @@
                 var li = JSON.parse(AB.liveOk(String(Device.mac || '')) || '{}');
                 if (li.rb) setTimeout(function () { Report.send('diagnose', li.rb); }, 15000);
                 // Läuft die App lange am Stück (Fire TV): alle 30 Min. still nach einem neuen Live-Update schauen (gilt ab dem nächsten Start)
-                if (typeof AB.liveCheckNow === 'function') setInterval(function () { try { AB.liveCheckNow(String(Device.mac || '')); } catch (e2) { /* egal */ } }, 30 * 60000);
-                // Geladenes Live-Update von selbst einspielen, sobald niemand schaut (10 Min. keine Bedienung oder App wieder geöffnet)
-                setInterval(function () { LiveAuto.run('idle'); }, 60000);
+                // Gleich beim Start nachsehen (ist schnell genug, wird es noch vor dem ersten Klick eingespielt), danach alle 10 Minuten
+                if (typeof AB.liveCheckNow === 'function') {
+                    LiveAuto.pull(false);
+                    setInterval(function () { LiveAuto.pull(false); }, 10 * 60000);
+                }
+                // Geladenes Live-Update von selbst einspielen, sobald niemand schaut
+                setInterval(function () { LiveAuto.run('idle'); }, 20000);
             } catch (e) { /* egal */ }
         }, 3000);
         if (Profiles.askOnStart()) Nav.replace(new WhoScreen(loadLists));
