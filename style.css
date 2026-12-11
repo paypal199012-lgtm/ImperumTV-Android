@@ -2267,3 +2267,21 @@ body.video-mode:not(.osd) .party-badge { opacity: .55; }
 .tvcast-head { font-size: 40px; font-weight: 700; color: #fff; }
 .tvcast-sub { margin-top: 12px; font-size: 30px; color: #e8e2c8; }
 .tvcast-tip { margin-top: 18px; font-size: 24px; color: rgba(255, 255, 255, .7); line-height: 1.35; }
+
+/* Nachricht vom Support beim Schauen */
+.msg-banner {
+    position: absolute; left: 50%; top: 50px;
+    width: 1100px; margin-left: -550px;
+    padding: 26px 34px 22px;
+    border-radius: 16px;
+    background: rgba(16,18,23,.95);
+    border: 2px solid rgba(217,176,102,.8);
+    box-shadow: 0 12px 40px rgba(0,0,0,.6);
+    -webkit-animation: toastIn .32s cubic-bezier(.22,1,.36,1); animation: toastIn .32s cubic-bezier(.22,1,.36,1);
+    -webkit-transition: opacity .45s; transition: opacity .45s;
+}
+.msg-banner.out { opacity: 0; }
+.msg-banner .mb-head { font-size: 26px; color: #d9b066; font-weight: 700; margin-bottom: 10px; }
+.msg-banner .mb-text { font-size: 34px; line-height: 1.35; color: #fff; white-space: pre-wrap; word-wrap: break-word; }
+.msg-banner .mb-hint { font-size: 22px; color: rgba(255,255,255,.55); margin-top: 14px; }
+body.lite .msg-banner { -webkit-animation: none !important; animation: none !important; }
