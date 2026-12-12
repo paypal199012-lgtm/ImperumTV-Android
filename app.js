@@ -16971,6 +16971,22 @@
             btn('pl-rw', '«', T("10 s zurück"), function () { self.scrub(-1); });
             btn('pl-play', playing ? '❚❚' : '▶', playing ? T("Pause") : T("Weiter"), function () { Party.toggle(); self.renderOverlay(); });
             btn('pl-ff', '»', T("10 s vor"), function () { self.scrub(1); });
+            // Nächste Folge: mit Abstand hinter „10 s vor“. Mitten in der Folge erst nach einem zweiten Druck –
+            // so springt man beim schnellen Vorspulen nicht aus Versehen weiter. Im Abspann (letzte 3 Min.) reicht einmal.
+            if (this.kind === 'episode' && this.index < this.items.length - 1) {
+                var armed = this.nextArm && Date.now() - this.nextArm < 3000;
+                btn('pl-nextep', '»|', armed ? T("Nochmal drücken: nächste Folge") : T("Nächste Folge"), function () {
+                    var d = Player.duration(), c = Player.current();
+                    var nearEnd = d > 0 && (d - c < 180 || c / d > 0.92);
+                    if (nearEnd || (self.nextArm && Date.now() - self.nextArm < 3000)) { self.nextArm = 0; self.goNext(); return; }
+                    self.nextArm = Date.now();
+                    clearTimeout(self.nextArmT);
+                    self.nextArmT = setTimeout(function () { self.nextArm = 0; if (Nav.top() === self && self.overlay) self.renderOverlay(); }, 3100);
+                });
+                buttons.lastChild.classList.add('pb-gap');
+                if (armed) buttons.lastChild.classList.add('arm');
+            }
+            buttons.lastChild.classList.add('pb-gap-r');      // Abstand zu den übrigen Knöpfen (Gemeinsam schauen …)
         }
         if (this.kind === 'live' && Rec.available()) {
             btn('pl-rec', '●', T("Aufnehmen"), function () { self.recordNow(); });
@@ -17012,20 +17028,6 @@
         var vod = this.kind !== 'live';
         if (vod || Player.trackList('audio').length > 1) btn('pl-audio', '♪', T("Sprache"), function () { self.trackMenu('audio'); });
         if (vod || Player.trackList('text').length > 0) btn('pl-sub', 'CC', T("Untertitel"), function () { self.trackMenu('text'); });
-        // Nächste Folge: ganz rechts (weit weg von „10 s vor“). Mitten in der Folge erst nach einem zweiten Druck –
-        // so springt man beim schnellen Vorspulen nicht aus Versehen weiter. Im Abspann (letzte 3 Min.) reicht einmal.
-        if (this.kind === 'episode' && this.index < this.items.length - 1) {
-            var armed = this.nextArm && Date.now() - this.nextArm < 3000;
-            btn('pl-nextep', '»|', armed ? T("Nochmal drücken: nächste Folge") : T("Nächste Folge"), function () {
-                var d = Player.duration(), c = Player.current();
-                var nearEnd = d > 0 && (d - c < 180 || c / d > 0.92);
-                if (nearEnd || (self.nextArm && Date.now() - self.nextArm < 3000)) { self.nextArm = 0; self.goNext(); return; }
-                self.nextArm = Date.now();
-                clearTimeout(self.nextArmT);
-                self.nextArmT = setTimeout(function () { self.nextArm = 0; if (Nav.top() === self && self.overlay) self.renderOverlay(); }, 3100);
-            });
-            if (armed) buttons.lastChild.classList.add('arm');
-        }
         if (this.kind !== 'episode' && it.type !== 'recording') {
             var favType = this.kind === 'live' ? 'live' : 'movie';
             var isFav = Favs.has(favType, it.id);

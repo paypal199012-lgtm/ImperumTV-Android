@@ -444,6 +444,9 @@ body.preview-mode #app { background: transparent; }
 }
 .pb-btn.focused .pb-tip { display: block; }
 .pb-btn.arm .pb-tip { display: block; background: #fff; color: #1a1408; }
+/* Spul-Knöpfe und „Nächste Folge“ mit Abstand – beim schnellen Drücken landet man nicht aus Versehen daneben */
+.pb-btn.pb-gap { margin-left: 30px; }
+.pb-btn.pb-gap-r { margin-right: 34px; }
 /* Hinweis über dem letzten Knopf nach links ausrichten (sonst ragt er rechts aus dem Bild) */
 .pb-buttons .pb-btn:last-child .pb-tip { left: auto; right: -6px; -webkit-transform: none; transform: none; }
 .pb-btn.arm { box-shadow: 0 0 0 3px #fff; }
