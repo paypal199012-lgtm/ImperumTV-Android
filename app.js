@@ -3703,6 +3703,7 @@
                 if (m && m.topic === topic && m.event === 'broadcast') {
                     if (m.payload && m.payload.event === 'live') { try { LiveAuto.pull(!!(m.payload.payload && m.payload.payload.now)); } catch (eL) { /* egal */ } return; }
                     if (m.payload && m.payload.event === 'lic') { License.refresh(); try { Remote.recheck(); } catch (eR) { /* egal */ } return; }
+                    if (m.payload && m.payload.event === 'help') { try { Help.push(m.payload.payload || {}); } catch (eH) { /* egal */ } return; }   // Fernhilfe: Taste sofort
                     self.hurry(); self.poll(false);
                 }
             };
@@ -8321,16 +8322,45 @@
             if (html.length > 1200000) html = T("<div style=\"padding:80px;font-size:40px;color:#f4dc9e\">Bildschirm zu groß zum Übertragen</div>");
             return JSON.stringify({ b: document.body.className, h: html, p: Nav.top() instanceof PlayerScreen });
         },
+        /** Befehl vom Support kommt sofort über die Live-Verbindung (nicht erst beim nächsten Nachfragen) */
+        push: function (p) {
+            if (!this.on || !p) return;
+            var n = Number(p.n) || 0, self = this;
+            if (n <= this.ack) return;
+            this.ack = n;
+            if (!this.viewer) { this.viewer = true; this.showBanner(); }
+            try { this.run(String(p.c || '')); } catch (e) { /* egal */ }
+            clearTimeout(this.pushT);
+            this.pushT = setTimeout(function () { self.tick(true); }, 40);       // Ergebnis gleich schicken
+        },
+        /** Bildschirm gepackt schicken (gzip, ~10× kleiner) – geht viel schneller über langsame Leitungen */
+        pack: function (text, cb) {
+            try {
+                if (typeof CompressionStream !== 'function' || typeof Blob !== 'function' || text.length < 4000) { cb(text); return; }
+                var st = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+                new Response(st).arrayBuffer().then(function (buf) {
+                    var u = new Uint8Array(buf), bin = '', CH = 0x8000;
+                    for (var i = 0; i < u.length; i += CH) bin += String.fromCharCode.apply(null, u.subarray(i, i + CH));
+                    cb('gz:' + btoa(bin));
+                }, function () { cb(text); });
+            } catch (e) { cb(text); }
+        },
         tick: function (force) {
             var self = this;
+            if (this.on && this.busy && force) this.again = true;            // läuft gerade eine Meldung: gleich danach noch eine
             if (!this.on || this.busy) return;
             var now = Date.now();
             if (!force && !this.viewer && now - (this.lastAt || 0) < 1400) return;
             this.lastAt = now;
             var snap = '';
             try { snap = this.snapshot(); } catch (e) { snap = ''; }
-            var send = snap && snap !== this.last ? snap : null;
+            var raw = snap && snap !== this.last ? snap : null;
             this.busy = true;
+            if (raw) { this.pack(raw, function (packed) { self.send(raw, packed); }); return; }
+            this.send(null, null);
+        },
+        send: function (raw, send) {
+            var self = this;
             var pst = null;
             try { pst = this.pstate(); } catch (e) { pst = null; }
             if (pst && pst.w && this.viewer) this.frame();   // Support schaut zu und ein Sender läuft: Videobild mitschicken
@@ -8338,7 +8368,8 @@
                 self.busy = false; self.fails = 0;
                 if (!self.on) return;
                 if (!r || r.active === false) { self.stop(false); return; }
-                if (send) self.last = send;
+                if (raw) self.last = raw;
+                if (self.again) { self.again = false; setTimeout(function () { self.tick(true); }, 0); }
                 if (!!r.viewer !== self.viewer) { self.viewer = !!r.viewer; self.showBanner(); }
                 var list = r.cmds || [], ran = false;
                 for (var i = 0; i < list.length; i++) {
