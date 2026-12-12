@@ -17291,7 +17291,7 @@
         clearTimeout(this.hideTimer);
         this.zapOpen = true;
         this.zapIndex = this.index;
-        this.zapNow = Epg.nowMap(this.items);
+        this.zapNow = {};
         var el = $('#zap');
         if (!el) { el = h('div', 'zap hidden'); el.id = 'zap'; $('#stage').insertBefore(el, $('#subtitle')); }
         this.zapEl = el;
@@ -17307,6 +17307,8 @@
         head.appendChild(h('div', 'zap-count', (this.zapIndex + 1) + ' / ' + n));
         el.appendChild(head);
         var first = Math.max(0, Math.min(this.zapIndex - Math.floor(VIS / 2), n - VIS));
+        // Programm nur für die sichtbaren Zeilen holen – bei großen Listen (20 000 Sender) dauerte es sonst Sekunden
+        this.zapNow = Epg.nowMap(this.items.slice(first, first + VIS));
         var box = h('div', 'zap-list');
         for (var i = first; i < Math.min(n, first + VIS); i++) {
             box.appendChild(this.zapRow(this.items[i], i));
@@ -17646,11 +17648,18 @@
             clearTimeout(window.__volTimer);
             window.__volTimer = setTimeout(function () { box.classList.add('hidden'); }, 2200);
         };
+        // Im Player: OK/Pause, die gedrückt wurden, während das vorige OK noch verarbeitet wurde (schwache Geräte, z. B. Fire TV Stick),
+        // nicht mehr ausführen – sonst schließt das zweite OK die Leiste gleich wieder bzw. hebt die Pause sofort auf
+        var okDoneAt = 0;
+        function okKey(c) { return c === KEY.ENTER || c === KEY.PLAY || c === KEY.PAUSE || c === KEY.PLAYPAUSE; }
         window.__androidKey = function (code, repeat, sentAt, idleMs) {
             var t0 = Date.now();
+            var inPlayer = okKey(code) && Nav.top() instanceof PlayerScreen;
+            if (inPlayer && !repeat && sentAt && sentAt < okDoneAt + 150 && t0 - sentAt < 8000) return;
             Nav.userAt = t0;
             try { if (Lite.onKey) Lite.onKey(); if (code === KEY.ENTER && !repeat && window.__pressFx) window.__pressFx(); } catch (eLk) { /* nur Messung/Kosmetik */ }
             onKeyDown({ keyCode: code, repeat: !!repeat, preventDefault: function () { } });
+            if (inPlayer) okDoneAt = Date.now();
             // Messung: kam die Taste verspätet in der Oberfläche an? (einmal pro Start melden)
             if (sentAt) Metrics.key(Date.now() - sentAt);
             if (sentAt && !window.__lagReported) {
