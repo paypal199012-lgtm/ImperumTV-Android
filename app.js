@@ -1313,10 +1313,19 @@
      * Hintergrundarbeit erst, wenn gerade niemand bedient (kein Tastendruck seit quietMs) –
      * frühestens nach minMs, spätestens nach maxMs (damit Abgleiche nicht zu lange liegen bleiben).
      */
+    /** Läuft gerade ein Sender/Film im Vollbild (oder Multi-View)? Dann ruht Vorbereitungsarbeit – das Video bekommt die volle Leistung. */
+    function watchingNow() {
+        try {
+            var t = typeof Nav !== 'undefined' && Nav.top();
+            return !!t && (t instanceof PlayerScreen || (typeof MultiViewScreen === 'function' && t instanceof MultiViewScreen));
+        } catch (e) { return false; }
+    }
     function whenQuiet(fn, minMs, quietMs, maxMs) {
         var t0 = Date.now();
         function check() {
             var waited = Date.now() - t0, idle = Date.now() - ((typeof Nav !== 'undefined' && Nav.userAt) || 0);
+            // Beim Schauen warten (höchstens 4 Std.) – auch über maxMs hinaus: erst nach dem Player weiter
+            if (watchingNow() && waited < 4 * 3600000) { setTimeout(check, 2000); return; }
             if (waited >= maxMs || idle >= quietMs) { try { fn(); } catch (e) { /* egal */ } return; }
             setTimeout(check, 500);
         }
@@ -4477,6 +4486,7 @@
             var self = this;
             if (this.busy >= this.PARALLEL || !this.idle()) return;
             if (Date.now() - (Nav.userAt || 0) < 3000 && !(Nav.top() instanceof PlayerScreen)) return;   // Menü wird bedient: kurz warten
+            if (watchingNow() && Lite.tier() !== 'full') return;                 // schwache Geräte: beim Schauen keine Abfragen nebenbei
             var n = this.next();
             if (!n) { if (!this.busy) { Genre.flush(); Actors.flush(); } return; }
             this.busy++;
@@ -9108,7 +9118,7 @@
                         if (c && c.name) { self.key(c); self.tags(c); self.cleanName(c); AltCh.cc(c); EventOver.over(c, now); }
                     }
                 } catch (e) { i = end; }
-                if (i < list.length) setTimeout(step, 8);
+                if (i < list.length) setTimeout(step, watchingNow() ? 2000 : 8);     // beim Schauen: Pause
                 else {
                     try { Warm.afterNames(list); } catch (e2) { /* nur Vorbereitung */ }
                     // vorberechnete Namen fürs nächste Mal mitspeichern (einmal pro Liste)
@@ -10832,7 +10842,7 @@
     var VodWarm = {
         done: {},
         tick: function () {
-            if (Date.now() - (Nav.userAt || 0) < 6000) return;
+            if (Date.now() - (Nav.userAt || 0) < 6000 || watchingNow()) return;     // nicht beim Schauen
             var kinds = ['movies', 'series'];
             for (var i = 0; i < kinds.length; i++) {
                 var k = kinds[i], loaded = k === 'movies' ? Data.moviesLoaded : Data.seriesLoaded;
@@ -10872,6 +10882,7 @@
                 var i = 0, learned = Genre.load(), dup = Dups.on(), dt = k === 'movies' ? 'movie' : 'series';
                 (function step() {
                     if ((k === 'movies' ? Data.movies : Data.series) !== list) { if (done) done(); return; }
+                    if (watchingNow()) { setTimeout(step, 2000); return; }           // beim Schauen: Pause, danach weiter
                     var end = Math.min(list.length, i + 400);
                     // auch doppelte Fassungen (4K/HD/Sprachen) schon hier zerlegen – das war beim Öffnen der größte Brocken
                     try { if (dup) Dups.learn(list); for (; i < end; i++) { var it = list[i]; Genre.ofL(it, learned); if (dup && it && it.type === dt) Dups.parseC(it); } } catch (e) { i = end; }
