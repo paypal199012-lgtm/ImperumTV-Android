@@ -1835,7 +1835,7 @@ body.preview-mode #app::before, body.video-mode #app::before { display: none; }
 .fb-mid.res { flex-basis: 190px; font-size: 22px; letter-spacing: 1px; }
 .fb-lg.lg-F1 { background: #e10600; } .fb-lg.lg-NBA { background: #1d428a; } .fb-lg.lg-NHL { background: #111; border: 1px solid #555; }
 .fb-lg.lg-DEL { background: #00539b; } .fb-lg.lg-NFL { background: #013369; } .fb-lg.lg-ATP { background: #0a7a3b; } .fb-lg.lg-WTA { background: #6b2c91; }
-.fb-lg.lg-UFC { background: #c8102e; }
+.fb-lg.lg-UFC { background: #c8102e; } .fb-lg.lg-PDC { background: #0a7d3b; }
 .fb-lg.lg-WWE { background: #2b2b2b; border: 1px solid #c9a227; } .fb-time.fb-open { font-size: 20px; color: #a7a39a; }
 
 /* iPhone: linke Spalten breiter und Zeilen höher, damit man beim Tippen nicht daneben trifft */
@@ -2259,8 +2259,22 @@ body.mv-mode #app::before { display: none; }
 .mv-p-row { margin: 6px; height: 74px; border-radius: 10px; display: flex; align-items: center; padding: 0 16px; background: rgba(255,255,255,.05); }
 .mv-p-logo { width: 80px; height: 52px; object-fit: contain; margin-right: 18px; flex: none; }
 .mv-p-name { font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mv-p-live { color: #fff; background: linear-gradient(90deg, rgba(46,160,90,.35), rgba(46,160,90,.12)); border: 2px solid rgba(80,200,120,.7); }
+.mv-p-live.on { color: #fff; background: linear-gradient(90deg, rgba(46,160,90,.5), rgba(46,160,90,.2)); }
+.mv-p-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #e53935; margin-right: 10px; vertical-align: 2px; box-shadow: 0 0 10px #e53935; }
+.mv-p-last { font-size: 17px; color: #9ad59d; }
+.mv-p-sub { margin: 10px 8px 6px; font-size: 19px; letter-spacing: 1px; color: #a7a39a; text-transform: uppercase; }
+.mv-p-game { margin: 6px; border-radius: 12px; display: flex; align-items: center; padding: 12px 18px; background: rgba(255,255,255,.05); }
+.mv-p-game .fb-lg { margin-right: 18px; }
+.mv-p-gm { flex: 1; min-width: 0; }
+.mv-p-gt { font-size: 27px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mv-p-gc { font-size: 20px; opacity: .75; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mv-p-gs { flex: none; text-align: right; margin-left: 14px; }
+.mv-p-score { font-size: 30px; font-weight: 800; }
+.mv-p-min { font-size: 19px; font-weight: bold; color: #a7a39a; }
+.mv-p-min.live { color: #e53935; }
 .mv-p-note { padding: 30px; font-size: 26px; color: #a7a39a; line-height: 1.4; white-space: normal; }
-.mv-p-pl.focused, .mv-p-cat.focused, .mv-p-row.focused { background: rgba(217,176,102,.38); }
+.mv-p-pl.focused, .mv-p-cat.focused, .mv-p-row.focused, .mv-p-game.focused { background: rgba(217,176,102,.38); }
 .mv-p-search { display: flex; align-items: center; }
 .mv-p-search svg { flex: none; margin-right: 12px; }
 .mv-p-search span { overflow: hidden; text-overflow: ellipsis; }
