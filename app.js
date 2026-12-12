@@ -5326,14 +5326,13 @@
         save: function (acc) {
             var k = this.key(acc), self = this;
             if (!k || !Data.channels.length) return Promise.resolve(false);
+            if (this.native()) return this.saveSliced(k);
             var v = { live: this.pack('live', Data.channels),
                 movies: Data.moviesLoaded ? this.pack('movie', Data.movies) : null,
                 series: Data.seriesLoaded ? this.pack('series', Data.series) : null,
                 status: Data.status, expiry: Data.expiry ? Data.expiry.getTime() : 0, at: Date.now(), key: k,
                 dv: Merge.derived(Data.channels), dvv: Merge.KV };
-            if (this.native()) {
-                try { return Promise.resolve(!!AB.cacheSave('lists', JSON.stringify(v))); } catch (e) { return Promise.resolve(false); }
-            }
+            if (this.native()) return this.saveSliced(k);
             return this.open().then(function (db) {
                 if (!db) return false;
                 return new Promise(function (resolve) {
@@ -5348,19 +5347,83 @@
             });
         },
         /**
+         * Fire TV/Android: in kleinen Häppchen umwandeln (je höchstens ~25 ms, dazwischen kommt die Bedienung dran),
+         * statt die ganze Liste (oft 10 MB und mehr) in einem Rutsch – das blockierte schwache Sticks bis zu 2 s.
+         * Hat sich seit dem letzten Speichern nichts geändert, wird gar nicht geschrieben.
+         */
+        saveSliced: function (k) {
+            var self = this, chans = Data.channels;
+            if (this.slicing) { this.slicing.again = true; return this.slicing.p; }
+            var job = { again: false };
+            var lists = [['live', 'live', chans], ['movies', 'movie', Data.moviesLoaded ? Data.movies : null], ['series', 'series', Data.seriesLoaded ? Data.series : null], ['dv', 'dv', chans]];
+            var out = {}, cur = [], li = 0, i = 0, hash = 2166136261, STEP = 1200, dvAny = false;
+            function fnv(str) { for (var j = 0; j < str.length; j++) { hash ^= str.charCodeAt(j); hash = Math.imul(hash, 16777619); } }
+            job.p = new Promise(function (resolve) {
+                function done(ok) { self.slicing = null; resolve(ok); if (job.again) self.saveSoon(Api.acc); }
+                function step() {
+                    try {
+                        if (Data.channels !== chans) { done(false); return; }          // Liste inzwischen neu geladen: dieses Speichern verwerfen
+                        var t0 = Date.now();
+                        while (li < lists.length && Date.now() - t0 < 25) {
+                            var L = lists[li];
+                            if (!L[2]) { out[L[0]] = 'null'; li++; i = 0; continue; }
+                            var end = Math.min(L[2].length, i + STEP);
+                            var rows;
+                            if (L[1] === 'dv') {          // vorbereitete Namen (Merge), Stück für Stück – gleiche Reihenfolge wie die Senderliste
+                                rows = Merge.derived(L[2].slice(i, end));
+                                if (rows) dvAny = true; else { rows = new Array(end - i); for (var z = 0; z < rows.length; z++) rows[z] = 0; }
+                            } else rows = self.pack(L[1], L[2].slice(i, end));
+                            var part = JSON.stringify(rows).slice(1, -1);
+                            if (part) { cur.push(part); fnv(part); }
+                            i = end;
+                            if (i >= L[2].length) { out[L[0]] = '[' + cur.join(',') + ']'; cur = []; li++; i = 0; }
+                        }
+                        if (li < lists.length) { setTimeout(step, 12); return; }
+                        if (!dvAny) out.dv = 'null';
+                        var head = { status: Data.status, expiry: Data.expiry ? Data.expiry.getTime() : 0, key: k, dvv: Merge.KV };
+                        var hs = JSON.stringify(head);
+                        fnv(hs);
+                        var sig = k + '|' + (hash >>> 0) + '|' + chans.length;
+                        if (sig === Storage.rawGet('listSig', '') && AB.cacheLoad && self.hasFile()) { done(true); return; }   // unverändert
+                        setTimeout(function () {
+                            try {
+                                Busy.mark(T("Listen speichern"));
+                                var text = hs.slice(0, -1) + ',"at":' + Date.now() + ',"live":' + out.live + ',"movies":' + out.movies + ',"series":' + out.series + ',"dv":' + out.dv + '}';
+                                out = null;
+                                var ok = !!AB.cacheSave('lists', text);
+                                if (ok) Storage.rawSet('listSig', sig);
+                                done(ok);
+                            } catch (eW) { done(false); }
+                        }, 0);
+                    } catch (e) { done(false); }
+                }
+                setTimeout(step, 0);
+            });
+            this.slicing = job;
+            return job.p;
+        },
+        /** Gibt es die gespeicherte Datei noch? (Cache geleert → neu schreiben, auch wenn sich nichts geändert hat) */
+        hasFile: function () { try { return AB.cacheExists ? !!AB.cacheExists('lists') : !!Storage.rawGet('listSig', ''); } catch (e) { return false; } },
+        /**
          * Etwas später speichern, wenn gerade nichts los ist: Das Speichern großer Listen blockiert die Oberfläche
          * auf dem Fire TV Stick bis zu einer Sekunde. Deshalb nur, wenn 5 s keine Taste gedrückt wurde und kein Vollbild läuft.
          */
         saveSoon: function (acc) {
             var self = this;
+            if (!this.timer) this.askedAt = Date.now();
             clearTimeout(this.timer);
             this.timer = setTimeout(function wait() {
-                if (Date.now() - (Nav.userAt || 0) < 5000 || Quiet.on) { self.timer = setTimeout(wait, 3000); return; }
+                var playing = false; try { playing = Nav.top() instanceof PlayerScreen; } catch (eP) { /* egal */ }
+                // Namen werden gerade noch vorbereitet: deren Ende speichert ohnehin – sonst würde die große Liste zweimal geschrieben (höchstens 2 Min. warten)
+                var prep = Data.channels && Data.channels.length && !Data.channels._dvSaved && Date.now() - (self.askedAt || 0) < 120000;
+                if (Date.now() - (Nav.userAt || 0) < 5000 || Quiet.on || playing || prep) { self.timer = setTimeout(wait, 3000); return; }
+                self.timer = null;
                 Busy.mark(T("Listen speichern"));
                 self.save(acc);
             }, 8000);
         },
         clear: function () {
+            try { Storage.rawSet('listSig', ''); } catch (eS) { /* egal */ }
             if (this.native()) { try { AB.cacheClear('lists'); } catch (e) { /* egal */ } return Promise.resolve(); }
             return this.open().then(function (db) {
                 if (!db) return;
