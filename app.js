@@ -17671,10 +17671,28 @@
             early = null;
             OVpn.whenReady(function () {
                 ListCache.get(acc).then(function (c) {
-                    if (c && !safeMode()) startCached(acc, c, pending);
+                    if (c && !safeMode()) freshStart(acc, c, pending);
                     else normalStart(acc, pending);
                 }, function () { normalStart(acc, pending); });
             });
+        }
+
+        /**
+         * Start mit frischen Listen: Sender, Filme und Serien werden beim Start immer neu beim Anbieter geholt
+         * (Karten zeigen, was neu ist). Wer nicht warten will, drückt OK, sobald Live TV da ist.
+         * Ist der Anbieter gerade nicht erreichbar: mit den gespeicherten Listen weiter.
+         */
+        function freshStart(acc, c, pending) {
+            syncAll(acc, T("ImperumTV wird gestartet …"), function () {
+                if (Remote.gone) return;
+                Nav.replace(new HomeScreen());
+                Updater.autoCheck();
+            }, function (e) {
+                if (Remote.gone) return;
+                var msg = e && e.message || String(e);
+                if (/abgelehnt|abgelaufen|HTTP 40[134]|gesperrt|Unerwartete/.test(msg)) { Nav.replace(new PlaylistsScreen(msg)); return; }
+                startCached(acc, c, null);
+            }, pending);
         }
 
         /** Gespeicherte Listen: Lade-Animation kurz mit den gespeicherten Zahlen, dann los – frisch geladen wird im Hintergrund */
