@@ -6551,6 +6551,15 @@
         return bar;
     }
 
+    /** Nach dem Neuaufbau: neue Kategorien-Spalte auf die alte Scroll-Position setzen */
+    function keepCatScroll(oldBox, st) {
+        if (!st) return;
+        var box = document.querySelector('#app .col-cats .scroll');
+        if (!box || box === oldBox) return;
+        for (var guard = 0; guard < 40 && box.scrollHeight < st + box.clientHeight && box._batchMore && box._batchMore(); guard++) { /* nachladen */ }
+        box.scrollTop = st;
+    }
+
     /** search: { query, onClick } → Eintrag „Suchen“ ganz oben */
     function categoryColumn(cats, activeIndex, onSelect, search) {
         var col = h('div', 'col col-cats');
@@ -6607,8 +6616,12 @@
                 item.classList.add('with-n');
             }
             focusable(item, 'cat-' + i, function () {
-                if (kind && Parental.catLocked(kind, name)) Parental.ask(Tf("PIN für „{0}“", [name]), function () { onSelect(i); });
-                else onSelect(i);
+                // Der Bildschirm wird beim Wählen neu gebaut: die Spalte soll dort stehen bleiben, wo der Nutzer
+                // hingescrollt hat (sonst springt sie mit Maus/Touch – z. B. BlueStacks, Handy – wieder ganz nach oben)
+                var st = scroll.scrollTop;
+                function go() { onSelect(i); keepCatScroll(scroll, st); }
+                if (kind && Parental.catLocked(kind, name)) Parental.ask(Tf("PIN für „{0}“", [name]), go);
+                else go();
             }, 'cats');
             // OK lang auf einer Kategorie des Anbieters: ausblenden (nicht im Kinder-Profil)
             var hd = search && search.hide;
