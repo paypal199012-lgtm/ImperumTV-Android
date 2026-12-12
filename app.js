@@ -7353,22 +7353,27 @@
     };
 
     /**
-     * Listen von selbst auffrischen, wenn die App lange läuft (Fire TV wird oft tagelang nicht neu gestartet):
-     * sind die Listen älter als 4 Stunden, holt die App neue Sender, Filme und Serien im Hintergrund –
-     * nur auf der Startseite, wenn nichts läuft und kurz niemand bedient. Wie beim Start: kein Ladebildschirm.
+     * Neue Sender, Filme und Serien von selbst holen – still im Hintergrund wie beim Start, ohne Ladebildschirm:
+     *  - jedes Mal, wenn die App wieder geöffnet wird (zuletzt vor mehr als 10 Minuten geholt),
+     *  - und alle 4 Stunden, wenn sie lange durchläuft (Fire TV wird oft tagelang nicht neu gestartet).
+     * Nie, während ein Sender/Film läuft oder ein Fenster offen ist – dann sobald man wieder im Menü ist.
      */
     var ListAuto = {
-        EVERY: 4 * 3600000, busy: false,
+        EVERY: 4 * 3600000, OPEN: 10 * 60000, busy: false, pending: false,
         run: function (why) {
             try {
                 if (this.busy || Fresh.busy || !Api.acc || Api.acc.demo || window.__imHidden || Remote.gone) return false;
-                var fa = +Storage.get('listFreshAt', 0) || 0;
-                if (Date.now() - fa < this.EVERY) return false;
-                if (!(Nav.top() instanceof HomeScreen) || Modal.node || UpdateLock.on) return false;
+                var age = Date.now() - (+Storage.get('listFreshAt', 0) || 0);
+                if (why === 'resume' && age >= this.OPEN) this.pending = true;
+                if (!(this.pending ? age >= this.OPEN : age >= this.EVERY)) { this.pending = false; return false; }
+                var top = Nav.top();
+                if (!top || top instanceof PlayerScreen || (typeof MultiViewScreen !== 'undefined' && top instanceof MultiViewScreen)) return false;
+                if (Modal.node || UpdateLock.on) return false;
                 try { if (Player.isPlaying()) return false; } catch (eP) { /* egal */ }
-                if (why !== 'resume' && Date.now() - (Nav.userAt || 0) < 30000) return false;
+                // gerade am Bedienen (außer direkt beim Öffnen): kurz abwarten, damit sich keine Liste unter dem Finger ändert
+                if (why !== 'resume' && Date.now() - (Nav.userAt || 0) < (this.pending ? 8000 : 30000)) return false;
                 var acc = Api.acc, self = this;
-                this.busy = true;
+                this.busy = true; this.pending = false;
                 Fresh.set(true);
                 Data.refreshQuiet(acc, Data.fetchLive(acc, null)).then(function () {
                     self.busy = false;
@@ -17697,8 +17702,8 @@
                 }
                 // Geladenes Live-Update von selbst einspielen, sobald niemand schaut
                 setInterval(function () { LiveAuto.run('idle'); }, 20000);
-                // Listen nach 4 Stunden von selbst auffrischen (nur auf der Startseite, wenn nichts läuft)
-                setInterval(function () { ListAuto.run('idle'); }, 60000);
+                // Neue Inhalte: nach dem Wieder-Öffnen (sobald nichts läuft) bzw. alle 4 Stunden von selbst holen
+                setInterval(function () { ListAuto.run('idle'); }, 15000);
             } catch (e) { /* egal */ }
         }, 3000);
         if (Profiles.askOnStart()) Nav.replace(new WhoScreen(loadLists));
