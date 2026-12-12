@@ -7352,6 +7352,40 @@
         }
     };
 
+    /**
+     * Listen von selbst auffrischen, wenn die App lange läuft (Fire TV wird oft tagelang nicht neu gestartet):
+     * sind die Listen älter als 4 Stunden, holt die App neue Sender, Filme und Serien im Hintergrund –
+     * nur auf der Startseite, wenn nichts läuft und kurz niemand bedient. Wie beim Start: kein Ladebildschirm.
+     */
+    var ListAuto = {
+        EVERY: 4 * 3600000, busy: false,
+        run: function (why) {
+            try {
+                if (this.busy || Fresh.busy || !Api.acc || Api.acc.demo || window.__imHidden || Remote.gone) return false;
+                var fa = +Storage.get('listFreshAt', 0) || 0;
+                if (Date.now() - fa < this.EVERY) return false;
+                if (!(Nav.top() instanceof HomeScreen) || Modal.node || UpdateLock.on) return false;
+                try { if (Player.isPlaying()) return false; } catch (eP) { /* egal */ }
+                if (why !== 'resume' && Date.now() - (Nav.userAt || 0) < 30000) return false;
+                var acc = Api.acc, self = this;
+                this.busy = true;
+                Fresh.set(true);
+                Data.refreshQuiet(acc, Data.fetchLive(acc, null)).then(function () {
+                    self.busy = false;
+                    Storage.set('listFreshAt', Date.now());
+                    Fresh.set(false);
+                    whenQuiet(function () { Epg.sync(false); }, 6000, 3000, 60000);
+                    whenQuiet(function () { NewEps.check(); }, 15000, 4000, 120000);
+                }, function () {
+                    self.busy = false;
+                    Storage.set('listFreshAt', Date.now() - self.EVERY + 30 * 60000);   // Anbieter nicht erreichbar: in 30 Min. wieder
+                    Fresh.set(false);
+                });
+                return true;
+            } catch (e) { this.busy = false; return false; }
+        }
+    };
+
     var UpdateLock = {
         on: false, node: null, idx: 0, btns: [], busy: false,
         show: function () {
@@ -17522,7 +17556,7 @@
         window.__androidLifecycle = function (state) {
             if (state === 'hidden') { try { Metrics.save(''); Free.run(false); } catch (eF) { /* egal */ } }
             lifecycle(state === 'hidden');
-            if (state !== 'hidden') { setTimeout(function () { LiveAuto.run('resume'); }, 1500); try { StateSync.soon(); } catch (eSy) { /* egal */ } Updater.recheck(); if (Clock.node && Clock.mode() !== 'off') Clock.tick(); }
+            if (state !== 'hidden') { setTimeout(function () { if (!LiveAuto.run('resume')) ListAuto.run('resume'); }, 1500); try { StateSync.soon(); } catch (eSy) { /* egal */ } Updater.recheck(); if (Clock.node && Clock.mode() !== 'off') Clock.tick(); }
         };
 
         // Tasten, die die Android-App weiterreicht (Zurück, Medientasten, Farbtasten)
@@ -17663,6 +17697,8 @@
                 }
                 // Geladenes Live-Update von selbst einspielen, sobald niemand schaut
                 setInterval(function () { LiveAuto.run('idle'); }, 20000);
+                // Listen nach 4 Stunden von selbst auffrischen (nur auf der Startseite, wenn nichts läuft)
+                setInterval(function () { ListAuto.run('idle'); }, 60000);
             } catch (e) { /* egal */ }
         }, 3000);
         if (Profiles.askOnStart()) Nav.replace(new WhoScreen(loadLists));
