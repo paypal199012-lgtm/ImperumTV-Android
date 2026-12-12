@@ -12594,8 +12594,8 @@
      */
     var Sport = {
         LIST: [['fb', T("Fußball")], ['f1', T("Formel 1")], ['nba', 'Basketball · NBA'], ['ice', T("Eishockey")],
-            ['nfl', 'Football · NFL'], ['tennis', 'Tennis'], ['ufc', T("Kampfsport · UFC")], ['wwe', 'Wrestling · WWE']],
-        TITLE: { fb: T("Fußball"), f1: T("Formel 1"), nba: 'NBA', ice: T("Eishockey"), nfl: 'NFL', tennis: 'Tennis', ufc: 'UFC', wwe: 'WWE' },
+            ['nfl', 'Football · NFL'], ['tennis', 'Tennis'], ['darts', 'Darts'], ['ufc', T("Kampfsport · UFC")], ['wwe', 'Wrestling · WWE']],
+        TITLE: { fb: T("Fußball"), f1: T("Formel 1"), nba: 'NBA', ice: T("Eishockey"), nfl: 'NFL', tennis: 'Tennis', darts: 'Darts', ufc: 'UFC', wwe: 'WWE' },
         /** Sender deiner Liste, die zur Sportart passen (nach Namen) */
         CHANS: {
             f1: /(^|[^a-z0-9])(f1|formel ?1|formula ?1)([^a-z0-9]|$)/i,
@@ -12605,6 +12605,7 @@
             ice: /(^|[^a-z])(eishockey|hockey|nhl|del|del2|khl|shl|liiga|magenta ?sport|penny ?del)([^a-z0-9]|$)/i,
             nfl: /(^|[^a-z])(nfl|redzone|ran|prosieben ?maxx)([^a-z]|$)/i,
             tennis: /tennis|eurosport/i,
+            darts: /(^|[^a-z])(darts|pdc|sport1)([^a-z]|$)/i,
             ufc: /(^|[^a-z])(ufc|mma|fight)([^a-z]|$)/i,
             wwe: /(^|[^a-z])(wwe|raw|smackdown|nxt|wrestling)([^a-z]|$)/i
         },
