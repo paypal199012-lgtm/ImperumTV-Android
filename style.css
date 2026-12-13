@@ -2378,22 +2378,22 @@ body.lite #app .home-sparks i, body.oldstick #app .home-sparks i { display: none
 body.lite #app .home-sparks::before, body.oldstick #app .home-sparks::before { -webkit-animation: none !important; animation: none !important; }
 body.lite #app .home-sparks::after, body.oldstick #app .home-sparks::after { content: ""; position: absolute; left: 0; top: 0; width: 1920px; height: 2160px;
     pointer-events: none; background-size: 1920px 1080px; background-repeat: repeat;
-    background-image: radial-gradient(circle at 44% 25%, rgba(244,220,158,0.61) 0, rgba(244,220,158,0.61) 3px, rgba(244,220,158,0.21) 5px, transparent 11px),
-        radial-gradient(circle at 9% 15%, rgba(244,220,158,0.78) 0, rgba(244,220,158,0.78) 3px, rgba(244,220,158,0.27) 5px, transparent 11px),
-        radial-gradient(circle at 15% 52%, rgba(244,220,158,0.68) 0, rgba(244,220,158,0.68) 3px, rgba(244,220,158,0.24) 5px, transparent 11px),
-        radial-gradient(circle at 67% 33%, rgba(244,220,158,0.46) 0, rgba(244,220,158,0.46) 3px, rgba(244,220,158,0.16) 5px, transparent 11px),
-        radial-gradient(circle at 58% 59%, rgba(244,220,158,0.48) 0, rgba(244,220,158,0.48) 3px, rgba(244,220,158,0.17) 5px, transparent 11px),
-        radial-gradient(circle at 14% 76%, rgba(244,220,158,0.62) 0, rgba(244,220,158,0.62) 3px, rgba(244,220,158,0.22) 5px, transparent 11px),
-        radial-gradient(circle at 75% 21%, rgba(244,220,158,0.83) 0, rgba(244,220,158,0.83) 3px, rgba(244,220,158,0.29) 5px, transparent 11px),
-        radial-gradient(circle at 83% 86%, rgba(244,220,158,0.68) 0, rgba(244,220,158,0.68) 3px, rgba(244,220,158,0.24) 5px, transparent 11px),
-        radial-gradient(circle at 10% 79%, rgba(244,220,158,0.68) 0, rgba(244,220,158,0.68) 3px, rgba(244,220,158,0.24) 5px, transparent 11px),
-        radial-gradient(circle at 9% 34%, rgba(244,220,158,0.47) 0, rgba(244,220,158,0.47) 3px, rgba(244,220,158,0.16) 5px, transparent 11px),
-        radial-gradient(circle at 20% 43%, rgba(244,220,158,0.62) 0, rgba(244,220,158,0.62) 3px, rgba(244,220,158,0.22) 5px, transparent 11px),
-        radial-gradient(circle at 72% 21%, rgba(244,220,158,0.68) 0, rgba(244,220,158,0.68) 3px, rgba(244,220,158,0.24) 5px, transparent 11px),
-        radial-gradient(circle at 74% 93%, rgba(244,220,158,0.52) 0, rgba(244,220,158,0.52) 3px, rgba(244,220,158,0.18) 5px, transparent 11px),
-        radial-gradient(circle at 77% 79%, rgba(244,220,158,0.71) 0, rgba(244,220,158,0.71) 3px, rgba(244,220,158,0.25) 5px, transparent 11px),
-        radial-gradient(circle at 50% 18%, rgba(244,220,158,0.67) 0, rgba(244,220,158,0.67) 3px, rgba(244,220,158,0.23) 5px, transparent 11px),
-        radial-gradient(circle at 11% 78%, rgba(244,220,158,0.47) 0, rgba(244,220,158,0.47) 3px, rgba(244,220,158,0.16) 5px, transparent 11px);
+    background-image: radial-gradient(circle at 44% 25%, rgba(244,220,158,0.76) 0, rgba(244,220,158,0.76) 2.4px, rgba(244,220,158,0.15) 3.6px, transparent 8px),
+        radial-gradient(circle at 9% 15%, rgba(244,220,158,0.9) 0, rgba(244,220,158,0.9) 2.4px, rgba(244,220,158,0.18) 3.6px, transparent 8px),
+        radial-gradient(circle at 15% 52%, rgba(244,220,158,0.83) 0, rgba(244,220,158,0.83) 2.4px, rgba(244,220,158,0.17) 3.6px, transparent 8px),
+        radial-gradient(circle at 67% 33%, rgba(244,220,158,0.61) 0, rgba(244,220,158,0.61) 2.4px, rgba(244,220,158,0.12) 3.6px, transparent 8px),
+        radial-gradient(circle at 58% 59%, rgba(244,220,158,0.63) 0, rgba(244,220,158,0.63) 2.4px, rgba(244,220,158,0.13) 3.6px, transparent 8px),
+        radial-gradient(circle at 14% 76%, rgba(244,220,158,0.77) 0, rgba(244,220,158,0.77) 2.4px, rgba(244,220,158,0.15) 3.6px, transparent 8px),
+        radial-gradient(circle at 75% 21%, rgba(244,220,158,0.9) 0, rgba(244,220,158,0.9) 2.4px, rgba(244,220,158,0.18) 3.6px, transparent 8px),
+        radial-gradient(circle at 83% 86%, rgba(244,220,158,0.83) 0, rgba(244,220,158,0.83) 2.4px, rgba(244,220,158,0.17) 3.6px, transparent 8px),
+        radial-gradient(circle at 10% 79%, rgba(244,220,158,0.83) 0, rgba(244,220,158,0.83) 2.4px, rgba(244,220,158,0.17) 3.6px, transparent 8px),
+        radial-gradient(circle at 9% 34%, rgba(244,220,158,0.62) 0, rgba(244,220,158,0.62) 2.4px, rgba(244,220,158,0.12) 3.6px, transparent 8px),
+        radial-gradient(circle at 20% 43%, rgba(244,220,158,0.77) 0, rgba(244,220,158,0.77) 2.4px, rgba(244,220,158,0.15) 3.6px, transparent 8px),
+        radial-gradient(circle at 72% 21%, rgba(244,220,158,0.83) 0, rgba(244,220,158,0.83) 2.4px, rgba(244,220,158,0.17) 3.6px, transparent 8px),
+        radial-gradient(circle at 74% 93%, rgba(244,220,158,0.67) 0, rgba(244,220,158,0.67) 2.4px, rgba(244,220,158,0.13) 3.6px, transparent 8px),
+        radial-gradient(circle at 77% 79%, rgba(244,220,158,0.86) 0, rgba(244,220,158,0.86) 2.4px, rgba(244,220,158,0.17) 3.6px, transparent 8px),
+        radial-gradient(circle at 50% 18%, rgba(244,220,158,0.82) 0, rgba(244,220,158,0.82) 2.4px, rgba(244,220,158,0.16) 3.6px, transparent 8px),
+        radial-gradient(circle at 11% 78%, rgba(244,220,158,0.62) 0, rgba(244,220,158,0.62) 2.4px, rgba(244,220,158,0.12) 3.6px, transparent 8px);
     -webkit-animation: sparkDrift 24s linear infinite !important; animation: sparkDrift 24s linear infinite !important; }
 @-webkit-keyframes sparkDrift { from { -webkit-transform: translate3d(0, 0, 0); } to { -webkit-transform: translate3d(0, -1080px, 0); } }
 @keyframes sparkDrift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, -1080px, 0); } }
