@@ -8106,18 +8106,26 @@
             fitTop();
         }
         /** Infoleiste in der Mitte, Knöpfe rechts – wird es eng (z. B. „Spiele live“ dazu), werden beide kompakter */
+        // „Spiele live“ als eigene Pille oben links – nur wenn es in der Mitte zu eng wird (VPN · Abo bleibt dann über dem Adler)
+        var liveChip = h('div', 'home-live-chip hidden');
         function fitTop() {
             setTimeout(function () {
                 if (!bar.parentNode) return;
+                if (liveIt.parentNode !== bar) bar.appendChild(liveIt);
+                liveChip.classList.add('hidden');
                 bar.classList.remove('compact');
                 btns.classList.remove('compact');
                 bar.style.marginLeft = '';
                 var tight = function () { var b = btns.getBoundingClientRect(), r = bar.getBoundingClientRect(); return b.width && r.width && r.right > b.left - 12; };
+                if (tight() && !liveIt.classList.contains('hidden')) {
+                    liveChip.appendChild(liveIt); liveChip.classList.remove('hidden');
+                    if (!liveChip.parentNode) root.appendChild(liveChip);
+                }
                 if (tight()) bar.classList.add('compact');
                 if (tight()) btns.classList.add('compact');
                 // immer noch zu eng (z. B. mit „Gemeinsam“-Knopf oder vielen Infos): Leiste ganz nach links oben –
                 // dort ist frei; in der Mitte stünde sie sonst über dem Logo
-                if (tight()) {
+                if (tight() && liveChip.classList.contains('hidden')) {
                     var r2 = bar.getBoundingClientRect(), sc = scale || 1;
                     bar.style.marginLeft = -Math.round(Math.max(0, (r2.left - offX) / sc - 40)) + 'px';
                 }
@@ -15092,12 +15100,12 @@
 
     /** Hilfe-Menü (Knopf „Hilfe“ oben auf der Startseite): Fernhilfe, Support-Chat und Verbindungstest an einer Stelle */
     function helpMenu() {
-        // Untereinander (nur ▲▼ nötig) und mit Symbolen statt Emoji – manche Fire-TV-Geräte zeigen 🛟 nur als Kästchen
+        // Symbole statt Emoji – manche Fire-TV-Geräte zeigen 🛟 nur als Kästchen
         var b = [];
-        if (Help.available()) b.push({ label: Help.on ? Tf("Fernhilfe läuft · Code {0}", [Help.codeText()]) : T("Fernhilfe starten"), svg: ICONS.shield ? icon('shield', 30) : '', primary: true, cls: 'own-line hm-btn', action: function () { if (Help.on) Help.menu(); else Help.ask(false); } });
-        if (Chat.available()) b.push({ label: Chat.unread ? Tf("Support-Chat · {0} neu", [Chat.unread]) : T("Support-Chat"), svg: icon('user', 30), primary: !b.length, cls: 'own-line hm-btn', action: function () { Chat.open(); } });
-        b.push({ label: T("Verbindungstest"), svg: icon('speed', 30), cls: 'own-line hm-btn', action: function () { Nav.push(new NetTestScreen()); } });
-        b.push({ label: T("Schließen"), cls: 'own-line hm-btn' });
+        if (Help.available()) b.push({ label: Help.on ? Tf("Fernhilfe läuft · Code {0}", [Help.codeText()]) : T("Fernhilfe starten"), svg: ICONS.shield ? icon('shield', 30) : '', primary: true, action: function () { if (Help.on) Help.menu(); else Help.ask(false); } });
+        if (Chat.available()) b.push({ label: Chat.unread ? Tf("Support-Chat · {0} neu", [Chat.unread]) : T("Support-Chat"), svg: icon('user', 30), primary: !b.length, action: function () { Chat.open(); } });
+        b.push({ label: T("Verbindungstest"), svg: icon('speed', 30), action: function () { Nav.push(new NetTestScreen()); } });
+        b.push({ label: T("Schließen"), cls: 'own-line' });
         Modal.open(T("Hilfe"), T("Wobei können wir helfen?"), b);
     }
 
@@ -18022,6 +18030,8 @@
         }
         var active = document.activeElement;
 
+        // Ein Fenster ist offen, aber ein Eingabefeld dahinter hat noch den Fokus: Fenster bedienen, nicht das Feld (sonst ging ◀ ▶ nicht)
+        if (Modal.node && active && active.tagName === 'INPUT' && !Modal.node.contains(active)) { try { active.blur(); } catch (eB) { /* egal */ } active = null; }
         // Eingabefeld mit Bildschirmtastatur
         if (active && active.tagName === 'INPUT') {
             if (k === KEY.ENTER || k === KEY.IME_DONE || k === KEY.IME_CANCEL || k === KEY.BACK || k === KEY.ESC) {
@@ -18051,8 +18061,16 @@
                 return;
             }
             if (k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE) { Modal.pinInput = null; Modal.close(); e.preventDefault(); return; }
-            if (k === KEY.LEFT || k === KEY.UP) { Focus.move(k === KEY.LEFT ? 'left' : 'up'); e.preventDefault(); return; }
-            if (k === KEY.RIGHT || k === KEY.DOWN) { Focus.move(k === KEY.RIGHT ? 'right' : 'down'); e.preventDefault(); return; }
+            // ◀ ▶ in Fenstern: findet die Suche nach dem Nachbarn nichts, einfach zum vorigen/nächsten Knopf (kam auf manchen Fire TV vor)
+            var mvDir = k === KEY.LEFT ? 'left' : k === KEY.UP ? 'up' : k === KEY.RIGHT ? 'right' : k === KEY.DOWN ? 'down' : '';
+            if (mvDir) {
+                if (!Focus.move(mvDir) && (mvDir === 'left' || mvDir === 'right')) {
+                    var mb = Focus.all(), mi = mb.indexOf(Focus.cur);
+                    var nx = mb[mi + (mvDir === 'right' ? 1 : -1)];
+                    if (mi >= 0 && nx) Focus.set(nx);
+                }
+                e.preventDefault(); return;
+            }
             // OK noch gedrückt vom „lange drücken“, das dieses Fenster geöffnet hat: nicht gleich den ersten Knopf auslösen
             if (k === KEY.ENTER) { if (!e.repeat && Date.now() - (Modal.openedAt || 0) > 450) Focus.activate(); e.preventDefault(); return; }
             e.preventDefault();
