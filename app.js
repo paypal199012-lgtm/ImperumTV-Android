@@ -6285,7 +6285,8 @@
             var isVod = typeof MoviesScreen !== 'undefined' && screen instanceof MoviesScreen;
             if ((!isHome && !isVod) || app.querySelector('.home-sparks')) return;
             var sp = document.createElement('div'); sp.className = 'home-sparks' + (isVod ? ' vod-sparks' : '');
-            for (var si = 0; si < (isVod ? 7 : 14); si++) {
+            var few = false; try { few = Lite.tier() !== 'full'; } catch (eT) { /* egal */ }   // schwache Sticks: keine Einzel-Funken
+            for (var si = 0; si < (few ? 0 : isVod ? 7 : 14); si++) {
                 var dot = document.createElement('i');
                 dot.style.left = (4 + si * (isVod ? 13.6 : 6.8) + (si * 37 % 5)) + '%';
                 dot.style.animationDelay = dot.style.webkitAnimationDelay = (-(si * 1.37 % 9)).toFixed(2) + 's';
@@ -6353,8 +6354,10 @@
             var a = this.anim; this.anim = null;
             var app = $('#app');
             app.classList.toggle('is-home', typeof HomeScreen !== 'undefined' && screen instanceof HomeScreen);   // Dauer-Animationen nur auf der Startseite
-            try { if (Lite.active() || screen instanceof PlayerScreen) return; } catch (e) { return; }
-            this.sparks(screen, app);
+            var still;
+            try { still = Lite.active(); if (screen instanceof PlayerScreen) return; } catch (e) { return; }
+            this.sparks(screen, app);                                 // auch bei „Leichte Darstellung“: dort eine einzige wandernde Funken-Ebene (CSS)
+            if (still) return;
             app.scrollLeft = 0; app.scrollTop = 0;                    // nie seitlich verschoben stehen bleiben
             if (app.parentNode) { app.parentNode.scrollLeft = 0; app.parentNode.scrollTop = 0; }
             if (!a) return;

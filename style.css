@@ -2367,3 +2367,38 @@ body.video-mode:not(.osd) .party-badge { opacity: .55; }
 .msg-banner .mb-text { font-size: 34px; line-height: 1.35; color: #fff; white-space: pre-wrap; word-wrap: break-word; }
 .msg-banner .mb-hint { font-size: 22px; color: rgba(255,255,255,.55); margin-top: 14px; }
 body.lite .msg-banner { -webkit-animation: none !important; animation: none !important; }
+
+
+/* ---------- Schwache Sticks (einfache Animationen / leichte Darstellung): gleicher Look wie auf starken Geräten ----------
+   Statt 14 einzeln fliegender Funken (viele Ebenen) gibt es EINE fertig gemalte Funken-Ebene, die langsam nach oben
+   wandert (nur transform – macht der Grafikchip). Der gewählte Kreis ist groß und leuchtet, springt aber sofort
+   auf die neue Größe (kein Wachsen, kein Pulsieren). */
+body.lite #app .home-sparks, body.oldstick #app .home-sparks { display: block !important; }
+body.lite #app .home-sparks i, body.oldstick #app .home-sparks i { display: none !important; }
+body.lite #app .home-sparks::before, body.oldstick #app .home-sparks::before { -webkit-animation: none !important; animation: none !important; }
+body.lite #app .home-sparks::after, body.oldstick #app .home-sparks::after { content: ""; position: absolute; left: 0; top: 0; width: 1920px; height: 2160px;
+    pointer-events: none; background-size: 1920px 1080px; background-repeat: repeat;
+    background-image: radial-gradient(circle at 44% 25%, rgba(244,220,158,0.61) 0, rgba(244,220,158,0.61) 3px, rgba(244,220,158,0.21) 5px, transparent 11px),
+        radial-gradient(circle at 9% 15%, rgba(244,220,158,0.78) 0, rgba(244,220,158,0.78) 3px, rgba(244,220,158,0.27) 5px, transparent 11px),
+        radial-gradient(circle at 15% 52%, rgba(244,220,158,0.68) 0, rgba(244,220,158,0.68) 3px, rgba(244,220,158,0.24) 5px, transparent 11px),
+        radial-gradient(circle at 67% 33%, rgba(244,220,158,0.46) 0, rgba(244,220,158,0.46) 3px, rgba(244,220,158,0.16) 5px, transparent 11px),
+        radial-gradient(circle at 58% 59%, rgba(244,220,158,0.48) 0, rgba(244,220,158,0.48) 3px, rgba(244,220,158,0.17) 5px, transparent 11px),
+        radial-gradient(circle at 14% 76%, rgba(244,220,158,0.62) 0, rgba(244,220,158,0.62) 3px, rgba(244,220,158,0.22) 5px, transparent 11px),
+        radial-gradient(circle at 75% 21%, rgba(244,220,158,0.83) 0, rgba(244,220,158,0.83) 3px, rgba(244,220,158,0.29) 5px, transparent 11px),
+        radial-gradient(circle at 83% 86%, rgba(244,220,158,0.68) 0, rgba(244,220,158,0.68) 3px, rgba(244,220,158,0.24) 5px, transparent 11px),
+        radial-gradient(circle at 10% 79%, rgba(244,220,158,0.68) 0, rgba(244,220,158,0.68) 3px, rgba(244,220,158,0.24) 5px, transparent 11px),
+        radial-gradient(circle at 9% 34%, rgba(244,220,158,0.47) 0, rgba(244,220,158,0.47) 3px, rgba(244,220,158,0.16) 5px, transparent 11px),
+        radial-gradient(circle at 20% 43%, rgba(244,220,158,0.62) 0, rgba(244,220,158,0.62) 3px, rgba(244,220,158,0.22) 5px, transparent 11px),
+        radial-gradient(circle at 72% 21%, rgba(244,220,158,0.68) 0, rgba(244,220,158,0.68) 3px, rgba(244,220,158,0.24) 5px, transparent 11px),
+        radial-gradient(circle at 74% 93%, rgba(244,220,158,0.52) 0, rgba(244,220,158,0.52) 3px, rgba(244,220,158,0.18) 5px, transparent 11px),
+        radial-gradient(circle at 77% 79%, rgba(244,220,158,0.71) 0, rgba(244,220,158,0.71) 3px, rgba(244,220,158,0.25) 5px, transparent 11px),
+        radial-gradient(circle at 50% 18%, rgba(244,220,158,0.67) 0, rgba(244,220,158,0.67) 3px, rgba(244,220,158,0.23) 5px, transparent 11px),
+        radial-gradient(circle at 11% 78%, rgba(244,220,158,0.47) 0, rgba(244,220,158,0.47) 3px, rgba(244,220,158,0.16) 5px, transparent 11px);
+    -webkit-animation: sparkDrift 24s linear infinite !important; animation: sparkDrift 24s linear infinite !important; }
+@-webkit-keyframes sparkDrift { from { -webkit-transform: translate3d(0, 0, 0); } to { -webkit-transform: translate3d(0, -1080px, 0); } }
+@keyframes sparkDrift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, -1080px, 0); } }
+body.lite .circle::before { display: block !important; }
+body.lite .circle.focused::before, body.oldstick .circle.focused::before { opacity: 1; -webkit-animation: none !important; animation: none !important; }
+body.lite .circle.focused { -webkit-transform: scale(1.1) !important; transform: scale(1.1) !important; }
+body.lite .tile.focused { -webkit-transform: scale(1.06) !important; transform: scale(1.06) !important; }
+body.lite .circle.focused, body.lite .tile.focused { box-shadow: 0 0 0 4px #f4dc9e, 0 0 38px rgba(244,220,158,.45) !important; }
