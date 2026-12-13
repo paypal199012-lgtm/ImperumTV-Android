@@ -2402,3 +2402,25 @@ body.lite .circle.focused::before, body.oldstick .circle.focused::before { opaci
 body.lite .circle.focused { -webkit-transform: scale(1.1) !important; transform: scale(1.1) !important; }
 body.lite .tile.focused { -webkit-transform: scale(1.06) !important; transform: scale(1.06) !important; }
 body.lite .circle.focused, body.lite .tile.focused { box-shadow: 0 0 0 4px #f4dc9e, 0 0 38px rgba(244,220,158,.45) !important; }
+
+/* ---------- Eigene Farbe (Einstellungen → Farbthema → Eigene Farbe) ---------- */
+.tc { position: absolute; left: 70px; right: 70px; top: 150px; bottom: 50px; display: flex; gap: 60px; }
+.tc-l { flex: 1; }
+.tc-row { padding: 22px 30px 26px; margin-bottom: 18px; border-radius: 18px; background: rgba(255,255,255,.06); border: 2px solid transparent; }
+.tc-row.focused { background: rgba(217,176,102,.16); border-color: #f4dc9e; }
+.tc-top { display: flex; justify-content: space-between; font-size: 30px; margin-bottom: 16px; }
+.tc-name { color: #f2efe8; font-weight: 600; }
+.tc-val { color: #f4dc9e; font-weight: 700; }
+.tc-line { display: flex; align-items: center; gap: 22px; }
+.tc-pm { width: 54px; height: 54px; line-height: 54px; text-align: center; border-radius: 50%; background: rgba(255,255,255,.1); color: #f2efe8; font-size: 24px; flex: none; }
+.tc-row.focused .tc-pm { background: rgba(244,220,158,.25); }
+.tc-track { position: relative; flex: 1; height: 16px; border-radius: 8px; }
+.tc-knob { position: absolute; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.tc-btns { margin-top: 10px; }
+.tc-btns .button { margin-right: 18px; }
+.tc-pv { width: 560px; flex: none; padding: 26px 30px; border-radius: 22px; background: rgba(255,255,255,.04); text-align: center; }
+.tc-pv-h { font-size: 26px; color: #a7a39a; text-align: left; margin-bottom: 16px; }
+.tc-sw { height: 26px; border-radius: 13px; margin-bottom: 26px; }
+.tc-demo-c { display: inline-block !important; margin: 30px auto 40px !important; animation: none !important; }
+.tc-demo-r { margin: 0 0 24px; text-align: left; }
+.tc-demo-b { display: inline-block; }
