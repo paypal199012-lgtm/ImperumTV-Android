@@ -5241,7 +5241,11 @@
             this.lastReload = Date.now();
             this.reloading = Api.list('get_live_streams', 'live', LiveCats.fetch()).then(function (list) {
                 me.reloading = null;
-                if (list && list.length) { try { Merge.carry(Data.channels, list); } catch (eC) { /* egal */ } Data.channels = list; me._namesOf = null; Epg.nowCache = null; }
+                if (list && list.length) {
+                    var changed = Data.swapLive(list);
+                    if (changed) { me._namesOf = null; Epg.nowCache = null; }
+                    return changed ? list.length : 0;                       // 0 = nichts Neues (Live TV muss nicht neu zeichnen)
+                }
                 return list ? list.length : 0;
             }, function () { me.reloading = null; return false; });
             return this.reloading;
@@ -5637,6 +5641,32 @@
             });
         },
 
+        /**
+         * Frisch geholte Live-Liste übernehmen. Gleiche Sender in gleicher Reihenfolge (der Normalfall beim Neuholen):
+         * die bisherige Liste bleiben lassen und nur Logo/Programm/Nummer auffrischen – so bleiben Zusammenfassen,
+         * Zählen und Namen gemerkt und Live TV öffnet sofort (bei 50.000 Sendern sonst 4–7 s auf schwachen Sticks).
+         * Antwort: true = Liste ausgetauscht, false = unverändert.
+         */
+        swapLive: function (list) {
+            var old = this.channels, i, o, n;
+            if (old && list && old !== list && old.length === list.length) {
+                for (i = 0; i < list.length; i++) {
+                    o = old[i]; n = list[i];
+                    if (!o || !n || o.id !== n.id || o.name !== n.name || o.cat !== n.cat || String(o.cx || '') !== String(n.cx || '')) break;
+                }
+                if (i === list.length) {
+                    for (i = 0; i < list.length; i++) {
+                        o = old[i]; n = list[i];
+                        for (var k in n) if (n.hasOwnProperty(k) && k.charAt(0) !== '_' && o[k] !== n[k]) o[k] = n[k];
+                    }
+                    return false;
+                }
+            }
+            try { Merge.carry(old, list); } catch (eC) { /* nur Beschleunigung */ }
+            this.channels = list;
+            return true;
+        },
+
         /** Ergebnis von fetchLive übernehmen (Filme und Serien werden neu geladen) */
         applyLive: function (r) {
             this.status = r.status; this.expiry = r.expiry;
@@ -5673,9 +5703,7 @@
             return livePromise.then(function (r) {
                 if (gen !== self.gen) return;
                 self.status = r.status; self.expiry = r.expiry;
-                try { Merge.carry(self.channels, r.list); } catch (eC) { /* nur Beschleunigung */ }
-                self.channels = r.list;
-                self.epgCache = {};
+                if (self.swapLive(r.list)) self.epgCache = {};
                 if (!Remote.gone) Storage.set('account', r.acc);     // gelöschte Liste nicht wieder merken
                 if (safeMode()) return;
                 return quietly(1500, 2500, 45000).then(function () {
@@ -9496,13 +9524,19 @@
             var self = this;
             whenQuiet(function () {
                 if (Data.channels !== list) return;
-                self.liveData();
+                self.liveData(list);
                 self.layout(0);
             }, 0, 250, 4000);
         },
-        liveData: function () {
+        liveData: function (list) {
+            var self = this;
             try {
-                if (!Data.channels || !Data.channels.length || (Nav.top() instanceof LiveScreen)) return;
+                if (!Data.channels || !Data.channels.length) return;
+                // gerade in Live TV oder beim Schauen: nicht dazwischenrechnen, aber später nachholen (sonst ist das nächste Öffnen langsam)
+                if (Nav.top() instanceof LiveScreen || Nav.top() instanceof PlayerScreen || watchingNow()) {
+                    setTimeout(function () { if (!list || Data.channels === list) whenQuiet(function () { self.liveData(list); }, 1500, 500, 600000); }, 5000);
+                    return;
+                }
                 var ls = new LiveScreen(0);
                 ls.filter();
                 Merge.counts(EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels))));
@@ -18300,7 +18334,8 @@
         }, 2500, 1200, 15000);
         // Sendernamen vorberechnen, sobald die Liste da ist (Live TV öffnet dann schneller)
         // (die erste Minute lang immer wieder nachsehen: beim Schnellstart wird die gemerkte Liste kurz darauf durch die frische ersetzt)
-        (function warmLater(n) { setTimeout(function () { try { if (Data.channels && Data.channels.length) Merge.warm(); } catch (e) { /* egal */ } if (n < 240) warmLater(n + 1); }, 250); })(0);
+        // danach dauerhaft alle 5 s: wird die Liste später ausgetauscht (Neuholen alle 10 Min. / beim Öffnen), gleich wieder vorbereiten
+        (function warmLater(n) { setTimeout(function () { try { if (Data.channels && Data.channels.length) Merge.warm(); } catch (e) { /* egal */ } warmLater(n + 1); }, n < 240 ? 250 : 5000); })(0);
         setTimeout(function () { try { Backup.startup(); } catch (e) { /* egal */ } }, 25000);   // Sicherung: übertragene prüfen, täglich sichern   // Genres im Hintergrund sammeln (nur wenn nichts läuft)
         setTimeout(function () { Updater.flags(20); }, 1000);     // vom Admin erzwungenes Update / Befehle (z. B. Geräte-Check neu)?
         setTimeout(function () { try { Help.resume(); } catch (e) { /* egal */ } }, 6000);
