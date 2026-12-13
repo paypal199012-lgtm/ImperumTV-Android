@@ -6347,8 +6347,20 @@
             var isHome = typeof HomeScreen !== 'undefined' && screen instanceof HomeScreen;
             var isVod = typeof MoviesScreen !== 'undefined' && screen instanceof MoviesScreen;
             if ((!isHome && !isVod) || app.querySelector('.home-sparks')) return;
-            var sp = document.createElement('div'); sp.className = 'home-sparks' + (isVod ? ' vod-sparks' : '');
             var few = false; try { few = Lite.tier() !== 'full'; } catch (eT) { /* egal */ }   // schwache Sticks: keine Einzel-Funken
+            if (few && !isHome) return;                                // schwache Sticks: nur auf der Startseite (spart Malen beim Wechseln)
+            var sp = document.createElement('div'); sp.className = 'home-sparks' + (isVod ? ' vod-sparks' : '');
+            if (few) {
+                // eine wandernde Ebene mit 2 × 16 winzigen Punkten (zweite Hälfte = nahtlose Fortsetzung)
+                var lay = document.createElement('div'); lay.className = 'spk-l';
+                var P = [[44,25,0.76],[9,15,0.90],[15,52,0.83],[67,33,0.61],[58,59,0.63],[14,76,0.77],[75,21,0.90],[83,86,0.83],[10,79,0.83],[9,34,0.62],[20,43,0.77],[72,21,0.83],[74,93,0.67],[77,79,0.86],[50,18,0.82],[11,78,0.62]];
+                for (var pi = 0; pi < 32; pi++) {
+                    var q = P[pi % 16], b = document.createElement('b');
+                    b.style.left = q[0] + '%'; b.style.top = ((q[1] + (pi >= 16 ? 100 : 0)) / 2) + '%'; b.style.opacity = q[2];
+                    lay.appendChild(b);
+                }
+                sp.appendChild(lay);
+            }
             for (var si = 0; si < (few ? 0 : isVod ? 7 : 14); si++) {
                 var dot = document.createElement('i');
                 dot.style.left = (4 + si * (isVod ? 13.6 : 6.8) + (si * 37 % 5)) + '%';
