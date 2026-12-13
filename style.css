@@ -2389,7 +2389,7 @@ body.lite .circle::before { display: block !important; }
 body.lite .circle.focused::before, body.oldstick .circle.focused::before { opacity: 1; -webkit-animation: none !important; animation: none !important; }
 body.lite .circle.focused { -webkit-transform: scale(1.1) !important; transform: scale(1.1) !important; }
 body.lite .tile.focused { -webkit-transform: scale(1.06) !important; transform: scale(1.06) !important; }
-body.lite .circle.focused, body.lite .tile.focused { box-shadow: 0 0 0 4px #f4dc9e, 0 0 38px rgba(244,220,158,.45) !important; }
+body.lite .circle.focused, body.lite .tile.focused { box-shadow: 0 0 0 4px #f4dc9e !important; }   /* ohne weichen Schein: Unschärfe ist für schwache Grafikchips das Teuerste */
 
 /* ---------- Eigene Farbe (Einstellungen → Farbthema → Eigene Farbe) ---------- */
 .tc { position: absolute; left: 70px; right: 70px; top: 150px; bottom: 50px; display: flex; gap: 60px; }
@@ -2471,3 +2471,8 @@ body.lite .tile-live { box-shadow: none !important; }
 .chat-rate .cr-q { flex: 1; font-size: 24px; font-weight: 700; color: #f3e6c4; }
 .chat-rate .cr-q small { display: block; font-size: 18px; font-weight: 500; color: rgba(255,255,255,.6); margin-top: 4px; }
 .chat-rate .button.cr-b { margin: 0; min-width: 120px; }
+
+/* Schwache Sticks: Menü ohne Wackel-/Hüpf-Animationen der Symbole und ohne Federn bei OK – sonst malt der Grafikchip
+   bei jedem Schritt den ganzen Kreis bzw. die Kachel viele Male neu. Die Markierung (größer, gold) bleibt. */
+body.oldstick .circle.focused .icon, body.oldstick .tile.focused .icon, body.oldstick .focused.press { -webkit-animation: none !important; animation: none !important; }
+body.oldstick .circle::before { -webkit-transition: none; transition: none; }
