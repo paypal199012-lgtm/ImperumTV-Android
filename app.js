@@ -895,6 +895,9 @@
                 else if (dir === 'right') { if (dx < 2) continue; primary = dx; secondary = Math.abs(dy); }
                 else if (dir === 'up') { if (dy > -2) continue; primary = -dy; secondary = Math.abs(dx); }
                 else { if (dy < 2) continue; primary = dy; secondary = Math.abs(dx); }
+                // Fenster-Knöpfe (mehrere pro Zeile): liegt ein Knopf direkt darunter/darüber (überlappt), zählt der seitliche Versatz nicht –
+                // sonst übersprang ▼ eine Zeile (z. B. „Eigene Farbe“ unter „Smaragd“ → direkt „Abbrechen“)
+                if (vertical && zone === 'dialog' && b.left < r.right && b.right > r.left) secondary = 0;
                 var score = primary + secondary * 2.5;
                 if (score < bestScore) { bestScore = score; best = n; }
             }
@@ -14525,7 +14528,7 @@
                     toast(T("Farbthema: ") + t[1]);
                 } };
             });
-            b.push({ label: T("🎨 Eigene Farbe …"), primary: cur === 'custom', action: function () { self.focusKey = 'set-theme'; Nav.push(new ThemeEditScreen()); } });
+            b.push({ label: T("🎨 Eigene Farbe …"), primary: cur === 'custom', cls: 'own-line', action: function () { self.focusKey = 'set-theme'; Nav.push(new ThemeEditScreen()); } });
             b.push({ label: T("Abbrechen"), cls: 'own-line' });   // eigene Zeile, nicht zwischen den Farben
             Modal.open(T("Farbthema"), T("Farbe der Oberfläche auf diesem Gerät. Senderlogos, Cover und das Bild bleiben unverändert."), b);
         });
@@ -14996,11 +14999,14 @@
         this.sw = h('div', 'tc-sw');
         pv.appendChild(this.sw);
         var c = h('div', 'circle tc-demo-c focused');
+        this.dc = c;
         c.innerHTML = '<div class="icon">' + icon('tv', 120) + '</div><div class="label">LIVE TV</div>';
         pv.appendChild(c);
         var rw = h('div', 'row focused tc-demo-r'); rw.appendChild(h('div', 'name', 'Sender 1 · Beispiel'));
         pv.appendChild(rw);
-        pv.appendChild(h('div', 'button primary tc-demo-b', T("Abspielen")));
+        this.dr = rw;
+        this.db = h('div', 'button primary tc-demo-b', T("Abspielen"));
+        pv.appendChild(this.db);
         box.appendChild(pv);
         root.appendChild(box);
         this.focusKey = 'tc-h';
@@ -15016,7 +15022,11 @@
     };
     ThemeEditScreen.prototype.onKey = function (k) {
         var f = Focus.cur;
-        if (!f || !f._tc || (k !== KEY.LEFT && k !== KEY.RIGHT)) return false;
+        if (!f) return false;
+        // Unter dem letzten Regler geht es auf „Fertig“; rechts vom letzten Knopf ist Schluss
+        if (f._tc === 'l' && k === KEY.DOWN) { var dn = Focus.byKey('tc-done'); if (dn) { Focus.set(dn); return true; } }
+        if (!f._tc && f.getAttribute('data-key') === 'tc-reset' && k === KEY.RIGHT) return true;
+        if (!f._tc || (k !== KEY.LEFT && k !== KEY.RIGHT)) return false;
         this.step(f._tc, k === KEY.RIGHT ? 1 : -1);
         return true;
     };
@@ -15034,7 +15044,17 @@
             r.knob.style.left = (pc * 100).toFixed(1) + '%';
             r.val.textContent = k === 'h' ? v.h + '°' : Math.round(v[k] * 100) + ' %';
         }
-        this.sw.style.background = 'hsl(' + v.h + ',' + sat + '%,' + lig + '%)';
+        // Vorschau sofort in der neuen Farbe (gleiche Umrechnung wie das Farbthema) – die übrige App folgt kurz danach
+        var d = { h: v.h, s: v.s, l: v.l };
+        function C(r, g, b, a) { try { return Theme.conv(r, g, b, a, d) || ''; } catch (e) { return ''; } }
+        this.sw.style.background = C(217, 176, 102, 1) || ('hsl(' + v.h + ',' + sat + '%,' + lig + '%)');
+        if (this.dc) {
+            this.dc.style.background = C(217, 176, 102, 0.38);
+            this.dc.style.borderColor = C(244, 220, 158, 1);
+            this.dc.style.boxShadow = '0 0 0 4px ' + C(244, 220, 158, 1) + ', 0 0 34px ' + C(244, 220, 158, 0.45);
+        }
+        if (this.dr) { this.dr.style.background = C(217, 176, 102, 0.40); this.dr.style.borderColor = C(244, 220, 158, 1); this.dr.style.boxShadow = 'inset 6px 0 0 ' + C(244, 220, 158, 1); this.dr.style.outlineColor = C(244, 220, 158, 1); }
+        if (this.db) this.db.style.background = C(217, 176, 102, 1);
     };
     /** Speichern und die App umfärben – beim Drücken erst nach einer kurzen Pause */
     ThemeEditScreen.prototype.save = function (now) {
