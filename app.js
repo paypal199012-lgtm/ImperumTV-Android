@@ -781,6 +781,12 @@
 
         set: function (node, noScroll) {
             if (!node) return;
+            // Fenster offen und markiert: baut sich der Bildschirm dahinter neu auf (z. B. Senderliste fertig geladen),
+            // nicht die Markierung hinter das Fenster ziehen – sonst löst OK das Element dahinter aus statt den Knopf im Fenster
+            if (Modal.node && this.cur && this.cur !== node && Modal.node.contains(this.cur) && !Modal.node.contains(node) && document.body.contains(this.cur)) {
+                Modal.returnFocus = node;
+                return;
+            }
             if (this.cur && this.cur !== node) this.cur.classList.remove('focused');
             this.cur = node;
             node.classList.add('focused');
@@ -791,6 +797,7 @@
         },
 
         clear: function () {
+            if (Modal.node && this.cur && Modal.node.contains(this.cur)) { this.memory = {}; return; }   // Bildschirm hinter offenem Fenster neu gezeichnet: Markierung bleibt im Fenster
             if (this.cur) this.cur.classList.remove('focused');
             this.cur = null;
             this.memory = {};
@@ -901,6 +908,11 @@
                 if (vertical && zone === 'dialog' && b.left < r.right && b.right > r.left) secondary = 0;
                 var score = primary + secondary * 2.5;
                 if (score < bestScore) { bestScore = score; best = n; }
+            }
+            // Sportseite: ▲ ganz oben in der Spieleliste oder links bei den Sportarten → „Sender neu suchen“
+            if (!best && dir === 'up' && (zone === 'fblist' || zone === 'fbside')) {
+                var fbr = document.querySelector('#app .fb-refresh.focusable');
+                if (this.isValid(fbr)) best = fbr;
             }
             if (!best) return false;
 
@@ -7313,6 +7325,7 @@
             this.close();
             this.openedAt = Date.now();
             this.returnFocus = Focus.cur;
+            this.returnKey = Focus.cur ? Focus.cur.getAttribute('data-key') : null;
             var wrap = h('div', null);
             wrap.id = 'modal';
             try { if (!Lite.active()) wrap.className = 'anim-in'; } catch (eA) { /* egal */ }
@@ -7341,6 +7354,7 @@
         openBox: function (box, firstFocus) {
             this.close();
             this.returnFocus = Focus.cur;
+            this.returnKey = Focus.cur ? Focus.cur.getAttribute('data-key') : null;
             var wrap = h('div', null);
             wrap.id = 'modal';
             try { if (!Lite.active()) wrap.className = 'anim-in'; } catch (eA) { /* egal */ }
@@ -7355,8 +7369,12 @@
             if (document.activeElement && this.node.contains(document.activeElement)) document.activeElement.blur();
             this.node.parentNode.removeChild(this.node);
             this.node = null;
-            if (this.returnFocus && document.body.contains(this.returnFocus)) Focus.set(this.returnFocus);
-            this.returnFocus = null;
+            var rf = this.returnFocus;
+            // Bildschirm dahinter wurde neu gezeichnet: dasselbe Element wieder suchen
+            if (!(rf && document.body.contains(rf)) && this.returnKey) rf = Focus.byKey(this.returnKey);
+            if (rf && document.body.contains(rf)) Focus.set(rf);
+            else if (Focus.cur && !document.body.contains(Focus.cur)) Focus.first();
+            this.returnFocus = null; this.returnKey = null;
         }
     };
 
@@ -13119,6 +13137,7 @@
         for (var bi = 0; bi < bx.length; bi++) sc.push(bx[bi].scrollTop);
         this._scrolls = sc;
         var cur = Focus.cur, list = document.querySelector('#app .fb-list');
+        if (cur && Modal.node && Modal.node.contains(cur)) cur = Modal.returnFocus;   // Fenster offen: das Spiel dahinter merken
         var key = cur ? cur.getAttribute('data-key') : null;
         if (cur && list && list.contains(cur)) {
             var lr = list.getBoundingClientRect(), cr = cur.getBoundingClientRect();
