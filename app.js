@@ -13137,36 +13137,7 @@
         if (self.sport === 'fb' && AB && AB.epgSearch && !Epg.valid && shown.length) {
             list.appendChild(h('div', 'fb-warn', Tf("ⓘ  Das TV-Programm wird gerade geladen oder ist noch nicht da. Sobald es da ist, erscheinen hier auch die Sender, auf denen die Spiele laufen (z. B. DAZN, Sky). Tipp: App kurz neu starten.", [])));
         }
-        // Bühne: das erste laufende Spiel steht oben groß (Wappen, großer Spielstand) – OK schaut es an
-        var isLiveM = function (m) { return /^(IN_PLAY|PAUSED|LIVE|EXTRA_TIME|PENALTY_SHOOTOUT|SUSPENDED)$/.test(m.s); };
-        var star = null;
-        for (var si = 0; si < shown.length; si++) if (isLiveM(shown[si]) && shown[si].h && shown[si].a && !shown[si].ti) { star = shown[si]; break; }
-        if (star) {
-            var stg = h('div', 'fb-row fb-stage');
-            stg.setAttribute('data-match', String(star.id));
-            var lgName = '';
-            Football.LEAGUES.forEach(function (l) { if (l[0] === star.c) lgName = l[1]; });
-            var cap = h('div', 'fbs-cap', (lgName || (Football.SHORT[star.c] || lgShort[star.c] || star.c)) + '  ');
-            cap.appendChild(h('b', null, star.s === 'PAUSED' ? T("Halbzeit") : star.mn ? Tf("● live, {0}", [String(star.mn).replace("'", '') + '. ' + T("Minute")]) : T("● live")));
-            stg.appendChild(cap);
-            var sideS = function (t, home) {
-                var s2 = h('div', 'fbs-tm' + (home ? ' home' : ''));
-                if (t.l) { var im = h('img', 'fbs-crest'); im.src = t.l; im.alt = ''; im.onerror = function () { im.style.visibility = 'hidden'; }; s2.appendChild(im); }
-                s2.appendChild(h('span', 'fbs-name', t.s || t.n));
-                return s2;
-            };
-            stg.appendChild(sideS(star.h, true));
-            var scT = star.sc && star.sc[0] !== null && star.sc[0] !== undefined ? star.sc[0] + ' : ' + star.sc[1] : '– : –';
-            stg.appendChild(h('div', 'fbs-sc', scT));
-            stg.appendChild(sideS(star.a, false));
-            var stv = h('div', 'fb-tv');
-            var rS = Football.rights(star);
-            stv.appendChild(h('span', 'fb-guess', rS ? rS : T("Sender unbekannt")));
-            stg.appendChild(stv);
-            list.appendChild(focusable(stg, 'fbm-' + star.id, function () { self.open(star); }, 'fblist'));
-        }
         shown.forEach(function (m) {
-            if (m === star) return;
             var dt = tzFix(new Date(m.t)), dd = new Date(dt); dd.setHours(0, 0, 0, 0);
             var diff = Math.round((dd - today) / 86400000);
             var label = (diff === 0 ? T("Heute · ") : diff === 1 ? T("Morgen · ") : diff === -1 ? T("Gestern · ") : '') +
