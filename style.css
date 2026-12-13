@@ -2457,3 +2457,16 @@ body.lite .circle.focused, body.lite .tile.focused { box-shadow: 0 0 0 4px #f4dc
 .tile-live i { width: 9px; height: 9px; border-radius: 50%; background: #fff; margin-right: 7px; }
 .tile-live.hidden { display: none; }
 body.lite .tile-live { box-shadow: none !important; }
+
+/* Sport: „● Jetzt live · alle“ ganz oben, Punkte je Sportart in der gemeinsamen Live-Liste */
+.fb-chip.fb-all { margin-bottom: 10px; }
+.fb-lg.fb-dot.sp-ice { background: #5ab0ff; }
+.fb-lg.fb-dot.sp-nba { background: #ff9a3c; }
+.fb-lg.fb-dot.sp-nfl { background: #8a6cff; }
+.fb-lg.fb-dot.sp-tennis { background: #7bd67b; }
+.fb-lg.fb-dot.sp-f1 { background: #ff4b4b; }
+.fb-lg.fb-dot.sp-darts { background: #e2c27a; }
+.fb-lg.fb-dot.sp-ufc, .fb-lg.fb-dot.sp-wwe { background: #c9c9c9; }
+.fb-mid { white-space: nowrap; }
+.fb-mid.sc.long { font-size: 24px; }
+.fb-chip.fb-all + .fb-head { margin-top: 8px; }
