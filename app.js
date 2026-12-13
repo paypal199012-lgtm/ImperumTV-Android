@@ -8158,8 +8158,7 @@
         );
         // Multi-View: 4 Sender gleichzeitig (nur Android, nicht im Kinder-Profil)
         if (!Profiles.isKids() && MV.available()) tileList.push(['multiview', 'grid', 'MULTI-VIEW', function () { Nav.push(new MultiViewScreen()); }]);
-        // Gemeinsam schauen (Test): als Kachel unten, damit oben Infoleiste und Knöpfe nicht ineinander laufen
-        if (!Profiles.isKids()) tileList.push(['party', 'users', T("GEMEINSAM"), function () { Party.menu(); }]);
+        // „Gemeinsam schauen“ ist ausgeblendet (Kachel entfernt) – der Code bleibt, falls es wiederkommt
         if (!Profiles.isKids()) tileList.push(['settings', 'gear', T("EINSTELLUNGEN"), function () { Nav.push(new SettingsScreen()); }]);                                               // Listen: nur noch unter Einstellungen
         tileList.forEach(function (t) {
             var node = h('div', 'tile');
@@ -17456,7 +17455,8 @@
         if (TvCast.available()) {
             btn('pl-tv', '📺', TvCast.on ? Tf("Auf {0}", [TvCast.dev.name]) : T("Auf Fernseher"), function () { clearTimeout(self.hideTimer); TvCast.menu(self); });
         }
-        btn('pl-party', '👥', Party.active() ? Tf("Gemeinsam · {0}", [Party.code]) : T("Gemeinsam schauen"), function () { clearTimeout(self.hideTimer); Party.menu(); });
+        // „Gemeinsam schauen“ ausgeblendet: Knopf nur noch, solange eine laufende Runde beendet werden muss
+        if (Party.active()) btn('pl-party', '👥', Tf("Gemeinsam · {0}", [Party.code]), function () { clearTimeout(self.hideTimer); Party.menu(); });
         if (this.kind !== 'live' && this.resumable() && (VodPlayer.available() || (AB && AB.usingVlc))) {
             btn('pl-switch', '⇄', T("Anderer Player"), function () { self.switchPlayer(); });
         }
