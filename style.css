@@ -2377,7 +2377,6 @@ body.lite .msg-banner { -webkit-animation: none !important; animation: none !imp
    (Vorher: eine 1920×2160 große Fläche mit 16 Farbverläufen auf jedem Bildschirm – das Malen kostete
    bei jedem Wechsel rund eine Sekunde.) Fast alles an der Ebene ist durchsichtig, gemalt werden nur die Punkte. */
 body.lite #app .home-sparks, body.oldstick #app .home-sparks { display: none !important; }
-body.lite #app.is-home .home-sparks, body.oldstick #app.is-home .home-sparks { display: block !important; }
 body.lite #app .home-sparks i, body.oldstick #app .home-sparks i { display: none !important; }
 body.lite #app .home-sparks::before, body.oldstick #app .home-sparks::before { display: none !important; }
 #app .home-sparks .spk-l { position: absolute; left: 0; top: 0; width: 1920px; height: 2160px; pointer-events: none;

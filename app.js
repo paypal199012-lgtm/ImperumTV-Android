@@ -6376,7 +6376,7 @@
             var isVod = typeof MoviesScreen !== 'undefined' && screen instanceof MoviesScreen;
             if ((!isHome && !isVod) || app.querySelector('.home-sparks')) return;
             var few = false; try { few = Lite.tier() !== 'full'; } catch (eT) { /* egal */ }   // schwache Sticks: keine Einzel-Funken
-            if (few && !isHome) return;                                // schwache Sticks: nur auf der Startseite (spart Malen beim Wechseln)
+            if (few) return;                                           // schwache Sticks: keine Funken (wie vor Live 31)
             var sp = document.createElement('div'); sp.className = 'home-sparks' + (isVod ? ' vod-sparks' : '');
             if (few) {
                 // eine wandernde Ebene mit 2 × 16 winzigen Punkten (zweite Hälfte = nahtlose Fortsetzung)
@@ -9910,6 +9910,18 @@
         // „Jetzt läuft“ (mit Beginn/Ende) nur für die Sender holen, die gerade gezeichnet werden – in Stücken von 120.
         // Vorher wurde bei jedem Öffnen das Programm ALLER Sender der Liste abgefragt (bei „Alle“ viele Tausend).
         var nowMap = {}, nowBlk = {}, nowList = this.list;
+        // Schwache Geräte: das Programm („Jetzt läuft“) der ersten Zeilen erst nach dem Zeichnen holen – die Abfrage
+        // beim Gerät dauert dort spürbar, Live TV soll aber sofort dastehen. Zeilen merken und gleich danach füllen.
+        var nowLater = Lite.tier() !== 'full' ? [] : null;
+        function addNow(nm, now) {
+            if (!now) return;
+            nm.appendChild(h('div', 'rnow', now[0] + (now[1] && now[2] ? ' · ' + fmtClock(new Date(now[1])) + '–' + fmtClock(new Date(now[2])) : '')));
+            if (now[1] && now[2] > now[1]) {
+                var pr = h('div', 'rpr'), pi = h('i');
+                pi.style.width = Math.max(2, Math.min(100, (Date.now() - now[1]) / (now[2] - now[1]) * 100)) + '%';
+                pr.appendChild(pi); nm.appendChild(pr);
+            }
+        }
         function nowOf(i) {
             var blk = Math.floor(i / 120);
             if (!nowBlk[blk]) {
@@ -9945,17 +9957,9 @@
             var nt0 = NameTidy.of(ch), nt = { name: nt0.name, tags: nt0.tags };     // Kopie: der gemerkte Wert darf nicht verändert werden
             if (ch._mv) nt = { name: ch._mname, tags: [] };
             if (ch._mcc && Merge.on()) nt.name += ' · ' + ch._mcc;
-            var now = nowOf(i);
             var nm = h('div', 'name rname');
             nm.appendChild(h('div', 'rn', nt.name));
-            if (now) {
-                nm.appendChild(h('div', 'rnow', now[0] + (now[1] && now[2] ? ' · ' + fmtClock(new Date(now[1])) + '–' + fmtClock(new Date(now[2])) : '')));
-                if (now[1] && now[2] > now[1]) {
-                    var pr = h('div', 'rpr'), pi = h('i');
-                    pi.style.width = Math.max(2, Math.min(100, (Date.now() - now[1]) / (now[2] - now[1]) * 100)) + '%';
-                    pr.appendChild(pi); nm.appendChild(pr);
-                }
-            }
+            if (nowLater) nowLater.push([nm, i]); else addNow(nm, nowOf(i));
             row.appendChild(nm);
             nt.tags.forEach(function (t) { row.appendChild(h('div', 'ch-tag' + (/^(HD|FHD|UHD|4K|8K|HDR)$/.test(t) ? ' q' : ''), t)); });
             if (ch._mv) {
@@ -9996,6 +10000,14 @@
             return wrap;
         }, Lite.tier() === 'full' ? 36 : 22, { from: winFrom, extras: headIdx, trim: true });      // erst 36 Sender zeichnen (schwache Geräte: 22 – öffnet schneller), der Rest kommt beim Blättern
         this.listBatch = batch; this.listAnchor = winFrom > 0 ? anchor : -1;
+        if (nowLater) {
+            // nach dem ersten Bild: Programm für die schon gezeichneten Zeilen holen, ab dann beim Blättern wie gewohnt sofort
+            setTimeout(function () {
+                var todo = nowLater; nowLater = null;
+                if (self.list !== nowList) return;                // auch wenn schon weiter: beim Zurückkommen stehen die Zeilen fertig da
+                for (var q = 0; q < todo.length; q++) { try { addNow(todo[q][0], nowOf(todo[q][1])); } catch (eQ) { /* ohne Programm */ } }
+            }, 250);
+        }
 
         // Gemerkten Sender wieder sichtbar machen (nur wenn er in der Nähe des Fensters liegt – sonst würden wieder Hunderte Zeilen gebaut)
         if (this.selected) {
