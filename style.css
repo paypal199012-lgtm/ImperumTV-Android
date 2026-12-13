@@ -2477,3 +2477,9 @@ body.lite .tile-live { box-shadow: none !important; }
 .pb-res small { font-size: 18px; font-weight: 600; opacity: .85; }
 .pb-name .pb-res { margin: 0 14px 0 0; font-size: 20px; padding: 2px 12px; vertical-align: 4px; }
 .pb-name .pb-res small { font-size: 16px; }
+
+/* Support-Chat: Bewertung der Hilfe */
+.chat-rate { display: flex; align-items: center; gap: 18px; margin: 16px 0 4px; padding: 16px 20px; border-radius: 18px; background: rgba(226,194,122,.08); border: 1px solid rgba(226,194,122,.25); }
+.chat-rate .cr-q { flex: 1; font-size: 24px; font-weight: 700; color: #f3e6c4; }
+.chat-rate .cr-q small { display: block; font-size: 18px; font-weight: 500; color: rgba(255,255,255,.6); margin-top: 4px; }
+.chat-rate .button.cr-b { margin: 0; min-width: 120px; }
