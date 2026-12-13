@@ -2355,6 +2355,21 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun hasVlc(): Boolean = ::vlc.isInitialized && vlc.available
 
+        /** Echte Bildgröße des laufenden Videos (Schild im Player): {"w":1920,"h":1080,"fps":50} – leer, solange unbekannt */
+        @JavascriptInterface
+        fun videoInfo(): String = onMain {
+            try {
+                if (useVlc) {
+                    val v = vlc.videoInfo()
+                    if (v.size < 3 || v[0] <= 0 || v[1] <= 0) "" else "{\"w\":${v[0]},\"h\":${v[1]},\"fps\":${(v[2] + 50) / 100}}"
+                } else {
+                    val f = player.videoFormat
+                    if (f == null || f.width <= 0 || f.height <= 0) ""
+                    else "{\"w\":${f.width},\"h\":${f.height},\"fps\":${if (f.frameRate > 1f) Math.round(f.frameRate) else 0}}"
+                }
+            } catch (e: Throwable) { "" }
+        }
+
         /** Höchste Bildhöhe, die der Fernseher ausgeben kann (2160 = 4K). 0 = unbekannt */
         @JavascriptInterface
         fun maxVideoHeight(): Int = try {

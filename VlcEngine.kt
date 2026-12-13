@@ -183,6 +183,17 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
 
     fun playingNow(): Boolean = active && mp?.isPlaying == true
 
+    /** Echte Bildgröße: [Breite, Höhe, Bilder/s × 100] – leer, solange unbekannt */
+    fun videoInfo(): IntArray {
+        val p = mp ?: return IntArray(0)
+        if (!active) return IntArray(0)
+        return try {
+            val t = p.currentVideoTrack ?: return IntArray(0)
+            val fps = if (t.frameRateDen > 0) (t.frameRateNum.toLong() * 100L / t.frameRateDen).toInt() else 0
+            intArrayOf(t.width, t.height, fps)
+        } catch (e: Throwable) { IntArray(0) }
+    }
+
     /** Datenrate in Bit/s (für die Verbindungsanzeige) */
     fun bitrate(): Long {
         val p = mp ?: return 0L

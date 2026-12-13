@@ -22,6 +22,7 @@ class VlcEngine(private val ctx: Context, @Suppress("UNUSED_PARAMETER") emit: (S
     fun position(): Double = 0.0
     fun duration(): Double = 0.0
     fun bitrate(): Long = 0L
+    fun videoInfo(): IntArray = IntArray(0)
     fun setResize(mode: String) {}
     fun seekTo(seconds: Double) {}
     fun seekBy(seconds: Double) {}
