@@ -2450,3 +2450,10 @@ body.lite .circle.focused, body.lite .tile.focused { box-shadow: 0 0 0 4px #f4dc
     background: #141210; border: 1px solid rgba(255,107,91,.55); font-size: 22px; color: #e6dccb; z-index: 2; }
 .home-live-chip.hidden { display: none; }
 .home-live-chip .hi-it { border-left: none !important; }
+/* Sport-Kachel: rotes Abzeichen „● N live“ oben rechts */
+.tile { position: relative; }
+.tile-live { position: absolute; top: -16px; right: -14px; display: flex; align-items: center; padding: 5px 12px; border-radius: 16px; background: #d63a3a; color: #fff;
+    font-size: 18px; font-weight: 800; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.5); z-index: 2; line-height: 1.2; }
+.tile-live i { width: 9px; height: 9px; border-radius: 50%; background: #fff; margin-right: 7px; }
+.tile-live.hidden { display: none; }
+body.lite .tile-live { box-shadow: none !important; }
