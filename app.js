@@ -9353,7 +9353,7 @@
         /** Zuletzt berechnete Gruppierung merken: erneutes Öffnen von Live TV muss nicht alles neu zusammenfassen */
         _g: null, _gBig: null,
         group: function (list, byCountry) {
-            if (!this.on()) { for (var z = 0; z < list.length; z++) { list[z]._mv = null; list[z]._mcc = ''; } return list; }
+            if (!this.on()) { for (var z = 0; z < list.length; z++) { list[z]._mv = null; list[z]._mcc = ''; } this.applied = null; return list; }
             var self = this, k0;
             var gkey = [list.length, list.length ? list[0].id : '', list.length ? list[list.length - 1].id : '', byCountry ? 1 : 0,
                 JSON.stringify(this.off()), JSON.stringify(this.pref())].join('|');
@@ -9361,10 +9361,12 @@
             var slot = list.length > 1500 ? '_gBig' : '_g', g0 = this[slot];
             if (g0 && g0.of === Data.channels && g0.key === gkey) {
                 // gemerkte Angaben an den Sendern wiederherstellen (andere Ansichten wie Favoriten überschreiben sie)
-                for (k0 = 0; k0 < g0.res.length; k0++) { var c1 = g0.res[k0], st1 = g0.st[k0]; c1._mv = st1[0]; c1._mcc = st1[1]; c1._mname = st1[2]; c1._mkey = st1[3]; }
+                if (this.applied !== g0) for (k0 = 0; k0 < g0.res.length; k0++) { var c1 = g0.res[k0], st1 = g0.st[k0]; c1._mv = st1[0]; c1._mcc = st1[1]; c1._mname = st1[2]; c1._mkey = st1[3]; }
+                this.applied = g0;
                 // Älter als 3 Minuten (Sender-Ampel kann sich geändert haben): sofort das Gemerkte zeigen,
-                // neu zusammengefasst wird erst, wenn gerade niemand bedient – nicht mehr beim Öffnen von Live TV
-                if (Date.now() - g0.at > 180000 && !g0.busy) {
+                // neu zusammengefasst wird erst, wenn gerade niemand bedient – nicht mehr beim Öffnen von Live TV.
+                // Schwache Geräte: nur alle 30 Minuten (dort dauert das Neu-Zusammenfassen großer Listen Sekunden)
+                if (Date.now() - g0.at > (Lite.tier() === 'full' ? 180000 : 1800000) && !g0.busy) {
                     g0.busy = true;
                     whenQuiet(function () {
                         if (self[slot] !== g0 || Data.channels !== g0.of) return;
@@ -9379,6 +9381,7 @@
             var res0 = this.groupNow(list, byCountry), st0 = new Array(res0.length);
             for (var k0 = 0; k0 < res0.length; k0++) { var c2 = res0[k0]; st0[k0] = [c2._mv, c2._mcc, c2._mname, c2._mkey]; }
             this[slot] = { of: Data.channels, key: gkey, res: res0, st: st0, at: Date.now() };
+            this.applied = this[slot]; this.gen = (this.gen || 0) + 1;
             return res0;
         },
         /** Bereinigter Name einer Variante (ohne Qualität, Länderkürzel, „Backup“ …) – einmal berechnet und am Sender gemerkt */
@@ -9606,6 +9609,13 @@
     }
     LiveScreen.prototype.applySearch = applySearch;
     LiveScreen.prototype.categories = function () {
+        var prov0 = LiveCats.get(), ck = HiddenCats.sig() + '|' + RecentLive.label() + '|' + T("Alle"), cc = LiveScreen._cats;
+        if (cc && cc.of === Data.channels && cc.prov === prov0 && cc.key === ck) return cc.res;
+        var res = this.categoriesNow();
+        LiveScreen._cats = { of: Data.channels, prov: prov0, key: ck, res: res };
+        return res;
+    };
+    LiveScreen.prototype.categoriesNow = function () {
         var seen = {}, cats = [], prov = LiveCats.get();
         if (prov) prov.forEach(function (n) { if (!seen[n]) { seen[n] = true; cats.push(n); } });
         Data.channels.forEach(function (c) {
@@ -9635,14 +9645,15 @@
         remove: function (id) { Storage.set(this.key(), this.list().filter(function (x) { return x.id !== id; })); },
         clear: function () { Storage.remove(this.key()); },
         /** Sender aus der (sichtbaren) Liste in der gemerkten Reihenfolge; neue Nummer beim Anbieter: über den Namen */
-        items: function (all) {
+        items: function (all, onlyCount) {
             var l = this.list();
             if (!l.length) return [];
+            if (!onlyCount) Merge.applied = null;
             var byId = {}, byName = {}, out = [], seen = {}, i;
             for (i = 0; i < all.length; i++) { byId[all[i].id] = all[i]; if (!byName[all[i].name]) byName[all[i].name] = all[i]; }
             for (i = 0; i < l.length; i++) {
                 var c = byId[l[i].id] || (l[i].n ? byName[l[i].n] : null);
-                if (c && !seen[c.id]) { seen[c.id] = 1; c._mv = null; c._mcc = ''; out.push(c); }
+                if (c && !seen[c.id]) { seen[c.id] = 1; if (!onlyCount) { c._mv = null; c._mcc = ''; } out.push(c); }
             }
             return out;
         }
@@ -9800,7 +9811,10 @@
             if (this._of !== Data.channels || now - this._at > 300000) {
                 var ids = {}, any = false;
                 for (var i = 0; i < Data.channels.length; i++) if (this.over(Data.channels[i], now)) { ids[Data.channels[i].id] = 1; any = true; }
-                this._ids = any ? ids : null; this._of = Data.channels; this._at = now;
+                var nids = any ? ids : null, o = this._ids, same = !o === !nids;
+                if (same && o) { var na = Object.keys(nids), oa = Object.keys(o); same = na.length === oa.length; for (var q = 0; same && q < na.length; q++) if (!o[na[q]]) same = false; }
+                if (!same || this._of !== Data.channels) this.ver = (this.ver || 0) + 1;
+                this._ids = nids; this._of = Data.channels; this._at = now;
             }
             var x = this._ids;
             return x ? list.filter(function (c) { return !x[c.id]; }) : list;
@@ -9814,7 +9828,7 @@
         if (this.query) return Merge.group(all.filter(searchMatcher(this.query)), true);
         var cats = this.categories(), cat = cats[this.catIndex];
         if (this.catIndex === 0) return Merge.group(all, true);
-        if (this.catIndex === 1) return Favs.sort('live', all.filter(function (c) { c._mv = null; c._mcc = ''; return Favs.has('live', c.id); }));
+        if (this.catIndex === 1) { Merge.applied = null; return Favs.sort('live', all.filter(function (c) { c._mv = null; c._mcc = ''; return Favs.has('live', c.id); })); }
         if (this.catIndex === 2) return RecentLive.items(all);
         return Merge.group(all.filter(function (c) { return c.cat === cat || (c.cx && c.cx.indexOf(cat) >= 0); }), false);
     };
@@ -9844,44 +9858,59 @@
         var columns = h('div', 'columns live-b');
         var cats = this.categories();
         lap(Tf("Kategorien ({0})", [cats.length]));
-        // Anzahl Sender je Kategorie (ohne Trennzeilen)
-        var vis = EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels))), cnt = {}, favN = 0, allN = 0;
-        // Favoriten als Tabelle (statt je Sender einen Text zusammenzusetzen – bei 20.000 Sendern spürbar)
-        var favIds = null;
-        for (var fk in Favs.set) if (Favs.set.hasOwnProperty(fk) && fk.indexOf('live:') === 0) { if (!favIds) favIds = {}; favIds[fk.slice(5)] = 1; }
-        var ci, lateCounts = false;
-        if (Merge.on()) {
-            // zusammengefasst: Anzahlen kommen gemerkt aus Merge.counts – hier nur noch die Favoriten zählen
-            if (favIds) for (ci = 0; ci < vis.length; ci++) if (favIds[vis[ci].id] && !NameTidy.isSep(vis[ci].name)) favN++;
-            if (vis.length > 3000 && !Merge.countsReady(vis)) {
-                // Große Liste, noch nicht gezählt (z. B. gleich nach dem Start): erst öffnen, Zahlen kommen gleich danach.
-                // Auf schwachen Sticks dauerte das Zählen sonst mehrere Sekunden, bevor Live TV überhaupt erschien.
-                lateCounts = true;
-            } else { var mc = Merge.counts(vis); allN = mc.all; cnt = mc.cat; }
-        } else {
-            for (ci = 0; ci < vis.length; ci++) {
-                if (NameTidy.isSep(vis[ci].name)) continue;
-                allN++;
-                cnt[vis[ci].cat] = (cnt[vis[ci].cat] || 0) + 1;
-                if (vis[ci].cx) for (var cxi = 0; cxi < vis[ci].cx.length; cxi++) cnt[vis[ci].cx[cxi]] = (cnt[vis[ci].cx[cxi]] || 0) + 1;
-                if (favIds && favIds[vis[ci].id]) favN++;
+        // Fertige Liste und Zahlen merken, solange sich nichts geändert hat: bei 50.000 Sendern ging das Öffnen
+        // sonst jedes Mal alle Sender mehrfach durch (auf schwachen Sticks 1–2 s)
+        var fsig = [Merge.on() ? 1 : 0, JSON.stringify(Merge.off()), JSON.stringify(Merge.pref()), EventOver.ver || 0,
+            JSON.stringify(Hidden.ids()), Parental.enabled() && !Parental.unlocked() ? Parental.sig() : '-', HiddenCats.sig(), cats.length].join('#');
+        var LF = LiveScreen._fast;
+        if (!LF || LF.of !== Data.channels || LF.sig !== fsig) LF = LiveScreen._fast = { of: Data.channels, sig: fsig, lists: {}, counts: null };
+        var favSig = '', rec = RecentLive.list();
+        for (var fk0 in Favs.set) if (Favs.set.hasOwnProperty(fk0) && fk0.indexOf('live:') === 0) favSig += fk0.slice(5) + ',';
+        var csig = favSig + '|' + rec.length + ':' + (rec.length ? rec[0].id : '');
+        var counts, lateCounts = false;
+        if (LF.counts && LF.counts.sig === csig) counts = LF.counts.res;
+        else {
+            // Anzahl Sender je Kategorie (ohne Trennzeilen)
+            var vis = EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels))), cnt = {}, favN = 0, allN = 0;
+            // Favoriten als Tabelle (statt je Sender einen Text zusammenzusetzen – bei 20.000 Sendern spürbar)
+            var favIds = null;
+            for (var fk in Favs.set) if (Favs.set.hasOwnProperty(fk) && fk.indexOf('live:') === 0) { if (!favIds) favIds = {}; favIds[fk.slice(5)] = 1; }
+            var ci;
+            if (Merge.on()) {
+                // zusammengefasst: Anzahlen kommen gemerkt aus Merge.counts – hier nur noch die Favoriten zählen
+                if (favIds) for (ci = 0; ci < vis.length; ci++) if (favIds[vis[ci].id] && !NameTidy.isSep(vis[ci].name)) favN++;
+                if (vis.length > 3000 && !Merge.countsReady(vis)) {
+                    // Große Liste, noch nicht gezählt (z. B. gleich nach dem Start): erst öffnen, Zahlen kommen gleich danach.
+                    // Auf schwachen Sticks dauerte das Zählen sonst mehrere Sekunden, bevor Live TV überhaupt erschien.
+                    lateCounts = true;
+                } else { var mc = Merge.counts(vis); allN = mc.all; cnt = mc.cat; }
+            } else {
+                for (ci = 0; ci < vis.length; ci++) {
+                    if (NameTidy.isSep(vis[ci].name)) continue;
+                    allN++;
+                    cnt[vis[ci].cat] = (cnt[vis[ci].cat] || 0) + 1;
+                    if (vis[ci].cx) for (var cxi = 0; cxi < vis[ci].cx.length; cxi++) cnt[vis[ci].cx[cxi]] = (cnt[vis[ci].cx[cxi]] || 0) + 1;
+                    if (favIds && favIds[vis[ci].id]) favN++;
+                }
             }
-        }
-        var recentN = RecentLive.items(vis).length;
-        var counts = cats.map(function (c, i) { return i === 1 ? favN : i === 2 ? recentN : lateCounts ? '' : i === 0 ? allN : (cnt[c] || 0); });
-        if (lateCounts) {
-            Merge.countsSoon(vis, function (mc2) {
-                if (Nav.top() !== self) return;
-                cats.forEach(function (c, i) {
-                    if (i === 1 || i === 2) return;
-                    counts[i] = i === 0 ? mc2.all : (mc2.cat[c] || 0);         // später gezeichnete Kategorien lesen die Zahl von hier
-                    var el = document.querySelector('[data-key="cat-' + i + '"] .cat-n');
-                    if (el) el.textContent = fmtNum(counts[i]);
+            var recentN = RecentLive.items(vis, true).length;
+            counts = cats.map(function (c, i) { return i === 1 ? favN : i === 2 ? recentN : lateCounts ? '' : i === 0 ? allN : (cnt[c] || 0); });
+            if (lateCounts) {
+                Merge.countsSoon(vis, function (mc2) {
+                    if (Nav.top() !== self) return;
+                    cats.forEach(function (c, i) {
+                        if (i === 1 || i === 2) return;
+                        counts[i] = i === 0 ? mc2.all : (mc2.cat[c] || 0);         // später gezeichnete Kategorien lesen die Zahl von hier
+                        var el = document.querySelector('[data-key="cat-' + i + '"] .cat-n');
+                        if (el) el.textContent = fmtNum(counts[i]);
+                    });
+                    if (LiveScreen._fast === LF) LF.counts = { sig: csig, res: counts };
                 });
-            });
+            }
+            if (!lateCounts) LF.counts = { sig: csig, res: counts };
         }
         var catLabels = cats.map(function (c, i) { return i === 0 ? T("☰  Alle") : i <= 2 ? c : NameTidy.cat(c); });
-        lap(Tf("Zählen ({0})", [vis.length]));
+        lap(Tf("Zählen ({0})", [vis ? vis.length : T("gemerkt")]));
         columns.appendChild(categoryColumn(catLabels, this.catIndex, function (i) {
             self.catIndex = i;
             self.query = '';
@@ -9900,11 +9929,19 @@
         columns.appendChild(listCol);
 
         // Trennzeilen der Anbieter („#### PRIME RAW ####“) werden zu Überschriften und sind keine Sender mehr
-        var raw = this.filter(), list = [], heads = {}, curHead = '';
-        for (var ri = 0; ri < raw.length; ri++) {
-            if (NameTidy.isSep(raw[ri].name)) { curHead = NameTidy.sepTitle(raw[ri].name); continue; }
-            if (curHead) { heads[list.length] = curHead; curHead = ''; }
-            list.push(raw[ri]);
+        var list = [], heads = {}, lkey = !this.query && this.catIndex !== 1 && this.catIndex !== 2 ? 'c' + this.catIndex : null;
+        var lc = lkey ? LF.lists[lkey] : null;
+        if (lc && lc.applied && lc.applied === (Merge.on() ? Merge.applied : 'off')) { list = lc.list; heads = lc.heads; }
+        else {
+            var raw = this.filter(), curHead = '';
+            for (var ri = 0; ri < raw.length; ri++) {
+                if (NameTidy.isSep(raw[ri].name)) { curHead = NameTidy.sepTitle(raw[ri].name); continue; }
+                if (curHead) { heads[list.length] = curHead; curHead = ''; }
+                list.push(raw[ri]);
+            }
+            // gemerkt nur, wenn die Zusammenfassung dazu gerade an den Sendern steht (sonst fehlen die Varianten)
+            var ap = Merge.on() ? Merge.applied : 'off';
+            if (lkey && LiveScreen._fast === LF && ap) LF.lists[lkey] = { list: list, heads: heads, applied: ap };
         }
         this.list = list;
         // „Jetzt läuft“ (mit Beginn/Ende) nur für die Sender holen, die gerade gezeichnet werden – in Stücken von 120.
