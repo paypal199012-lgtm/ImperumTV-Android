@@ -9621,6 +9621,8 @@
                 var ls = new LiveScreen(0);
                 ls.filter();
                 Merge.counts(EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels))));
+                // Live TV öffnet mit „Alle“: diese Liste (Trennzeilen → Überschriften) schon jetzt fertig machen
+                try { ls.buildList(LiveScreen.fastCache(ls.categories())); } catch (eB) { /* egal */ }
             } catch (e) { /* nur Vorbereitung */ }
         },
         rep: function (n, fn) { var o = ''; for (var i = 0; i < n; i++) o += fn(i); return o; },
@@ -9668,6 +9670,14 @@
         }
     };
 
+    /** Merker für fertige Listen/Zahlen von Live TV (gilt, solange sich Sender und Einstellungen nicht ändern) */
+    LiveScreen.fastCache = function (cats) {
+        var fsig = [Merge.on() ? 1 : 0, JSON.stringify(Merge.off()), JSON.stringify(Merge.pref()), EventOver.ver || 0,
+            JSON.stringify(Hidden.ids()), Parental.enabled() && !Parental.unlocked() ? Parental.sig() : '-', HiddenCats.sig(), cats.length].join('#');
+        var LF = LiveScreen._fast;
+        if (!LF || LF.of !== Data.channels || LF.sig !== fsig) LF = LiveScreen._fast = { of: Data.channels, sig: fsig, lists: {}, counts: null };
+        return LF;
+    };
     function LiveScreen(catIndex) {
         try { Swarm.load(); } catch (eS) { /* egal */ }
         this.catIndex = catIndex || 0;
@@ -9692,6 +9702,22 @@
         var res = this.categoriesNow();
         LiveScreen._cats = { of: Data.channels, prov: prov0, key: ck, res: res };
         return res;
+    };
+    /** Senderliste der Kategorie (Trennzeilen der Anbieter werden Überschriften) – gemerkt im Merker LF */
+    LiveScreen.prototype.buildList = function (LF) {
+        var list = [], heads = {}, lkey = !this.query && this.catIndex !== 1 && this.catIndex !== 2 ? 'c' + this.catIndex : null;
+        var lc = lkey ? LF.lists[lkey] : null;
+        if (lc && lc.applied && lc.applied === (Merge.on() ? Merge.applied : 'off')) return { list: lc.list, heads: lc.heads };
+        var raw = this.filter(), curHead = '';
+        for (var ri = 0; ri < raw.length; ri++) {
+            if (NameTidy.isSep(raw[ri].name)) { curHead = NameTidy.sepTitle(raw[ri].name); continue; }
+            if (curHead) { heads[list.length] = curHead; curHead = ''; }
+            list.push(raw[ri]);
+        }
+        // gemerkt nur, wenn die Zusammenfassung dazu gerade an den Sendern steht (sonst fehlen die Varianten)
+        var ap = Merge.on() ? Merge.applied : 'off';
+        if (lkey && LiveScreen._fast === LF && ap) LF.lists[lkey] = { list: list, heads: heads, applied: ap };
+        return { list: list, heads: heads };
     };
     LiveScreen.prototype.categoriesNow = function () {
         var seen = {}, cats = [], prov = LiveCats.get();
@@ -9938,10 +9964,7 @@
         lap(Tf("Kategorien ({0})", [cats.length]));
         // Fertige Liste und Zahlen merken, solange sich nichts geändert hat: bei 50.000 Sendern ging das Öffnen
         // sonst jedes Mal alle Sender mehrfach durch (auf schwachen Sticks 1–2 s)
-        var fsig = [Merge.on() ? 1 : 0, JSON.stringify(Merge.off()), JSON.stringify(Merge.pref()), EventOver.ver || 0,
-            JSON.stringify(Hidden.ids()), Parental.enabled() && !Parental.unlocked() ? Parental.sig() : '-', HiddenCats.sig(), cats.length].join('#');
-        var LF = LiveScreen._fast;
-        if (!LF || LF.of !== Data.channels || LF.sig !== fsig) LF = LiveScreen._fast = { of: Data.channels, sig: fsig, lists: {}, counts: null };
+        var LF = LiveScreen.fastCache(cats);
         var favSig = '', rec = RecentLive.list();
         for (var fk0 in Favs.set) if (Favs.set.hasOwnProperty(fk0) && fk0.indexOf('live:') === 0) favSig += fk0.slice(5) + ',';
         var csig = favSig + '|' + rec.length + ':' + (rec.length ? rec[0].id : '');
@@ -10007,20 +10030,7 @@
         columns.appendChild(listCol);
 
         // Trennzeilen der Anbieter („#### PRIME RAW ####“) werden zu Überschriften und sind keine Sender mehr
-        var list = [], heads = {}, lkey = !this.query && this.catIndex !== 1 && this.catIndex !== 2 ? 'c' + this.catIndex : null;
-        var lc = lkey ? LF.lists[lkey] : null;
-        if (lc && lc.applied && lc.applied === (Merge.on() ? Merge.applied : 'off')) { list = lc.list; heads = lc.heads; }
-        else {
-            var raw = this.filter(), curHead = '';
-            for (var ri = 0; ri < raw.length; ri++) {
-                if (NameTidy.isSep(raw[ri].name)) { curHead = NameTidy.sepTitle(raw[ri].name); continue; }
-                if (curHead) { heads[list.length] = curHead; curHead = ''; }
-                list.push(raw[ri]);
-            }
-            // gemerkt nur, wenn die Zusammenfassung dazu gerade an den Sendern steht (sonst fehlen die Varianten)
-            var ap = Merge.on() ? Merge.applied : 'off';
-            if (lkey && LiveScreen._fast === LF && ap) LF.lists[lkey] = { list: list, heads: heads, applied: ap };
-        }
+        var built = this.buildList(LF), list = built.list, heads = built.heads;
         this.list = list;
         // „Jetzt läuft“ (mit Beginn/Ende) nur für die Sender holen, die gerade gezeichnet werden – in Stücken von 120.
         // Vorher wurde bei jedem Öffnen das Programm ALLER Sender der Liste abgefragt (bei „Alle“ viele Tausend).
