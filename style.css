@@ -2476,3 +2476,53 @@ body.lite .tile-live { box-shadow: none !important; }
    bei jedem Schritt den ganzen Kreis bzw. die Kachel viele Male neu. Die Markierung (größer, gold) bleibt. */
 body.oldstick .circle.focused .icon, body.oldstick .tile.focused .icon, body.oldstick .focused.press { -webkit-animation: none !important; animation: none !important; }
 body.oldstick .circle::before { -webkit-transition: none; transition: none; }
+
+/* Fernbedienung am Handy (Auf Fernseher → ImperumTV): gedreht gezeichnet, Handy hochkant halten */
+.cast-remote { position: fixed; left: 50%; top: 50%; z-index: 9000; background: #0f0d0a; color: #f3ece0; display: flex; flex-direction: column;
+    padding: 18px 16px 14px; box-sizing: border-box; font-size: 15px; overflow: hidden; -webkit-user-select: none; user-select: none; }
+.cast-remote .cr-top { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #a59a88; }
+.cast-remote .cr-top .cr-on { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cast-remote .cr-dot { width: 9px; height: 9px; border-radius: 50%; background: #7fd09a; flex: none; }
+.cast-remote .cr-small { border: 1px solid #3a3125; border-radius: 10px; padding: 6px 10px; font-size: 13px; color: #f3ece0; }
+.cast-remote .cr-now { margin-top: 10px; display: flex; gap: 12px; align-items: center; background: linear-gradient(160deg, #241e15, #16120d);
+    border: 1px solid #3a3125; border-radius: 18px; padding: 10px 12px; }
+.cast-remote .cr-logo { width: 52px; height: 52px; border-radius: 12px; background: #1b1712; display: flex; align-items: center; justify-content: center; font-size: 24px; flex: none; overflow: hidden; }
+.cast-remote .cr-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.cast-remote .cr-nowt { flex: 1; min-width: 0; }
+.cast-remote .cr-nowt b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cast-remote .cr-nowt span { display: block; font-size: 13px; color: #a59a88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.cast-remote .cr-btn { cursor: pointer; }
+.cast-remote .cr-btn:active { filter: brightness(1.35); transform: scale(.97); }
+.cast-remote .cr-pad { margin: 14px auto 10px; width: 200px; height: 200px; border-radius: 50%; flex: none; position: relative;
+    background: radial-gradient(circle at 50% 40%, #2a2318, #16120d); border: 1px solid #3a3125; }
+.cast-remote .cr-up, .cast-remote .cr-dn { position: absolute; left: 0; right: 0; height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #f4dc9e; font-size: 20px; font-weight: 700; }
+.cast-remote .cr-up { top: 6px; } .cast-remote .cr-dn { bottom: 6px; }
+.cast-remote .cr-up span, .cast-remote .cr-dn span, .cast-remote .cr-mid span { font-size: 14px; }
+.cast-remote .cr-mid { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px; border-radius: 50%; background: #e0b968; color: #1a1408;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; }
+.cast-remote .cr-chips { display: flex; gap: 8px; margin: 6px 0 8px; flex: none; }
+.cast-remote .cr-chip { flex: 1; height: 44px; border-radius: 14px; background: #1b1712; border: 1px solid #3a3125; display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 600; white-space: nowrap; }
+.cast-remote .cr-chip.on { border-color: #e0b968; color: #f4dc9e; }
+.cast-remote .cr-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 60px; }
+.cast-remote .cr-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #1b1712; border: 1px solid #3a3125; margin-bottom: 6px; }
+.cast-remote .cr-row.cur { border-color: #e0b968; background: #2a2216; }
+.cast-remote .cr-rlogo { width: 34px; height: 34px; border-radius: 8px; background: #241e15; flex: none; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.cast-remote .cr-rlogo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.cast-remote .cr-rt { min-width: 0; font-size: 14.5px; }
+.cast-remote .cr-rt div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cast-remote .cr-rt small { display: block; color: #a59a88; font-size: 12px; }
+.cast-remote .cr-empty { color: #a59a88; text-align: center; padding: 20px; }
+.cast-remote .cr-bar { height: 6px; border-radius: 3px; background: #3a3125; margin: 22px 4px 6px; flex: none; }
+.cast-remote .cr-bar i { display: block; height: 100%; width: 0; background: #e0b968; border-radius: 3px; }
+.cast-remote .cr-times { display: flex; justify-content: space-between; font-size: 12.5px; color: #a59a88; padding: 0 4px; }
+.cast-remote .cr-ctl { display: flex; justify-content: center; align-items: center; gap: 22px; margin: 26px 0 18px; }
+.cast-remote .cr-c { width: 66px; height: 66px; border-radius: 50%; background: #1b1712; border: 1px solid #3a3125; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; font-size: 22px; color: #f4dc9e; }
+.cast-remote .cr-c small { font-size: 11px; color: #a59a88; }
+.cast-remote .cr-c.cr-big { width: 92px; height: 92px; background: #e0b968; color: #1a1408; font-size: 32px; border: 0; }
+.cast-remote .cr-bottom { display: flex; gap: 8px; margin-top: auto; padding-top: 10px; flex: none; }
+.cast-remote .cr-b { flex: 1; height: 48px; border-radius: 14px; border: 1px solid #3a3125; display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 600; white-space: nowrap; }
+.cast-remote .cr-b.gold { border-color: #e0b968; color: #f4dc9e; }
