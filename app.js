@@ -11328,6 +11328,7 @@
         return items.filter(function (m) { return m.cat === cat; });
     };
     MoviesScreen.prototype.render = function (root) {
+        setTimeout(function () { try { Similar.build(); } catch (eS) { /* egal */ } }, 1500);   // Verzeichnis für „Mehr davon“ schon vorbereiten
         var self = this;
         var title = this.kind === 'movies' ? T("Filme") : T("Serien");
         var loaded = this.kind === 'movies' ? Data.moviesLoaded : Data.seriesLoaded;
@@ -12767,19 +12768,55 @@
                 });
             return out;
         },
+        /**
+         * Wörter aller Filme einmal merken (Verzeichnis Wort → Filme, Kategorie → Filme). Vorher wurden bei jedem Öffnen
+         * eines Films alle Namen (oft 30 000) neu zerlegt – auf schwachen Sticks dauerte die Filmseite dadurch Sekunden.
+         * Aufgebaut wird in kleinen Häppchen, damit Tasten dabei nicht hängen.
+         */
+        idx: null,
+        ready: function () { var l = Data.movies || []; return !!(this.idx && this.idx.of === l && this.idx.done); },
+        build: function (cb) {
+            var self = this, list = Data.movies || [];
+            if (this.idx && this.idx.of === list) { if (this.idx.done) { if (cb) cb(); } else if (cb) this.idx.cbs.push(cb); return; }
+            var ix = this.idx = { of: list, words: {}, cats: {}, done: false, cbs: cb ? [cb] : [] }, i = 0;
+            function step() {
+                if (self.idx !== ix) return;
+                var t0 = Date.now();
+                while (i < list.length && Date.now() - t0 < 25) {
+                    for (var end = Math.min(list.length, i + 200); i < end; i++) {
+                        var x = list[i], w = self.words(x.name);
+                        for (var k in w) (ix.words[k] || (ix.words[k] = [])).push(i);
+                        if (x.cat) (ix.cats[x.cat] || (ix.cats[x.cat] = [])).push(i);
+                    }
+                }
+                if (i < list.length) { setTimeout(step, 40); return; }
+                ix.done = true;
+                var c = ix.cbs; ix.cbs = [];
+                c.forEach(function (f) { try { f(); } catch (e) { /* egal */ } });
+            }
+            step();
+        },
+        /** null = Verzeichnis noch nicht fertig (dann build() abwarten) */
         find: function (m, max) {
             max = max || 15;
-            var list = Parental.visible('movie', Data.movies), mine = this.words(m.name), self = this;
-            var keys = Object.keys(mine), scored = [];
+            if (!this.ready()) return null;
+            var ix = this.idx, all = ix.of, mine = this.words(m.name), keys = Object.keys(mine), shared = {}, cand = [], k, j;
+            for (k = 0; k < keys.length; k++) {
+                var hits = ix.words[keys[k]] || [];
+                if (hits.length > 4000) continue;                   // Allerweltswort: sagt nichts über die Reihe
+                for (j = 0; j < hits.length; j++) { var hi = hits[j]; if (!shared[hi]) { shared[hi] = 0; cand.push(hi); } shared[hi]++; }
+            }
+            var catHits = m.cat ? (ix.cats[m.cat] || []) : [];
+            for (j = 0; j < catHits.length; j++) if (shared[catHits[j]] === undefined) { shared[catHits[j]] = 0; cand.push(catHits[j]); }
+            var list = Parental.visible('movie', cand.map(function (n) { return all[n]; }));
+            var pos = {};
+            for (j = 0; j < cand.length; j++) pos[all[cand[j]].id] = cand[j];
+            var scored = [];
             for (var i = 0; i < list.length; i++) {
                 var x = list[i];
                 if (x.id === m.id) continue;
-                var score = 0;
-                if (keys.length) {
-                    var w = this.words(x.name), shared = 0;
-                    for (var k = 0; k < keys.length; k++) if (w[keys[k]]) shared++;
-                    if (shared) score += 6 + shared * 3;            // gleiche Filmreihe
-                }
+                var score = 0, sh = shared[pos[x.id]] || 0;
+                if (sh) score += 6 + sh * 3;                       // gleiche Filmreihe
                 if (m.cat && x.cat === m.cat) score += 4;
                 if (!score) continue;
                 var r = parseFloat(x.rating) || 0;
@@ -12859,8 +12896,12 @@
         var castBox = h('div', 'cast-box');
         body.appendChild(castBox);
 
-        // „Mehr davon“: ähnliche Filme (gleiche Reihe, gleiche Kategorie)
-        var similar = Similar.find(m, 15), mg = Dups.of(m);
+        // „Mehr davon“: ähnliche Filme (gleiche Reihe, gleiche Kategorie) – ist das Verzeichnis noch nicht fertig, kommt die Reihe gleich nach
+        var simFirst = Similar.find(m, 15);
+        if (simFirst) addSimilar(simFirst);
+        else Similar.build(function () { if (Nav.top() !== self) return; var s2 = Similar.find(m, 15); if (s2) addSimilar(s2); });
+        function addSimilar(similar) {
+        var mg = Dups.of(m);
         if (mg) similar = similar.filter(function (x) { return mg.items.indexOf(x) < 0; });
         similar = Dups.collapse(similar);
         if (similar.length) {
@@ -12884,6 +12925,7 @@
                 bn._onFocus = function () { if (pv) pv(); body.scrollTop = 0; setTimeout(function () { body.scrollTop = 0; }, 0); };
             });
             LazyImg.scan && setTimeout(function () { LazyImg.scan(simWrap); }, 0);
+        }
         }
         function fill(info) {
             var img = info.cover || m.logo;
