@@ -1620,8 +1620,15 @@
         },
         get: function () {
             if (!this.d) { var x = Storage.rawGet('met', null); this.d = x && x.scr && x.key && x.start ? x : this.fresh(); }
+            // Neues Live-Update: neu zu zählen beginnen – im Admin sieht man dann, ob es mit dieser Version besser läuft
+            var lv = this.liveNum();
+            if (this.d.lv !== lv) {
+                if (this.d.lv !== undefined) { this.d = this.fresh(); Storage.rawSet('metSent', 0); }
+                this.d.lv = lv;
+            }
             return this.d;
         },
+        liveNum: function () { try { var v = AB && typeof AB.liveVersion === 'function' ? +AB.liveVersion() : 0; return v > 0 ? v : 0; } catch (e) { return 0; } },
         /** Bildschirm wurde aufgebaut (ms = Dauer). Der erste Start-Bildschirm zählt als Startzeit der App. */
         screen: function (name, ms) {
             try {
@@ -1664,14 +1671,18 @@
         send: function () {
             try {
                 var d = this.get(), last = Storage.rawGet('metSent', 0);
-                if (!d.s || Date.now() - last < 20 * 3600000) return;
+                // die ersten 3 Tage nach einem Update: alle 2 Std. den bisherigen Stand melden (zusammengezählt), sonst einmal am Tag
+                var early = Date.now() - (d.since || 0) < 3 * 86400000;
+                if ((!d.s && !(d.key && d.key.n)) || Date.now() - last < (early ? 2 : 20) * 3600000) return;
                 if (!Device.validMac(Device.mac) || !Device.validKey(Device.key)) return;
                 var self = this, out = { s: d.s, start: d.start, scr: d.scr, key: d.key, heap: d.heap, el: d.el, zap: d.zap, vod: d.vod, mem: Math.round(Lite.mem()), tier: Lite.tier(), auto: Lite.auto() || '',
-                    ch: Data.channels ? Data.channels.length : 0, mv: Data.movies ? Data.movies.length : 0, se: Data.series ? Data.series.length : 0 };
+                    ch: Data.channels ? Data.channels.length : 0, mv: Data.movies ? Data.movies.length : 0, se: Data.series ? Data.series.length : 0,
+                    lv: d.lv || 0, since: d.since || 0 };
                 Remote.rpc('device_metrics', { p_mac: Device.mac, p_key: Device.key, p_version: Report.version(), p_device: Report.platform(), p_data: out }).then(function (ok) {
                     if (ok !== true) return;
                     Storage.rawSet('metSent', Date.now());
-                    var keep = self.d; self.d = self.fresh();
+                    if (early) return;                                  // weiter zusammenzählen (Admin nimmt den neuesten Stand)
+                    var keep = self.d; self.d = self.fresh(); self.d.lv = keep ? keep.lv : 0;
                     self.d.s = 0; if (keep && self.startDone) self.d.s = 1;
                     Storage.rawSet('met', self.d);
                 }, function () { /* egal */ });
@@ -18929,6 +18940,7 @@
         try { SyncProbe.init(); } catch (eS) { /* nur Test */ }
         setTimeout(function () { GenreScan.start(); }, 30000);
         setTimeout(function () { try { Metrics.send(); } catch (eM) { /* nur Messung */ } }, 45000);
+        setInterval(function () { try { Metrics.send(); } catch (eM) { /* nur Messung */ } }, 30 * 60000);
         // Live TV vorbereiten (Sender zusammenfassen, zählen), damit das erste Öffnen schnell geht
         whenQuiet(function () {
             try { if (Data.channels && Data.channels.length && !(Nav.top() instanceof LiveScreen)) { var ls = new LiveScreen(0); ls.filter(); Merge.counts(EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels)))); } } catch (eW) { /* egal */ }
