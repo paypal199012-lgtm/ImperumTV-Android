@@ -2526,3 +2526,15 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 .cast-remote .cr-b { flex: 1; height: 48px; border-radius: 14px; border: 1px solid #3a3125; display: flex; align-items: center; justify-content: center;
     font-size: 14px; font-weight: 600; white-space: nowrap; }
 .cast-remote .cr-b.gold { border-color: #e0b968; color: #f4dc9e; }
+.cast-remote { font-size: 16px; }
+.cast-remote .cr-row { min-height: 54px; padding: 10px 12px; }
+.cast-remote .cr-rt { font-size: 16px; flex: 1; }
+.cast-remote .cr-catrow .cr-rt { font-weight: 600; }
+.cast-remote .cr-cnt { color: #a59a88; font-size: 13px; flex: none; }
+.cast-remote .cr-cathead { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-weight: 700; font-size: 15px; color: #f4dc9e; flex: none; }
+.cast-remote .cr-cathead span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cast-remote .cr-back { border: 1px solid #3a3125; border-radius: 10px; padding: 8px 10px; color: #f3ece0; font-weight: 600; white-space: nowrap; flex: none; }
+.cast-remote .cr-pad { width: 190px; height: 190px; margin: 10px auto 8px; }
+.cast-remote .cr-chip { height: 48px; font-size: 15px; }
+.cast-remote .cr-mid { width: 70px; height: 70px; margin: -35px; font-size: 22px; }
+.cast-remote .cr-up { top: 2px; } .cast-remote .cr-dn { bottom: 2px; }
