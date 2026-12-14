@@ -5706,8 +5706,16 @@
             this.channels = r.list;
             this.movies = []; this.series = [];
             this.moviesLoaded = false; this.seriesLoaded = false;
+            this.moviesFromCache = false; this.seriesFromCache = false;
             this.gen++; this.moviesPromise = null; this.seriesPromise = null;
             this.epgCache = {};
+            // Start mit frischen Listen: bis die frischen Filme/Serien da sind, die gemerkten vom Gerät benutzen
+            var fb = this.vodFallback;
+            this.vodFallback = null;
+            if (fb && fb.acc === r.acc.server + '|' + r.acc.username) {
+                if (fb.movies && fb.movies.length) { this.movies = fb.movies; this.moviesLoaded = true; this.moviesFromCache = true; }
+                if (fb.series && fb.series.length) { this.series = fb.series; this.seriesLoaded = true; this.seriesFromCache = true; }
+            }
             if (!Remote.gone) Storage.set('account', r.acc);     // gelöschte Liste nicht wieder merken
         },
 
@@ -5756,14 +5764,31 @@
         },
 
         gen: 0, moviesPromise: null, seriesPromise: null,
+        /**
+         * Frische Filme/Serien einsetzen, die bis dahin aus dem Gerätespeicher kamen – nicht mitten im Stöbern
+         * (sonst springen Liste und Markierung): dann warten, bis man Filme/Serien verlassen hat.
+         */
+        swapVod: function (K, list) {
+            var self = this, gen = this.gen;
+            self['_pend' + K] = list;
+            (function tryIt() {
+                if (gen !== self.gen || self['_pend' + K] !== list) return;
+                var t = Nav.top();
+                if (Modal.node || t instanceof MoviesScreen || t instanceof MovieDetailScreen || t instanceof SeriesDetailScreen ||
+                    (t instanceof PlayerScreen && t.kind !== 'live')) { setTimeout(tryIt, 5000); return; }
+                try { Dups.carry(self[K], list); } catch (eC) { /* egal */ }
+                self[K] = list; self['_pend' + K] = null;
+            })();
+        },
 
         loadMovies: function () {
             var self = this, gen = this.gen;
-            if (self.moviesLoaded) return Promise.resolve();
+            if (self.moviesLoaded && !self.moviesFromCache) return Promise.resolve();   // aus dem Gerätespeicher: trotzdem frisch holen
             if (self.moviesPromise) return self.moviesPromise;       // lädt schon (z. B. im Hintergrund beim Start)
             self.moviesPromise = Api.list('get_vod_streams', 'movie', Api.call('get_vod_categories')).then(function (list) {
                 if (gen !== self.gen) return;                         // inzwischen andere Liste gewählt
-                self.movies = list;
+                if (self.moviesFromCache) self.swapVod('movies', list); else self.movies = list;
+                self.moviesFromCache = false;
                 self.moviesLoaded = true;
             });
             self.moviesPromise.then(function () { if (gen === self.gen) self.moviesPromise = null; }, function () { if (gen === self.gen) self.moviesPromise = null; });
@@ -5772,11 +5797,12 @@
 
         loadSeries: function () {
             var self = this, gen = this.gen;
-            if (self.seriesLoaded) return Promise.resolve();
+            if (self.seriesLoaded && !self.seriesFromCache) return Promise.resolve();   // aus dem Gerätespeicher: trotzdem frisch holen
             if (self.seriesPromise) return self.seriesPromise;
             self.seriesPromise = Api.list('get_series', 'series', Api.call('get_series_categories')).then(function (list) {
                 if (gen !== self.gen) return;
-                self.series = list;
+                if (self.seriesFromCache) self.swapVod('series', list); else self.series = list;
+                self.seriesFromCache = false;
                 self.seriesLoaded = true;
             });
             self.seriesPromise.then(function () { if (gen === self.gen) self.seriesPromise = null; }, function () { if (gen === self.gen) self.seriesPromise = null; });
@@ -19054,6 +19080,7 @@
          * Ist der Anbieter gerade nicht erreichbar: mit den gespeicherten Listen weiter.
          */
         function freshStart(acc, c, pending) {
+            Data.vodFallback = { acc: acc.server + '|' + acc.username, movies: c.movies, series: c.series };
             syncAll(acc, T("ImperumTV wird gestartet …"), function () {
                 if (Remote.gone) return;
                 Nav.replace(new HomeScreen());
