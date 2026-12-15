@@ -17475,12 +17475,7 @@
                 var m = this.map(), e = m[k];
                 if (!e) return false;
                 e.b = (e.b || []).filter(function (t) { return now - t < lim; }).concat([now]);
-                if (e.b.length >= this.LIMIT) {
-                    delete m[k]; Storage.set('vlcPick', m);
-                    // merken: VLC half hier nicht (sonst schaltet die Zeilensprung-Erkennung gleich wieder auf VLC)
-                    try { var no = Storage.get('vlcNo', {}) || {}; no[k] = now; var nk = Object.keys(no); if (nk.length > 300) delete no[nk[0]]; Storage.set('vlcNo', no); } catch (eN) { /* egal */ }
-                    return true;
-                }
+                if (e.b.length >= this.LIMIT) { delete m[k]; Storage.set('vlcPick', m); return true; }
                 Storage.set('vlcPick', m);
                 return false;
             }
@@ -18549,33 +18544,6 @@
         p.textContent = warn ? Tf("Echt: {0}", [r]) : r;
         if (warn) p.appendChild(h('small', null, claim >= 4320 ? T("(kein 8K)") : claim >= 2160 ? T("(kein 4K)") : T("(kein Full HD)")));
     };
-    /**
-     * Zeilensprung-Sender (1080i, z. B. Sport1): der eingebaute Player gibt das Bild ungeglättet weiter – auf vielen
-     * Geräten (z. B. Fire TV Cube) ruckelt es dann bei Bewegung. VLC glättet selbst. Erkennen: Full HD ohne Bildrate
-     * (bei 1080i fehlt sie). Dann diesen Sender einmal mit VLC neu öffnen und merken (60 Tage, wie nach Hängern).
-     * Hängt er mit VLC öfter, geht er von selbst zurück auf den eingebauten Player (EnginePick).
-     */
-    PlayerScreen.prototype.ilCheck = function () {
-        if (this.kind !== 'live' || this.engine === 'vlc' || !Player.gotFrame || !EnginePick.ok()) return;
-        if (this._ilIdx !== this.index) { this._ilIdx = this.index; this._ilN = 0; this._ilDone = false; }
-        if (this._ilDone) return;
-        var o = VideoRes.get();
-        if (!o) return;
-        if (!this._ilN) { this._ilN = Date.now(); return; }
-        if (Date.now() - this._ilN < 3000) return;            // 3 s Bild abwarten, bis die Angaben feststehen
-        this._ilDone = true;
-        if (o.fps > 0 || VideoRes.cls(o) < 1080) return;
-        var it = this.item();
-        if (!it || !it.id || this.vlcFor === this.index) return;
-        // VLC hatte bei diesem Sender schon versagt (zurückgestellt): nicht wieder umschalten
-        var no = Storage.get('vlcNo', {}) || {};
-        if (no[String(it.id)] && Date.now() - no[String(it.id)] < EnginePick.KEEP * 86400000) return;
-        EnginePick.use(it.id, 'Zeilensprung-Bild');
-        try { Report.player(it, 'Hinweis: Bild ohne Bildrate (vermutlich 1080i) – automatisch weiter mit VLC (flüssiger)'); } catch (eR) { /* egal */ }
-        this.vlcFor = this.index;
-        this.vlcNow();
-        this.start();
-    };
     PlayerScreen.prototype.netTick = function () {
         if (Nav.top() !== this) { if (this.nqBadge) this.nqBadge.classList.add('hidden'); return; }
         if (Quiet.on && ((this.nqSkip = (this.nqSkip || 0) + 1) % 3)) return;    // Ruhe: nur alle 3 s nachsehen
@@ -18591,7 +18559,6 @@
             this.nqBadge.innerHTML = NetQ.bars(lv) + '<span>' + NetQ.text(lv) + '</span>' + (rate ? Tf("<em>· Datenrate {0}</em>", [rate]) : '');
         } else this.nqBadge.className = 'hidden';
         if (this.overlay) { this.fillNetBox(lv); this.fillRes(); }
-        try { this.ilCheck(); } catch (eIl) { /* nur Komfort */ }
         // Hängt das Bild länger als 3 s: Leiste mit Hinweis zeigen (einmal pro Hänger)
         var w = NetQ.waiting();
         if (w > 3000 && nqm !== 'off' && !this.nqHintShown && !Modal.node && !this.zapOpen) {
