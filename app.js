@@ -18152,12 +18152,7 @@
                 this.noAltFor[it.id] = 1;
                 Report.player(it, 'Kein Ersatzsender (' + why + '): ' + (tried.length > 1 ? Tf("alle {0} Varianten schon versucht", [tried.length - 1]) : T("keine andere Variante dieses Senders in der Liste")));
             }
-            // kein anderer Weg: fragen, ob dieser Sender mit VLC laufen soll (einmal je Sender) – aber nur, wenn er
-            // schon ein echtes Bild hatte. Schwarz/startet nicht (z. B. Event-Sender, Spiel noch nicht begonnen): VLC hilft nicht
-            var hadPic = !!this._seenOk || !!Player.gotFrame;
-            if (PlayerScreen.eventName(it.name)) hadPic = false;             // Event-Sender: schwarz bis zum Anpfiff – VLC hilft da nicht
-            if (!hadPic || /schwarz|startet nicht|kein bild/i.test(String(why || ''))) return false;
-            var selfO = this; setTimeout(function () { try { selfO.engineOffer('hang'); } catch (eO) { /* egal */ } }, 400);
+            // (Frage „hängt – mit VLC?“ ist aus: lieber eine andere Fassung des Senders wählen; Wahl bleibt über ⚙)
             return false;
         }
         tried.push(alt.id);
@@ -18740,7 +18735,7 @@
             this.nqBadge.innerHTML = NetQ.bars(lv) + '<span>' + NetQ.text(lv) + '</span>' + (rate ? Tf("<em>· Datenrate {0}</em>", [rate]) : '');
         } else this.nqBadge.className = 'hidden';
         if (this.overlay) { this.fillNetBox(lv); this.fillRes(); }
-        try { this.ilAsk(); } catch (eIa) { /* nur Komfort */ }
+        // Frage „ruckelt? – mit VLC?“ ist aus (Wunsch: lieber eine andere Fassung des Senders wählen); Wahl bleibt über ⚙
         // Hängt das Bild länger als 3 s: Leiste mit Hinweis zeigen (einmal pro Hänger)
         var w = NetQ.waiting();
         if (w > 3000 && nqm !== 'off' && !this.nqHintShown && !Modal.node && !this.zapOpen) {
