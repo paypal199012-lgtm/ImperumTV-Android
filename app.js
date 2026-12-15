@@ -18613,10 +18613,19 @@
         // nur gleich gute oder bessere Fassungen (sonst würde ein RAW-Sender ohne Bildraten-Angabe auf HD herabgestuft)
         var curR = Merge.rank(Merge.tags(cur));
         var cands = [it].concat(AltCh.find(it)).filter(function (c) {
-            return c.id !== cur.id && !IlV.isIl(c) && (IlV.isProg(c) || Merge.rank(Merge.tags(c)) <= curR);
+            return c.id !== cur.id && !IlV.isIl(c) && (IlV.isProg(c) || Merge.rank(Merge.tags(c)) <= curR || /(^|[^0-9])720p?([^0-9]|$)/i.test(NameTidy.plain(c.name)));
         });
         if (!cands.length) return;
-        cands.sort(function (a, b) { return (IlV.isProg(b) ? 1 : 0) - (IlV.isProg(a) ? 1 : 0) || Merge.rank(Merge.tags(a)) - Merge.rank(Merge.tags(b)); });
+        // Reihenfolge: schon als flüssig bekannt → 720p (wird fast immer als Vollbild mit 50 Bildern gesendet) → übrige →
+        // 4K zuletzt (startet auf vielen Geräten/Leitungen schlecht – Sport1 4K hing im Test sofort)
+        var pri = function (c) {
+            if (IlV.isProg(c)) return 0;
+            var n = NameTidy.plain(c.name);
+            if (/(^|[^0-9])720p?([^0-9]|$)/i.test(n)) return 1;
+            if (/(^|[^a-z0-9])(4k|uhd|8k|2160p?)([^a-z0-9]|$)/i.test(n)) return 3;
+            return 2;
+        };
+        cands.sort(function (a, b) { return pri(a) - pri(b) || Merge.rank(Merge.tags(a)) - Merge.rank(Merge.tags(b)); });
         var alt = cands[0];
         this.ilTries++;
         this.altTried = this.altTried || {};
