@@ -13518,7 +13518,9 @@
         if (!this.focusKey) this.focusKey = 'fbs-' + this.sport;
         if (!this.timer) this.timer = setInterval(function () {
             if (Nav.top() !== self || Modal.node) return;
-            self.reload();                                   // Senderliste nur per Knopf neu laden (nicht von selbst)
+            // Sport-Seite: hier soll immer der richtige Event-Sender stehen – Senderliste beim Öffnen neu holen (höchstens alle 10 Min.).
+            // Sonst (Start, Live TV, Wieder-Öffnen) nur über „Aktualisieren“.
+            if (self.sport === 'fb' && Date.now() - Football.lastReload >= 600000) self.refreshChannels(false); else self.reload();
         }, 20000);
     };
     /** Senderliste neu laden und Event-Sender neu suchen. manual: per Knopf (mit Meldung) */
