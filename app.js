@@ -18050,9 +18050,12 @@
         var swarm = Swarm.isBad(it), k4 = K4.auto() && K4.is(it);
         if (!swarm && !k4 && IlV.isIl(it)) {
             // ruckelt als Zeilensprung: eine schon als flüssig bekannte Fassung desselben Senders gleich nehmen (still)
-            var good = AltCh.find(it).filter(function (c) { return IlV.isProg(c) && !Swarm.isBad(c); });
-            if (good.length) {
-                good.sort(function (a, b) { return Merge.rank(Merge.tags(a)) - Merge.rank(Merge.tags(b)); });
+            // alle Fassungen, die nicht als ruckelnd bekannt sind, nach Qualität (720p nach HD); nur wenn die beste davon
+            // schon als flüssig bekannt ist, gleich nehmen – sonst probiert ilCheck zuerst die bessere, noch unbekannte
+            var gq = function (c) { var r = Merge.rank(Merge.tags(c)); return /(^|[^0-9])720p?([^0-9]|$)/i.test(NameTidy.plain(c.name)) ? Math.max(r, 3.5) : r; };
+            var good = AltCh.find(it).filter(function (c) { return !IlV.isIl(c) && !Swarm.isBad(c); });
+            good.sort(function (a, b) { return gq(a) - gq(b) || (IlV.isProg(b) ? 1 : 0) - (IlV.isProg(a) ? 1 : 0); });
+            if (good.length && IlV.isProg(good[0])) {
                 var g = good[0];
                 this.altTried = this.altTried || {}; this.altTried[it.id] = [it.id, g.id];
                 this.altUrl = Api.liveUrl(g.id); this.altFor = this.index; this.altName = g.name; this.altCur = g;
@@ -18075,6 +18078,8 @@
     /** Auf denselben Sender in anderer Variante umschalten. true = umgeschaltet */
     PlayerScreen.prototype.tryAlt = function (why) {
         try { if (this.kind === 'live') K4.fail((this.altFor === this.index && this.altCur) || this.item()); } catch (eK) { /* egal */ }
+        // eine wegen Zeilensprung probierte Fassung hängt: nicht wieder als „bessere“ nehmen
+        try { var ca = this.altFor === this.index && this.altCur; if (ca && this.ilAlt === ca.id) { IlV.set(ca.id, 0); this.ilAlt = null; } } catch (eI) { /* egal */ }
         // Gemeinsam schauen: nie still auf eine andere Fassung wechseln (die hat andere Zeitstempel → nicht mehr gleich)
         if (Party.active() && this.kind === 'live') return false;
         if (this.kind !== 'live' || !Settings.altSwitch || (Api.acc && Api.acc.demo)) return false;
@@ -18609,25 +18614,19 @@
         IlV.set(cur.id, 0);
         if (this.engine === 'vlc' || Party.active() || !Settings.altSwitch || (Api.acc && Api.acc.demo)) return;
         if (this.ilFor !== this.index) { this.ilFor = this.index; this.ilTries = 0; }
-        if (this.ilTries >= 2) return;                       // höchstens 2 Fassungen probieren, dann bleibt es
+        if (this.ilTries >= 3) return;                       // höchstens 3 Fassungen probieren, dann bleibt es
         // nur gleich gute oder bessere Fassungen (sonst würde ein RAW-Sender ohne Bildraten-Angabe auf HD herabgestuft)
         var curR = Merge.rank(Merge.tags(cur));
         var cands = [it].concat(AltCh.find(it)).filter(function (c) {
             return c.id !== cur.id && !IlV.isIl(c) && (IlV.isProg(c) || Merge.rank(Merge.tags(c)) <= curR || /(^|[^0-9])720p?([^0-9]|$)/i.test(NameTidy.plain(c.name)));
         });
         if (!cands.length) return;
-        // Reihenfolge: schon als flüssig bekannt → 720p (wird fast immer als Vollbild mit 50 Bildern gesendet) → übrige →
-        // 4K zuletzt (startet auf vielen Geräten/Leitungen schlecht – Sport1 4K hing im Test sofort)
-        var pri = function (c) {
-            if (IlV.isProg(c)) return 0;
-            var n = NameTidy.plain(c.name);
-            if (/(^|[^0-9])720p?([^0-9]|$)/i.test(n)) return 1;
-            if (/(^|[^a-z0-9])(4k|uhd|8k|2160p?)([^a-z0-9]|$)/i.test(n)) return 3;
-            return 2;
-        };
-        cands.sort(function (a, b) { return pri(a) - pri(b) || Merge.rank(Merge.tags(a)) - Merge.rank(Merge.tags(b)); });
+        // Reihenfolge: beste Qualität zuerst (4K, RAW, FHD …), 720p erst danach. Bei gleicher Qualität die schon als flüssig bekannte.
+        var q = function (c) { var r = Merge.rank(Merge.tags(c)); return /(^|[^0-9])720p?([^0-9]|$)/i.test(NameTidy.plain(c.name)) ? Math.max(r, 3.5) : r; };
+        cands.sort(function (a, b) { return q(a) - q(b) || (IlV.isProg(b) ? 1 : 0) - (IlV.isProg(a) ? 1 : 0); });
         var alt = cands[0];
         this.ilTries++;
+        this.ilAlt = alt.id;                                 // hängt diese Fassung gleich: als „nicht flüssig“ merken (tryAlt)
         this.altTried = this.altTried || {};
         (this.altTried[it.id] = this.altTried[it.id] || [it.id]).push(alt.id);
         this.altUrl = alt.id === it.id ? '' : Api.liveUrl(alt.id); this.altFor = alt.id === it.id ? -1 : this.index;
