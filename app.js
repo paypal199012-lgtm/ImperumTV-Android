@@ -7749,8 +7749,10 @@
      * Nie, während ein Sender/Film läuft oder ein Fenster offen ist – dann sobald man wieder im Menü ist.
      */
     var ListAuto = {
-        EVERY: 4 * 3600000, OPEN: 10 * 60000, busy: false, pending: false,
+        EVERY: 4 * 3600000, OPEN: 10 * 60000, busy: false, pending: false, on: false,
         run: function (why) {
+            // Aus (Wunsch des Betreibers): Listen nur noch über „Aktualisieren“ oben rechts neu holen – wie früher
+            if (!ListAuto.on) return false;
             try {
                 if (this.busy || Fresh.busy || !Api.acc || Api.acc.demo || window.__imHidden || Remote.gone) return false;
                 var age = Date.now() - (+Storage.get('listFreshAt', 0) || 0);
@@ -10030,22 +10032,7 @@
         function lap(name) { var n = Date.now(); tm.parts.push(name + ' ' + (n - tm.t) + ' ms'); tm.t = n; }
         try { Health.sync(function () { Health.paint(); }); } catch (eH) { /* egal */ }
         var self = this;
-        // Senderliste älter als 10 Minuten: im Hintergrund neu holen (PPV-/Event-Sender ändern sich ständig,
-        // der Anbieter benennt beendete Spiele um oder nimmt sie raus). Neu gezeichnet wird nur, wenn gerade
-        // eine Kategorie markiert ist – sonst wäre der Sender unter dem Cursor plötzlich weg.
-        try {
-            Football.reloadChannels(false).then(function (n) {
-                if (!n) return;
-                // neu zeichnen erst, wenn gerade niemand drückt (das Neu-Anordnen kann auf schwachen Sticks dauern)
-                whenQuiet(function () {
-                    if (Nav.top() !== self || Modal.node) return;
-                    var k = Focus.cur ? Focus.cur.getAttribute('data-key') : '';
-                    if (!/^cat-/.test(k || '')) return;
-                    self.focusKey = k;
-                    Nav.show(self);
-                }, 0, 1500, 20000);
-            });
-        } catch (eR) { /* egal */ }
+        // Senderliste wird nicht mehr von selbst alle 10 Minuten neu geholt – nur über „Aktualisieren“ (Wunsch: flüssiger)
         document.body.classList.add('preview-mode');
         // Hintergrund wie überall, nur das Vorschaubild bleibt frei (dort liegt das Video)
         this.bg = h('div', 'live-bg');
@@ -13531,7 +13518,7 @@
         if (!this.focusKey) this.focusKey = 'fbs-' + this.sport;
         if (!this.timer) this.timer = setInterval(function () {
             if (Nav.top() !== self || Modal.node) return;
-            if (self.sport === 'fb' && Date.now() - Football.lastReload >= 600000) self.refreshChannels(false); else self.reload();
+            self.reload();                                   // Senderliste nur per Knopf neu laden (nicht von selbst)
         }, 20000);
     };
     /** Senderliste neu laden und Event-Sender neu suchen. manual: per Knopf (mit Meldung) */
@@ -19319,7 +19306,7 @@
 
         // Schnellstart: mit der zuletzt genutzten Liste schon anmelden, während die Website noch antwortet
         var early = null;
-        if (lastId !== null && saved && saved.server && saved.username && saved.password && !OVpn.pending()) {
+        if (lastId !== null && saved && saved.server && saved.username && saved.password && !OVpn.pending() && !(+Storage.get('listFreshAt', 0))) {
             early = Data.fetchLive(saved, null);
             early.then(null, function () { /* wird unten normal behandelt */ });
         }
@@ -19330,7 +19317,9 @@
             early = null;
             OVpn.whenReady(function () {
                 ListCache.get(acc).then(function (c) {
-                    if (c && !safeMode()) freshStart(acc, c, pending);
+                    // Wie früher: mit den gespeicherten Listen starten – neu geholt wird nur über „Aktualisieren“ oben rechts
+                    // (spart beim Start das Laden und Umrechnen von zehntausenden Einträgen – schneller und flüssiger)
+                    if (c && !safeMode()) startCached(acc, c, null);
                     else normalStart(acc, pending);
                 }, function () { normalStart(acc, pending); });
             });
@@ -19364,19 +19353,10 @@
                 Updater.autoCheck();
                 DevCheck.firstRun();
             });
-            Fresh.set(true);
-            Data.refreshQuiet(acc, pending || Data.fetchLive(acc, null)).then(function () {
-                Fresh.set(false);
-                whenQuiet(function () { Epg.sync(false); }, 6000, 3000, 60000);
-                whenQuiet(function () { NewEps.check(); }, 15000, 4000, 120000);
-            }, function (e) {
-                Fresh.set(false);
-                var msg = e && e.message || String(e);
-                // Zugang abgelehnt oder abgelaufen: wie bisher zur Auswahl der Listen; sonst (offline) mit den gespeicherten Listen weiter
-                if (Remote.gone) return;
-                if (/abgelehnt|abgelaufen|HTTP 40[134]|gesperrt|Unerwartete/.test(msg)) Nav.replace(new PlaylistsScreen(msg));
-                else toast(T("Keine Verbindung zum Anbieter – gespeicherte Listen werden angezeigt"));
-            });
+            // Sender/Filme/Serien NICHT im Hintergrund neu holen (nur per „Aktualisieren“); Programm und neue Folgen schon
+            whenQuiet(function () { Epg.sync(false); }, 6000, 3000, 60000);
+            whenQuiet(function () { NewEps.check(); }, 15000, 4000, 120000);
+            void pending;
         }
 
         function normalStart(acc, pending) {
