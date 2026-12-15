@@ -17451,7 +17451,16 @@
             try { if (!AB.hasVlc()) return false; if (AB.getLiveEngine && AB.getLiveEngine() === 'vlc') return false; } catch (e) { return false; }
             return true;                                    // nur wenn Live TV sonst mit dem eingebauten Player läuft
         },
-        map: function () { return Storage.get('vlcPick', {}) || {}; },
+        map: function () {
+            var m = Storage.get('vlcPick', {}) || {};
+            // Live 60 hatte Zeilensprung-Sender (z. B. Sport1) automatisch auf VLC gestellt – wieder zurückgenommen:
+            // die in dieser Zeit gemerkten Sender einmalig vergessen (laufen wieder mit dem eingebauten Player)
+            if (!Storage.get('il60undo', false)) {
+                for (var k in m) if (m.hasOwnProperty(k) && m[k] && m[k].t >= 1797359400000) delete m[k];
+                Storage.set('vlcPick', m); Storage.set('il60undo', true);
+            }
+            return m;
+        },
         /** Diesen Sender mit VLC öffnen? */
         want: function (sid) {
             if (!sid || !this.ok()) return false;
