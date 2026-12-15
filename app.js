@@ -17459,29 +17459,6 @@
         }
     };
 
-    /**
-     * Zeilensprung-Merker je Fassung (Sender-ID): 0 = Full HD ohne Bildrate (Zeilensprung, 1080i – ruckelt im eingebauten
-     * Player bei Bewegung), sonst die gemeldete Bildrate (flüssiges Vollbild). 30 Tage gemerkt.
-     */
-    var IlV = {
-        KEEP: 30 * 86400000,
-        map: function () {
-            if (!this.m) { Storage.remove('ilV'); this.m = {}; }       // nichts mehr dauerhaft gemerkt (jedes Mal neu prüfen)
-            return this.m;
-        },
-        get: function (id) { var e = this.map()[String(id)]; return e && Date.now() - e.t < this.KEEP ? e : null; },
-        set: function (id, f) {
-            var m = this.map(), k = String(id), e = m[k];
-            if (e && e.f === f && Date.now() - e.t < 86400000) return;
-            m[k] = { f: f, t: Date.now() };
-            var ks = Object.keys(m);
-            if (ks.length > 600) { ks.sort(function (a, b) { return m[a].t - m[b].t; }); for (var i = 0; i < ks.length - 600; i++) delete m[ks[i]]; }
-            Storage.set('ilV', m);
-        },
-        isIl: function (c) { var e = c && this.get(c.id); return !!e && e.f === 0; },
-        isProg: function (c) { var e = c && this.get(c.id); return !!e && e.f > 0; }
-    };
-
     var EnginePick = {
         DAYS: 7, KEEP: 60, LIMIT: 3,
         ok: function () {
@@ -18594,55 +18571,6 @@
         p.textContent = warn ? Tf("Echt: {0}", [r]) : r;
         if (warn) p.appendChild(h('small', null, claim >= 4320 ? T("(kein 8K)") : claim >= 2160 ? T("(kein 4K)") : T("(kein Full HD)")));
     };
-    /**
-     * Zeilensprung-Fassung (Full HD ohne Bildrate, z. B. „DE: SPORT1 HD“) ruckelt im eingebauten Player bei Bewegung.
-     * Gibt es denselben Sender in anderen Fassungen, werden sie der Reihe nach probiert (beste Qualität zuerst), bis eine
-     * flüssig läuft – bei jedem Öffnen neu, nichts wird gemerkt. Kein VLC, keine Umstellung des Fernsehers.
-     */
-    PlayerScreen.prototype.ilCheck = function () {
-        if (this.kind !== 'live' || !Player.gotFrame) return;
-        var key = this.url();
-        if (this._ilKey !== key) { this._ilKey = key; this._ilT = 0; this._ilDone = false; }
-        if (this._ilDone) return;
-        var o = VideoRes.get();
-        if (!o) return;
-        if (!this._ilT) { this._ilT = Date.now(); return; }
-        if (Date.now() - this._ilT < 900) return;            // kurz abwarten, bis die Angaben feststehen
-        this._ilDone = true;
-        var it = this.item(), cur = (this.altFor === this.index && this.altCur) || it;
-        if (!it || !cur) return;
-        // Zeilensprung gibt es nur bei Full HD (1080i). 4K und 720p sind immer Vollbilder – auch ohne Bildraten-Angabe
-        // (DAZN 4K meldet keine Bildrate und wurde vorher fälschlich umgeschaltet)
-        if (o.fps > 0 || VideoRes.cls(o) !== 1080) return;
-        if (this.engine === 'vlc' || Party.active() || !Settings.altSwitch || (Api.acc && Api.acc.demo)) return;
-        // Bei jedem Öffnen alle Fassungen dieses Senders der Reihe nach probieren (nichts gemerkt – so kommt auch eine
-        // Fassung wieder zum Zug, die vorhin nur kurz nicht lief). Beste Qualität zuerst, 720p nach HD.
-        var tr = this.ilTr && this.ilTr.idx === this.index ? this.ilTr : (this.ilTr = { idx: this.index, ids: [it.id], back: false });
-        if (tr.ids.indexOf(cur.id) < 0) tr.ids.push(cur.id);
-        var q = function (c) {
-            var r = Merge.rank(Merge.tags(c)), n = NameTidy.plain(c.name);
-            if (/(^|[^0-9])720p?([^0-9]|$)/i.test(n)) return Math.max(r, 3.5);   // 720p nach HD
-            if (/hevc|h\.?265/i.test(n)) return Math.min(r, 3);                    // HEVC: meist Full HD, nur anders gepackt
-            return r;
-        };
-        var cands = AltCh.find(it).filter(function (c) { return tr.ids.indexOf(c.id) < 0; });
-        cands.sort(function (a, b) { return q(a) - q(b); });
-        var alt = cands[0];
-        if (!alt) {
-            // alle durch, keine läuft flüssig: zurück auf den gewählten Sender (einmal) und dabei bleiben
-            if (cur.id === it.id || tr.back) return;
-            tr.back = true;
-            alt = it;
-        } else tr.ids.push(alt.id);
-        this.altTried = this.altTried || {};
-        (this.altTried[it.id] = this.altTried[it.id] || [it.id]).push(alt.id);
-        this.altUrl = alt.id === it.id ? '' : Api.liveUrl(alt.id); this.altFor = alt.id === it.id ? -1 : this.index;
-        this.altName = alt.id === it.id ? '' : alt.name; this.altCur = alt.id === it.id ? null : alt;
-        var nice = NameTidy.split(alt.name, alt.cat), label = nice.name + (nice.tags.length ? ' ' + nice.tags.join(' ') : '');
-        if (alt.id !== it.id) toast(Tf("Flüssigere Fassung: „{0}“", [label]), 4000);
-        Report.player(it, 'Zeilensprung (1080i, ruckelt): ' + (alt.id === it.id ? 'keine Fassung läuft flüssig – zurück' : 'nächste Fassung – ' + alt.name));
-        this.start();
-    };
     PlayerScreen.prototype.netTick = function () {
         if (Nav.top() !== this) { if (this.nqBadge) this.nqBadge.classList.add('hidden'); return; }
         if (Quiet.on && ((this.nqSkip = (this.nqSkip || 0) + 1) % 3)) return;    // Ruhe: nur alle 3 s nachsehen
@@ -18658,7 +18586,6 @@
             this.nqBadge.innerHTML = NetQ.bars(lv) + '<span>' + NetQ.text(lv) + '</span>' + (rate ? Tf("<em>· Datenrate {0}</em>", [rate]) : '');
         } else this.nqBadge.className = 'hidden';
         if (this.overlay) { this.fillNetBox(lv); this.fillRes(); }
-        try { this.ilCheck(); } catch (eIl) { /* nur Komfort */ }
         // Hängt das Bild länger als 3 s: Leiste mit Hinweis zeigen (einmal pro Hänger)
         var w = NetQ.waiting();
         if (w > 3000 && nqm !== 'off' && !this.nqHintShown && !Modal.node && !this.zapOpen) {
