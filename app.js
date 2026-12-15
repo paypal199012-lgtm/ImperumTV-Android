@@ -11287,7 +11287,9 @@
     var VodWarm = {
         done: {},
         tick: function () {
-            if (Date.now() - (Nav.userAt || 0) < 6000 || watchingNow()) return;     // nicht beim Schauen
+            // Vorbereiten läuft stückweise (je 400 Titel, dazwischen Pause) – darf auch beginnen, während jemand bedient.
+            // Vorher erst nach 6 s Ruhe und im 15-s-Takt: wer gleich nach dem Start „Filme“ öffnete, wartete 1–2 s.
+            if (watchingNow()) return;                                                  // nicht beim Schauen
             var kinds = ['movies', 'series'];
             for (var i = 0; i < kinds.length; i++) {
                 var k = kinds[i], loaded = k === 'movies' ? Data.moviesLoaded : Data.seriesLoaded;
@@ -11328,7 +11330,7 @@
                 (function step() {
                     if ((k === 'movies' ? Data.movies : Data.series) !== list) { if (done) done(); return; }
                     if (watchingNow()) { setTimeout(step, 2000); return; }           // beim Schauen: Pause, danach weiter
-                    var end = Math.min(list.length, i + 400);
+                    var end = Math.min(list.length, i + (Lite.tier() === 'full' ? 400 : 150));     // schwache Sticks: kleinere Stücke
                     // auch doppelte Fassungen (4K/HD/Sprachen) schon hier zerlegen – das war beim Öffnen der größte Brocken
                     try { if (dup) Dups.learn(list); for (; i < end; i++) { var it = list[i]; Genre.ofL(it, learned); if (dup && it && it.type === dt) Dups.parseC(it); } } catch (e) { i = end; }
                     if (i < list.length) { setTimeout(step, 8); return; }
@@ -11342,7 +11344,13 @@
                 })();
             })();
         },
-        start: function () { if (!this.timer) { var self = this; this.timer = setInterval(function () { self.tick(); }, 15000); } }
+        start: function () {
+            if (this.timer) return;
+            var self = this;
+            this.timer = setInterval(function () { self.tick(); }, 15000);
+            // gleich nach dem Start schon einmal (und kurz danach, falls die Listen da noch geladen wurden)
+            [2500, 6000, 10000].forEach(function (ms) { setTimeout(function () { try { self.tick(); } catch (e) { /* egal */ } }, ms); });
+        }
     };
     MoviesScreen.prototype.applySearch = function (q, sel) {
         this.person = null; this.personHits = null;
