@@ -17465,7 +17465,13 @@
      */
     var IlV = {
         KEEP: 30 * 86400000,
-        map: function () { if (!this.m) this.m = Storage.get('ilV', {}) || {}; return this.m; },
+        map: function () {
+            if (!this.m) {
+                if (!Storage.get('ilV69', false)) { Storage.remove('ilV'); Storage.set('ilV69', true); }   // einmal neu lernen (Fehler bis Live 68)
+                this.m = Storage.get('ilV', {}) || {};
+            }
+            return this.m;
+        },
         get: function (id) { var e = this.map()[String(id)]; return e && Date.now() - e.t < this.KEEP ? e : null; },
         set: function (id, f) {
             var m = this.map(), k = String(id), e = m[k];
@@ -17595,6 +17601,7 @@
             this.recentT = setTimeout(function () { if (self.index === recentIdx && Nav.top() === self) RecentLive.add(self.items[recentIdx]); }, 10000);
         }
         this.rdy = false;                  // erst nach dem Start zählen kurze Hänger (nicht das Laden beim Umschalten)
+        this.startGen = (this.startGen || 0) + 1;   // Zeitgeber eines vorigen Starts (andere Fassung, gleicher Platz) sind ungültig
         this.started = false;              // erstes Bild da?
         this.bufAt = 0;
         clearTimeout(this.longT);
@@ -17622,9 +17629,9 @@
                     if (!self.bufAt) self.bufAt = Date.now();
                     // Hängt es länger als eingestellt (Standard 1 s): gleich beim ersten Mal auf den Ersatzsender
                     clearTimeout(self.longT);
-                    var at = self.index;
+                    var at = self.index, gL = self.startGen;
                     self.longT = setTimeout(function () {
-                        if (Nav.top() === self && self.index === at && self.buffering && self.rdy) self.tryAlt(T("Sender hing"));
+                        if (Nav.top() === self && self.index === at && self.startGen === gL && self.buffering && self.rdy) self.tryAlt(T("Sender hing"));
                     }, Settings.altWait || 1000);
                     return;
                 }
@@ -17657,8 +17664,8 @@
                 var at60 = self.index;
                 setTimeout(function () { if (self.index === at60 && self.started) self.altCycle = 0; }, 60000);
                 // Hängt er schon direkt nach dem Start beim Laden: jetzt zählen (vorher ging dieser Hänger verloren)
-                var atR = self.index;
-                setTimeout(function () { if (self.index !== atR) return; self.rdy = true; self.bufAt = 0; if (self.buffering && Nav.top() === self) onBuffer(true); }, 3000);
+                var atR = self.index, gR = self.startGen;
+                setTimeout(function () { if (self.index !== atR || self.startGen !== gR) return; self.rdy = true; self.bufAt = 0; if (self.buffering && Nav.top() === self) onBuffer(true); }, 3000);
                 try { var wi = self.item(); Watch.set(Watch.of(self.kind, wi && wi.name)); } catch (e) { /* egal */ }                             // läuft wieder: nächste Ablehnung zählt neu
                 if (self.seekPending) {
                     var target = self.seekPending;
@@ -17711,8 +17718,8 @@
                 // lief schon in der Vorschau: Hänger ab jetzt überwachen (vorher blieb das im Vollbild aus → kein Ersatzsender)
                 this.started = true;
                 if (this.hs && (Player.gotFrame || !(AB && AB.maxVideoHeight))) this.hs.ok = true;   // Android: nur mit Bild
-                var atH = this.index;
-                setTimeout(function () { if (self.index !== atH) return; self.rdy = true; self.bufAt = 0; if (self.buffering && Nav.top() === self) onBuffer(true); }, 500);
+                var atH = this.index, gH = this.startGen;
+                setTimeout(function () { if (self.index !== atH || self.startGen !== gH) return; self.rdy = true; self.bufAt = 0; if (self.buffering && Nav.top() === self) onBuffer(true); }, 500);
             }
             try { Watch.set(Watch.of('live', this.item().name)); } catch (e) { /* egal */ }                    // Bild läuft schon: nur auf Vollbild vergrößert
         } else {
@@ -18094,7 +18101,7 @@
     PlayerScreen.prototype.tryAlt = function (why) {
         try { if (this.kind === 'live') K4.fail((this.altFor === this.index && this.altCur) || this.item()); } catch (eK) { /* egal */ }
         // eine wegen Zeilensprung probierte Fassung hängt: nicht wieder als „bessere“ nehmen
-        try { var ca = this.altFor === this.index && this.altCur; if (ca && this.ilAlt === ca.id) { IlV.set(ca.id, 0); this.ilAlt = null; } } catch (eI) { /* egal */ }
+        try { var ca = this.altFor === this.index && this.altCur; if (ca && this.ilAlt === ca.id && /startet nicht/.test(why || '')) { IlV.set(ca.id, 0); this.ilAlt = null; } } catch (eI) { /* egal */ }
         // Gemeinsam schauen: nie still auf eine andere Fassung wechseln (die hat andere Zeitstempel → nicht mehr gleich)
         if (Party.active() && this.kind === 'live') return false;
         if (this.kind !== 'live' || !Settings.altSwitch || (Api.acc && Api.acc.demo)) return false;
@@ -18633,7 +18640,7 @@
         // nur gleich gute oder bessere Fassungen (sonst würde ein RAW-Sender ohne Bildraten-Angabe auf HD herabgestuft)
         var curR = Merge.rank(Merge.tags(cur));
         var cands = [it].concat(AltCh.find(it)).filter(function (c) {
-            return c.id !== cur.id && !IlV.isIl(c) && (IlV.isProg(c) || Merge.rank(Merge.tags(c)) <= curR || /(^|[^0-9])720p?([^0-9]|$)/i.test(NameTidy.plain(c.name)));
+            return c.id !== cur.id && !IlV.isIl(c) && (IlV.isProg(c) || Merge.rank(Merge.tags(c)) <= curR || /(^|[^0-9])720p?([^0-9]|$)|hevc|h\.?265/i.test(NameTidy.plain(c.name)));
         });
         if (!cands.length) return;
         // Reihenfolge: beste Qualität zuerst (4K, RAW, FHD …), 720p erst danach. Bei gleicher Qualität die schon als flüssig bekannte.
