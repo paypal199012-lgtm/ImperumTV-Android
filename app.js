@@ -9381,21 +9381,9 @@
                 var b = {};
                 (r.bad || []).forEach(function (n) { b[String(n)] = 1; });
                 self.bad = b;
-                // Zeilensprung-Sender, die irgendein Gerät schon erkannt hat: hier gleich mit VLC öffnen
-                if (r.il && r.il.length) { var im = self.ilMap(), ch0 = false; r.il.forEach(function (n) { if (n && !im[n]) { im[n] = Date.now(); ch0 = true; } }); if (ch0) self.ilSave(); }
             }, function () { self.busy = false; self.at = Date.now(); });
         },
-        isBad: function (c) { return !!(c && this.bad[c.name] && Date.now() - this.at < 20 * 60000); },
-        /** Sender im Zeilensprung-Format (1080i), nach Namen – gemerkt, auch über Neustarts */
-        il: null,
-        ilMap: function () { if (!this.il) this.il = Storage.get('ilCh', {}) || {}; return this.il; },
-        ilSave: function () {
-            var m = this.il || {}, ks = Object.keys(m);
-            if (ks.length > 500) { ks.sort(function (a, b) { return m[a] - m[b]; }); for (var i = 0; i < ks.length - 500; i++) delete m[ks[i]]; }
-            Storage.set('ilCh', m);
-        },
-        isIl: function (c) { return !!(c && c.name && this.ilMap()[c.name]); },
-        markIl: function (c) { if (!c || !c.name) return; this.ilMap()[c.name] = Date.now(); this.ilSave(); }
+        isBad: function (c) { return !!(c && this.bad[c.name] && Date.now() - this.at < 20 * 60000); }
     };
 
     var NoVideo = {
@@ -9806,7 +9794,7 @@
     };
     /** Senderliste der Kategorie (Trennzeilen der Anbieter werden Überschriften) – gemerkt im Merker LF */
     LiveScreen.prototype.buildList = function (LF) {
-        var list = [], heads = {}, lkey = !this.query && this.catIndex !== 1 && this.catIndex !== 2 ? 'c' + this.catIndex : null;
+        var list = [], heads = {}, lkey = !this.query && this.catIndex !== 1 && this.catIndex !== 2 ? 'c' + this.catIndex + ':' + (this.categories()[this.catIndex] || '') : null;
         var lc = lkey ? LF.lists[lkey] : null;
         if (lc && lc.applied && lc.applied === (Merge.on() ? Merge.applied : 'off')) return { list: lc.list, heads: lc.heads };
         var raw = this.filter(), curHead = '';
@@ -10387,15 +10375,7 @@
             novideo: function (what) { self.previewNoPicture(ch, what); }
         });
         var url = Api.liveUrl(ch.id), rect = stageRect(this.previewBox);
-        if (!Player.keep(url, rect)) {                             // läuft schon (z. B. aus dem Vollbild zurück): nur verkleinern
-            // Zeilensprung-Sender (z. B. Sport1): schon die Vorschau mit VLC – dann wird OK ohne Neustart groß
-            var pvV = false;
-            try { pvV = EnginePick.want(ch) && !(AB.getLiveEngine && AB.getLiveEngine() === 'vlc'); if (pvV) AB.setNextEngine('vlc'); } catch (eV) { pvV = false; }
-            Player.open(url, rect);
-            Player.pvVlc = pvV ? url : null;
-        }
-        clearTimeout(this.ilT);
-        this.ilT = setTimeout(function () { self.pvIl(ch, 0); }, 1200);
+        if (!Player.keep(url, rect)) Player.open(url, rect);     // läuft schon (z. B. aus dem Vollbild zurück): nur verkleinern
         // Start überwachen: nach 5 s noch nicht gestartet (schwarz, lädt endlos) → nächste Qualität
         clearTimeout(this.pvT);
         if (!Player.gotReady) {
@@ -10411,19 +10391,6 @@
         // Länger in der Vorschau geschaut: unter „Zuletzt gesehen“ merken
         clearTimeout(this.recentT);
         this.recentT = setTimeout(function () { if (Nav.top() === self && self.pvCur === ch && Player.gotReady) RecentLive.add(ch); }, 60000);
-    };
-    /** Vorschau: Zeilensprung-Bild (Full HD ohne Bildrate) erkannt → merken (auch für andere Geräte) und gleich mit VLC zeigen */
-    LiveScreen.prototype.pvIl = function (ch, n) {
-        var self = this;
-        if (Nav.top() !== this || this.pvCur !== ch || Player.pvVlc === Api.liveUrl(ch.id) || !EnginePick.ok()) return;
-        var o = Player.gotFrame ? VideoRes.get() : null;
-        if (!o) { if (n < 4) this.ilT = setTimeout(function () { self.pvIl(ch, n + 1); }, 700); return; }
-        if (o.fps > 0 || VideoRes.cls(o) < 1080 || EnginePick.noVlc(ch.id)) return;
-        EnginePick.use(ch.id, 'Zeilensprung-Bild');
-        Swarm.markIl(ch);
-        try { Report.player(ch, 'Hinweis: Bild ohne Bildrate (vermutlich 1080i) – automatisch weiter mit VLC (flüssiger)'); } catch (eR) { /* egal */ }
-        try { Player.stop(); } catch (eS) { /* egal */ }
-        this.startPreview(ch, true);
     };
     /** Andere Varianten desselben Senders für die Vorschau: zusammengefasste + gleichnamige aus anderen Kategorien, wie beim Vollbild sortiert */
     LiveScreen.prototype.previewCands = function (ch) {
@@ -17486,25 +17453,21 @@
         },
         map: function () {
             var m = Storage.get('vlcPick', {}) || {};
-            // Live 60 hatte Zeilensprung-Sender (z. B. Sport1) automatisch auf VLC gestellt – wieder zurückgenommen:
+            // Live 60 und 62 hatten Zeilensprung-Sender (z. B. Sport1) automatisch auf VLC gestellt – wieder zurückgenommen:
             // die in dieser Zeit gemerkten Sender einmalig vergessen (laufen wieder mit dem eingebauten Player)
-            if (!Storage.get('il60undo', false)) {
+            if (!Storage.get('il62undo', false)) {
                 for (var k in m) if (m.hasOwnProperty(k) && m[k] && m[k].t >= 1797359400000) delete m[k];
-                Storage.set('vlcPick', m); Storage.set('il60undo', true);
+                Storage.set('vlcPick', m); Storage.set('il60undo', true); Storage.set('il62undo', true);
+                Storage.remove('ilCh');
             }
             return m;
         },
         /** Diesen Sender mit VLC öffnen? */
-        want: function (x) {
-            var sid = x && typeof x === 'object' ? x.id : x;
+        want: function (sid) {
             if (!sid || !this.ok()) return false;
             var e = this.map()[String(sid)];
-            if (e && Date.now() - e.t < this.KEEP * 86400000) return true;
-            // schon als Zeilensprung-Sender bekannt (auch von anderen Geräten): gleich mit VLC, schon beim ersten Druck
-            return !!(x && typeof x === 'object' && Swarm.isIl(x) && !this.noVlc(sid));
+            return !!e && Date.now() - e.t < this.KEEP * 86400000;
         },
-        /** VLC hat bei diesem Sender schon versagt (zurückgestellt) */
-        noVlc: function (sid) { var no = Storage.get('vlcNo', {}) || {}, t = no[String(sid)]; return !!t && Date.now() - t < this.KEEP * 86400000; },
         use: function (sid, why) {
             var m = this.map(), k = String(sid);
             if (m[k] && Date.now() - m[k].t < this.KEEP * 86400000) return;
@@ -17522,12 +17485,7 @@
                 var m = this.map(), e = m[k];
                 if (!e) return false;
                 e.b = (e.b || []).filter(function (t) { return now - t < lim; }).concat([now]);
-                if (e.b.length >= this.LIMIT) {
-                    delete m[k]; Storage.set('vlcPick', m);
-                    // merken: VLC half hier nicht (sonst schaltet die Zeilensprung-Erkennung gleich wieder auf VLC)
-                    try { var no = Storage.get('vlcNo', {}) || {}; no[k] = now; var nk = Object.keys(no); if (nk.length > 300) delete no[nk[0]]; Storage.set('vlcNo', no); } catch (eN) { /* egal */ }
-                    return true;
-                }
+                if (e.b.length >= this.LIMIT) { delete m[k]; Storage.set('vlcPick', m); return true; }
                 Storage.set('vlcPick', m);
                 return false;
             }
@@ -17706,13 +17664,11 @@
         Player.aspectKey = this.aspectKey();               // Bildformat dieses Senders/Films/dieser Serie
         Player.nextLangs = this.kind === 'live' ? '' : 'de,en';    // Filme/Serien: Deutsch, sonst Englisch
         // Sender, der dauerhaft mit VLC laufen soll: das Vorschaubild (eingebauter Player) nicht übernehmen
-        var wantV = this.kind === 'live' && EnginePick.want(this.item() || {});
-        // lief die Vorschau schon mit VLC: einfach groß machen (kein Neustart)
-        var reuse = this.handoff && this.kind === 'live' && !this.vlcNext && (!wantV || Player.pvVlc === this.url());
+        var reuse = this.handoff && this.kind === 'live' && !this.vlcNext && !EnginePick.want((this.item() || {}).id);
         this.handoff = false;
         if (!this.openedAt || this.openedFor !== this.index) { this.openedAt = Date.now(); this.openedFor = this.index; }
         if (reuse && Player.keep(this.url(), null)) {
-            this.engine = wantV ? 'vlc' : 'exo';
+            this.engine = 'exo';
             try { if (AB && AB.getLiveEngine && AB.getLiveEngine() === 'vlc') this.engine = 'vlc'; } catch (eE0) { /* egal */ }
             self.buffering = !!Player.isBuf;
             if (!Player.gotReady) this.watchStart();          // war in der Vorschau noch nicht gestartet
@@ -17730,14 +17686,13 @@
             if (this.kind === 'live') {
                 try { AutoBuf.apply(); } catch (eB) { /* egal */ }
                 try { if (AB && AB.getLiveEngine && AB.getLiveEngine() === 'vlc') this.engine = 'vlc'; } catch (eE) { /* egal */ }
-                if (this.vlcNext || EnginePick.want(this.item() || {})) {
+                if (this.vlcNext || EnginePick.want((this.item() || {}).id)) {
                     if (!this.vlcNext) { try { AB.setNextEngine('vlc'); } catch (e) { /* egal */ } }
                     this.engine = 'vlc';
                 }
             }
             this.vlcNext = false;
             Player.open(this.url(), null);
-            Player.pvVlc = this.kind === 'live' && this.engine === 'vlc' ? this.url() : null;
             this.watchStart();
         }
         this.nowTitle = '';
@@ -18599,34 +18554,6 @@
         p.textContent = warn ? Tf("Echt: {0}", [r]) : r;
         if (warn) p.appendChild(h('small', null, claim >= 4320 ? T("(kein 8K)") : claim >= 2160 ? T("(kein 4K)") : T("(kein Full HD)")));
     };
-    /**
-     * Zeilensprung-Sender (1080i, z. B. Sport1): der eingebaute Player gibt das Bild ungeglättet weiter – auf vielen
-     * Geräten (z. B. Fire TV Cube) ruckelt es dann bei Bewegung. VLC glättet selbst. Erkennen: Full HD ohne Bildrate
-     * (bei 1080i fehlt sie). Dann diesen Sender einmal mit VLC neu öffnen und merken (60 Tage, wie nach Hängern).
-     * Der Name geht über den Fehlerbericht an alle Geräte (live_bad → il): dort startet der Sender gleich mit VLC.
-     * Hängt er mit VLC öfter, geht er von selbst zurück auf den eingebauten Player (EnginePick).
-     */
-    PlayerScreen.prototype.ilCheck = function () {
-        if (this.kind !== 'live' || this.engine === 'vlc' || !Player.gotFrame || !EnginePick.ok()) return;
-        if (this._ilIdx !== this.index) { this._ilIdx = this.index; this._ilN = 0; this._ilDone = false; }
-        if (this._ilDone) return;
-        var o = VideoRes.get();
-        if (!o) return;
-        if (!this._ilN) { this._ilN = Date.now(); return; }
-        if (Date.now() - this._ilN < 900) return;             // kurz abwarten, bis die Angaben feststehen
-        this._ilDone = true;
-        if (o.fps > 0 || VideoRes.cls(o) < 1080) return;
-        var it = this.item();
-        if (!it || !it.id || this.vlcFor === this.index) return;
-        // VLC hatte bei diesem Sender schon versagt (zurückgestellt): nicht wieder umschalten
-        if (EnginePick.noVlc(it.id)) return;
-        EnginePick.use(it.id, 'Zeilensprung-Bild');
-        Swarm.markIl(it);
-        try { Report.player(it, 'Hinweis: Bild ohne Bildrate (vermutlich 1080i) – automatisch weiter mit VLC (flüssiger)'); } catch (eR) { /* egal */ }
-        this.vlcFor = this.index;
-        this.vlcNow();
-        this.start();
-    };
     PlayerScreen.prototype.netTick = function () {
         if (Nav.top() !== this) { if (this.nqBadge) this.nqBadge.classList.add('hidden'); return; }
         if (Quiet.on && ((this.nqSkip = (this.nqSkip || 0) + 1) % 3)) return;    // Ruhe: nur alle 3 s nachsehen
@@ -18642,7 +18569,6 @@
             this.nqBadge.innerHTML = NetQ.bars(lv) + '<span>' + NetQ.text(lv) + '</span>' + (rate ? Tf("<em>· Datenrate {0}</em>", [rate]) : '');
         } else this.nqBadge.className = 'hidden';
         if (this.overlay) { this.fillNetBox(lv); this.fillRes(); }
-        try { this.ilCheck(); } catch (eIl) { /* nur Komfort */ }
         // Hängt das Bild länger als 3 s: Leiste mit Hinweis zeigen (einmal pro Hänger)
         var w = NetQ.waiting();
         if (w > 3000 && nqm !== 'off' && !this.nqHintShown && !Modal.node && !this.zapOpen) {
