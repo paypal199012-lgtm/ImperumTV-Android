@@ -1168,16 +1168,21 @@
             for (var k in nodes) {
                 if (!nodes.hasOwnProperty(k)) continue;
                 var idx = +k;
-                if ((idx < a || idx > b) && nodes[k] !== Focus.cur) { grid.removeChild(nodes[k]); delete nodes[k]; }
+                if ((idx < a || idx > b) && nodes[k] !== Focus.cur) {
+                    var imx = nodes[k].querySelector('.img');
+                    if (imx) LazyImg.drop(imx);                     // vorbeigescrollt: Laden abbrechen
+                    grid.removeChild(nodes[k]); delete nodes[k];
+                }
             }
             var frag = document.createDocumentFragment();
             for (var i = a; i <= b; i++) {
                 if (nodes[i]) continue;
                 var n = make(items[i], i);
                 n._vIndex = i;
-                // Bild gleich laden: hier entstehen ohnehin nur Poster nahe am sichtbaren Bereich
+                // Bild laden: hier entstehen nur Poster nahe am sichtbaren Bereich – über die Warteschlange,
+                // damit beim schnellen Scrollen die gerade sichtbaren zuerst kommen
                 var im = n.querySelector('.img');
-                if (im && im._lazyUrl) LazyImg.apply(im);
+                if (im && im._lazyUrl) LazyImg.want(im);
                 place(n, i);
                 nodes[i] = n;
                 frag.appendChild(n);
@@ -7083,12 +7088,78 @@
             if (holder._lazyIo) return holder._lazyIo;
             holder._lazyIo = new IntersectionObserver(function (entries, io) {
                 entries.forEach(function (en) {
-                    if (!en.isIntersecting) return;
-                    io.unobserve(en.target);
-                    LazyImg.apply(en.target);
+                    var n = en.target;
+                    if (n.tagName === 'IMG') {                     // Logos: wie bisher sofort
+                        if (!en.isIntersecting) return;
+                        io.unobserve(n);
+                        LazyImg.apply(n);
+                        return;
+                    }
+                    // Poster: über die Warteschlange (zuletzt sichtbar gewordene zuerst; vorbeigescrollte werden abgebrochen)
+                    n._lazyVis = en.isIntersecting;
+                    n._lazyIo = io;
+                    if (en.isIntersecting) { if (n._lazyUrl && !n._lazyQ && !n._lazyLoad) { n._lazyQ = true; LazyImg.queue.push(n); } }
+                    else if (n._lazyLoad) LazyImg.cancel(n);
                 });
+                LazyImg.pump();
             }, { root: root || null, rootMargin: '600px 600px' });
             return holder._lazyIo;
+        },
+        /* Schnelles Scrollen: früher wurden alle vorbeigezogenen Poster der Reihe nach geladen – die zuletzt sichtbaren
+           (auf die man schaut) kamen erst ganz am Ende dran und blieben so lange schwarz */
+        queue: [], active: 0,
+        max: function () { return Lite.tier() === 'full' ? 6 : 4; },
+        pump: function () {
+            while (this.active < this.max() && this.queue.length) {
+                var n = this.queue.pop();                         // zuletzt dazugekommen = gerade im Bild
+                n._lazyQ = false;
+                if (!n._lazyUrl || !n._lazyVis || !n.isConnected) continue;
+                this.start(n);
+            }
+            if (this.queue.length > 400) this.queue = this.queue.filter(function (x) { return x._lazyQ && x.isConnected; });
+        },
+        start: function (n) {
+            var self = this, url = n._lazyUrl, viaT = THUMB_HOST && url.indexOf('https://' + THUMB_HOST + '/') === 0;
+            n._lazyUrl = null;
+            var job = n._lazyLoad = { url: url, im: new Image(), done: false };
+            this.active++;
+            function fin(ok, src) {
+                if (job.done) return;
+                job.done = true; self.active--; n._lazyLoad = null;
+                if (ok) { n.classList.remove('lazy'); self.show(n, src); try { if (n._lazyIo) n._lazyIo.unobserve(n); } catch (eU) { /* egal */ } }
+                self.pump();
+            }
+            job.im.onload = function () { if (viaT) ThumbStat.ok++; fin(true, url); };
+            job.im.onerror = function () {
+                if (!viaT) { fin(false); return; }
+                ThumbStat.failed(thumbOriginal(url));
+                var orig = thumbOriginal(url);
+                if (!orig) { fin(false); return; }
+                // Original direkt vom Bild-Server (zählt weiter als dieselbe Ladung)
+                var d = job.im = new Image();
+                d.onload = function () { ThumbStat.directOk++; fin(true, orig); };
+                d.onerror = function () { ThumbStat.directFailed(orig); fin(false); };
+                d.src = orig;
+            };
+            job.im.src = url;
+        },
+        /** Poster soll jetzt laden (über die Warteschlange) */
+        want: function (n) {
+            if (!n._lazyUrl) return;
+            n._lazyVis = true;
+            if (!n._lazyQ && !n._lazyLoad) { n._lazyQ = true; this.queue.push(n); }
+            var self = this;
+            if (!this.pumpT) this.pumpT = setTimeout(function () { self.pumpT = null; self.pump(); }, 0);
+        },
+        /** Poster nicht mehr nötig (aus der Liste genommen) */
+        drop: function (n) { n._lazyVis = false; if (n._lazyLoad) this.cancel(n); },
+        /** Poster aus dem Bild gescrollt, bevor es geladen war: Laden abbrechen, kommt beim Zurückscrollen wieder dran */
+        cancel: function (n) {
+            var job = n._lazyLoad;
+            if (!job || job.done) return;
+            job.done = true; this.active--; n._lazyLoad = null;
+            try { job.im.onload = job.im.onerror = null; job.im.src = ''; } catch (eC) { /* egal */ }
+            n._lazyUrl = job.url;
         },
         apply: function (n) {
             var url = n._lazyUrl;
@@ -11360,7 +11431,8 @@
                 if (this.busy[k] === list) return;                   // wird schon (stückweise) vorbereitet
                 // stückweise statt alles auf einmal (neu geladene Liste: früher sekundenlanges Stocken auf schwachen Sticks)
                 var self = this; this.busy[k] = list;
-                (function (kk, ll) { self.early(kk, function () { if (self.busy[kk] === ll) self.busy[kk] = null; }); })(k, list);
+                // fertig: gleich die nächste Liste (Serien nach Filmen) statt erst beim nächsten 15-s-Takt
+                (function (kk, ll) { self.early(kk, function () { if (self.busy[kk] === ll) self.busy[kk] = null; setTimeout(function () { try { self.tick(); } catch (eT) { /* egal */ } }, 50); }); })(k, list);
                 return;                       // eine Liste pro Durchgang (kurze Arbeitsstücke)
             }
         },
@@ -11392,7 +11464,10 @@
                     if (watchingNow()) { setTimeout(step, 2000); return; }           // beim Schauen: Pause, danach weiter
                     // Stücke nach Zeit statt nach Anzahl (höchstens ~12 ms, schwache Sticks 6 ms am Stück), damit Tasten
                     // dazwischen sofort drankommen; wer gerade bedient, bekommt längere Pausen
-                    var t0 = Date.now(), budget = Lite.tier() === 'full' ? 12 : 6;
+                    // Ruhe (keine Taste seit 1,5 s): große Stücke, damit Filme/Serien bald fertig vorbereitet sind;
+                    // wird bedient: kleine Stücke, Tasten zuerst
+                    var t0 = Date.now(), busyNow = Date.now() - (Nav.userAt || 0) < 1500, full = Lite.tier() === 'full';
+                    var budget = busyNow ? (full ? 12 : 6) : (full ? 60 : 30);
                     // auch doppelte Fassungen (4K/HD/Sprachen) schon hier zerlegen – das war beim Öffnen der größte Brocken
                     try {
                         if (dup) Dups.learn(list);
@@ -11401,7 +11476,7 @@
                             if ((i & 15) === 0 && Date.now() - t0 > budget) break;
                         }
                     } catch (e) { /* dieser Eintrag übersprungen */ }
-                    if (i < list.length) { setTimeout(step, Date.now() - (Nav.userAt || 0) < 1000 ? 250 : 16); return; }
+                    if (i < list.length) { setTimeout(step, Date.now() - (Nav.userAt || 0) < 1000 ? 150 : 16); return; }
                     whenQuiet(function () {
                         if ((k === 'movies' ? Data.movies : Data.series) === list && !(Nav.top() instanceof MoviesScreen)) {
                             self.done[k] = list; self.doneSig[k] = sig;
@@ -13004,7 +13079,8 @@
                 if (self.idx !== ix) return;
                 // kurze Zeitstücke (Tasten kommen dazwischen sofort dran); wer gerade bedient, bekommt längere Pausen –
                 // es sei denn, jemand wartet auf das Ergebnis (Filmseite offen)
-                var t0 = Date.now(), budget = ix.cbs.length ? 30 : (Lite.tier() === 'full' ? 10 : 6);
+                var idleNow = Date.now() - (Nav.userAt || 0) >= 1500;
+                var t0 = Date.now(), budget = ix.cbs.length ? 30 : idleNow ? (Lite.tier() === 'full' ? 40 : 20) : (Lite.tier() === 'full' ? 10 : 6);
                 while (i < list.length) {
                     var x = list[i++], w = self.words(x.name);
                     for (var k in w) (ix.words[k] || (ix.words[k] = [])).push(i - 1);
