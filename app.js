@@ -5286,8 +5286,10 @@
             this.reloading = Api.list('get_live_streams', 'live', LiveCats.fetch()).then(function (list) {
                 me.reloading = null;
                 if (list && list.length) {
-                    var changed = Data.swapLive(list);
+                    var before = Data.channels, changed = Data.swapLive(list);
                     if (changed) { me._namesOf = null; Epg.nowCache = null; }
+                    // wirklich neue Liste: Namen im Hintergrund vorbereiten (danach macht Warm Live TV wieder fertig)
+                    if (changed && Data.channels !== before) { try { Merge.warm(); } catch (eW) { /* egal */ } }
                     return changed ? list.length : 0;                       // 0 = nichts Neues (Live TV muss nicht neu zeichnen)
                 }
                 return list ? list.length : 0;
@@ -5705,9 +5707,41 @@
                     }
                     return false;
                 }
+                // Nur ein paar Event-Sender umbenannt (der Anbieter schreibt das nächste Spiel hinein – passiert alle paar
+                // Minuten): Namen in der bisherigen Liste ändern statt sie auszutauschen. Sonst rechnete Live TV danach
+                // alles neu (auf einem Fire TV Stick Lite mit 22.000 Sendern 1,5 s beim nächsten Öffnen).
+                if (this.renameInPlace(old, list)) return true;
             }
             try { Merge.carry(old, list); } catch (eC) { /* nur Beschleunigung */ }
             this.channels = list;
+            return true;
+        },
+
+        renameInPlace: function (old, list) {
+            var diff = [], i, o, n, now = Date.now();
+            for (i = 0; i < list.length; i++) {
+                o = old[i]; n = list[i];
+                if (!o || !n || o.id !== n.id || o.cat !== n.cat || String(o.cx || '') !== String(n.cx || '')) return false;
+                if (o.name !== n.name) { diff.push(i); if (diff.length > 300) return false; }
+            }
+            if (!diff.length) return false;
+            for (var d = 0; d < diff.length; d++) {
+                o = old[diff[d]]; n = list[diff[d]];
+                // Trennzeile oder „beendet/vorbei“ ändert sich: dann ändert sich, was überhaupt in der Liste steht
+                if (NameTidy.isSep(o.name) !== NameTidy.isSep(n.name) || EventOver.over(o, now) !== EventOver.over(n, now)) return false;
+            }
+            if (Merge.on()) {
+                // nur Sender, die allein stehen (vorher und nachher keine anderen Fassungen): sonst ändern sich die Gruppen
+                var cnt = {}, k;
+                for (i = 0; i < old.length; i++) { k = Merge.key(old[i]); if (k) cnt[k] = (cnt[k] || 0) + 1; }
+                for (d = 0; d < diff.length; d++) { k = Merge.key(old[diff[d]]); if (k && cnt[k] > 1) return false; if (k) cnt[k]--; }
+                for (d = 0; d < diff.length; d++) { k = Merge.key(list[diff[d]]); if (k && cnt[k]) return false; if (k) cnt[k] = 1; }
+            }
+            for (i = 0; i < list.length; i++) {
+                o = old[i]; n = list[i];
+                for (var f in n) if (n.hasOwnProperty(f) && f.charAt(0) !== '_' && o[f] !== n[f]) o[f] = n[f];
+            }
+            try { if (Api.acc) ListCache.saveSoon(Api.acc); } catch (eS) { /* egal */ }
             return true;
         },
 
@@ -10001,11 +10035,15 @@
         // eine Kategorie markiert ist – sonst wäre der Sender unter dem Cursor plötzlich weg.
         try {
             Football.reloadChannels(false).then(function (n) {
-                if (!n || Nav.top() !== self || Modal.node) return;
-                var k = Focus.cur ? Focus.cur.getAttribute('data-key') : '';
-                if (!/^cat-/.test(k || '')) return;
-                self.focusKey = k;
-                Nav.show(self);
+                if (!n) return;
+                // neu zeichnen erst, wenn gerade niemand drückt (das Neu-Anordnen kann auf schwachen Sticks dauern)
+                whenQuiet(function () {
+                    if (Nav.top() !== self || Modal.node) return;
+                    var k = Focus.cur ? Focus.cur.getAttribute('data-key') : '';
+                    if (!/^cat-/.test(k || '')) return;
+                    self.focusKey = k;
+                    Nav.show(self);
+                }, 0, 1500, 20000);
             });
         } catch (eR) { /* egal */ }
         document.body.classList.add('preview-mode');
