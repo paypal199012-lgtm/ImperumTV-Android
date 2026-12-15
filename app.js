@@ -17834,6 +17834,7 @@
         var frozen = p.motion && p.stillSince && now - p.stillSince >= 6000;
         if (!black && !frozen) return;
         this.pic = null;
+        this._stallAt = now;
         var what = black ? 'Bild schwarz' : 'Bild steht';
         Report.stall(this.item(), black ? T("Bild seit 3 s schwarz, obwohl der Sender läuft") : T("Bild steht seit 6 s, obwohl der Sender läuft"), this.openedAt);
         if (this.hs) this.hs.bad = true;
@@ -17996,6 +17997,7 @@
     };
     /** Schwarzes Bild / Format nicht abspielbar: Variante auf diesem Gerät merken und auf die nächste Qualität wechseln */
     PlayerScreen.prototype.noPicture = function (why, what, source) {
+        this._stallAt = Date.now();
         if (this.kind !== 'live') { toast(why + (what ? ' (' + what + ')' : '') + '.', 6000); return; }
         var sid = this.hSid();
         if (sid && !source) NoVideo.mark(sid);               // nur „geht auf diesem Gerät nicht“ merken, nicht „Quelle liefert gerade nichts“
@@ -18021,6 +18023,7 @@
     };
     /** Hänger mitzählen: 3 in 5 Minuten → Ersatzsender versuchen */
     PlayerScreen.prototype.noteStall = function () {
+        this._stallAt = Date.now();
         if (this.kind !== 'live') {
             // Film/Folge: Bild bleibt wiederholt stehen (z. B. große MKV-Dateien, 30+ Mbit/s) → mit VLC an derselben Stelle weiter
             var nowV = Date.now();
@@ -18690,6 +18693,11 @@
         var key = this.url();
         if (this._iaKey !== key) { this._iaKey = key; this._iaT = 0; this._iaDone = false; }
         if (this._iaDone) return;
+        // Nur fragen, wenn der Sender wirklich läuft: nicht beim Laden, nicht bei schwarzem/stehendem Bild
+        // und nicht, während er nach einem Hänger neu gestartet wird – die 2 s zählen erst ab gutem Bild
+        var pic = this.pic, okPic = this.started && !this.buffering && !(this._stallAt && Date.now() - this._stallAt < 20000);
+        if (okPic && PicProbe.usable()) okPic = !!(pic && pic.at === this.index && pic.seen && pic.motion && !pic.darkSince);
+        if (!okPic) { this._iaT = 0; return; }
         var o = VideoRes.get();
         if (!o) return;
         if (!this._iaT) { this._iaT = Date.now(); return; }
