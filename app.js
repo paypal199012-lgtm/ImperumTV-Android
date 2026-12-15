@@ -17466,10 +17466,7 @@
     var IlV = {
         KEEP: 30 * 86400000,
         map: function () {
-            if (!this.m) {
-                if (!Storage.get('ilV69', false)) { Storage.remove('ilV'); Storage.set('ilV69', true); }   // einmal neu lernen (Fehler bis Live 68)
-                this.m = Storage.get('ilV', {}) || {};
-            }
+            if (!this.m) { Storage.remove('ilV'); this.m = {}; }       // nichts mehr dauerhaft gemerkt (jedes Mal neu prüfen)
             return this.m;
         },
         get: function (id) { var e = this.map()[String(id)]; return e && Date.now() - e.t < this.KEEP ? e : null; },
@@ -18070,20 +18067,6 @@
         var it = this.item();
         if (!it) return;
         var swarm = Swarm.isBad(it), k4 = K4.auto() && K4.is(it);
-        if (!swarm && !k4 && IlV.isIl(it)) {
-            // ruckelt als Zeilensprung: eine schon als flüssig bekannte Fassung desselben Senders gleich nehmen (still)
-            // alle Fassungen, die nicht als ruckelnd bekannt sind, nach Qualität (720p nach HD); nur wenn die beste davon
-            // schon als flüssig bekannt ist, gleich nehmen – sonst probiert ilCheck zuerst die bessere, noch unbekannte
-            var gq = function (c) { var r = Merge.rank(Merge.tags(c)); return /(^|[^0-9])720p?([^0-9]|$)/i.test(NameTidy.plain(c.name)) ? Math.max(r, 3.5) : r; };
-            var good = AltCh.find(it).filter(function (c) { return !IlV.isIl(c) && !Swarm.isBad(c); });
-            good.sort(function (a, b) { return gq(a) - gq(b) || (IlV.isProg(b) ? 1 : 0) - (IlV.isProg(a) ? 1 : 0); });
-            if (good.length && IlV.isProg(good[0])) {
-                var g = good[0];
-                this.altTried = this.altTried || {}; this.altTried[it.id] = [it.id, g.id];
-                this.altUrl = Api.liveUrl(g.id); this.altFor = this.index; this.altName = g.name; this.altCur = g;
-            }
-            return;
-        }
         if (!swarm && !k4) return;
         var cands = AltCh.find(it).filter(function (c) { return !Swarm.isBad(c) && !(K4.auto() && K4.is(c)); });
         if (!cands.length) return;
@@ -18100,8 +18083,6 @@
     /** Auf denselben Sender in anderer Variante umschalten. true = umgeschaltet */
     PlayerScreen.prototype.tryAlt = function (why) {
         try { if (this.kind === 'live') K4.fail((this.altFor === this.index && this.altCur) || this.item()); } catch (eK) { /* egal */ }
-        // eine wegen Zeilensprung probierte Fassung hängt: nicht wieder als „bessere“ nehmen
-        try { var ca = this.altFor === this.index && this.altCur; if (ca && this.ilAlt === ca.id && /startet nicht/.test(why || '')) { IlV.set(ca.id, 0); this.ilAlt = null; } } catch (eI) { /* egal */ }
         // Gemeinsam schauen: nie still auf eine andere Fassung wechseln (die hat andere Zeitstempel → nicht mehr gleich)
         if (Party.active() && this.kind === 'live') return false;
         if (this.kind !== 'live' || !Settings.altSwitch || (Api.acc && Api.acc.demo)) return false;
@@ -18615,9 +18596,8 @@
     };
     /**
      * Zeilensprung-Fassung (Full HD ohne Bildrate, z. B. „DE: SPORT1 HD“) ruckelt im eingebauten Player bei Bewegung.
-     * Gibt es denselben Sender in einer anderen Fassung, einmal dorthin umschalten – bevorzugt auf eine, die schon als
-     * flüssig bekannt ist. Gemerkt wird je Fassung; beim nächsten Mal wählt smartPick die flüssige gleich beim Start.
-     * Kein VLC, keine Umstellung des Fernsehers.
+     * Gibt es denselben Sender in anderen Fassungen, werden sie der Reihe nach probiert (beste Qualität zuerst), bis eine
+     * flüssig läuft – bei jedem Öffnen neu, nichts wird gemerkt. Kein VLC, keine Umstellung des Fernsehers.
      */
     PlayerScreen.prototype.ilCheck = function () {
         if (this.kind !== 'live' || !Player.gotFrame) return;
@@ -18631,31 +18611,34 @@
         this._ilDone = true;
         var it = this.item(), cur = (this.altFor === this.index && this.altCur) || it;
         if (!it || !cur) return;
-        if (o.fps > 0) { IlV.set(cur.id, o.fps); return; }
-        if (VideoRes.cls(o) < 1080) return;
-        IlV.set(cur.id, 0);
+        if (o.fps > 0 || VideoRes.cls(o) < 1080) return;     // flüssiges Vollbild (oder kleiner): passt
         if (this.engine === 'vlc' || Party.active() || !Settings.altSwitch || (Api.acc && Api.acc.demo)) return;
-        if (this.ilFor !== this.index) { this.ilFor = this.index; this.ilTries = 0; }
-        if (this.ilTries >= 3) return;                       // höchstens 3 Fassungen probieren, dann bleibt es
-        // nur gleich gute oder bessere Fassungen (sonst würde ein RAW-Sender ohne Bildraten-Angabe auf HD herabgestuft)
-        var curR = Merge.rank(Merge.tags(cur));
-        var cands = [it].concat(AltCh.find(it)).filter(function (c) {
-            return c.id !== cur.id && !IlV.isIl(c) && (IlV.isProg(c) || Merge.rank(Merge.tags(c)) <= curR || /(^|[^0-9])720p?([^0-9]|$)|hevc|h\.?265/i.test(NameTidy.plain(c.name)));
-        });
-        if (!cands.length) return;
-        // Reihenfolge: beste Qualität zuerst (4K, RAW, FHD …), 720p erst danach. Bei gleicher Qualität die schon als flüssig bekannte.
-        var q = function (c) { var r = Merge.rank(Merge.tags(c)); return /(^|[^0-9])720p?([^0-9]|$)/i.test(NameTidy.plain(c.name)) ? Math.max(r, 3.5) : r; };
-        cands.sort(function (a, b) { return q(a) - q(b) || (IlV.isProg(b) ? 1 : 0) - (IlV.isProg(a) ? 1 : 0); });
+        // Bei jedem Öffnen alle Fassungen dieses Senders der Reihe nach probieren (nichts gemerkt – so kommt auch eine
+        // Fassung wieder zum Zug, die vorhin nur kurz nicht lief). Beste Qualität zuerst, 720p nach HD.
+        var tr = this.ilTr && this.ilTr.idx === this.index ? this.ilTr : (this.ilTr = { idx: this.index, ids: [it.id], back: false });
+        if (tr.ids.indexOf(cur.id) < 0) tr.ids.push(cur.id);
+        var q = function (c) {
+            var r = Merge.rank(Merge.tags(c)), n = NameTidy.plain(c.name);
+            if (/(^|[^0-9])720p?([^0-9]|$)/i.test(n)) return Math.max(r, 3.5);   // 720p nach HD
+            if (/hevc|h\.?265/i.test(n)) return Math.min(r, 3);                    // HEVC: meist Full HD, nur anders gepackt
+            return r;
+        };
+        var cands = AltCh.find(it).filter(function (c) { return tr.ids.indexOf(c.id) < 0; });
+        cands.sort(function (a, b) { return q(a) - q(b); });
         var alt = cands[0];
-        this.ilTries++;
-        this.ilAlt = alt.id;                                 // hängt diese Fassung gleich: als „nicht flüssig“ merken (tryAlt)
+        if (!alt) {
+            // alle durch, keine läuft flüssig: zurück auf den gewählten Sender (einmal) und dabei bleiben
+            if (cur.id === it.id || tr.back) return;
+            tr.back = true;
+            alt = it;
+        } else tr.ids.push(alt.id);
         this.altTried = this.altTried || {};
         (this.altTried[it.id] = this.altTried[it.id] || [it.id]).push(alt.id);
         this.altUrl = alt.id === it.id ? '' : Api.liveUrl(alt.id); this.altFor = alt.id === it.id ? -1 : this.index;
         this.altName = alt.id === it.id ? '' : alt.name; this.altCur = alt.id === it.id ? null : alt;
         var nice = NameTidy.split(alt.name, alt.cat), label = nice.name + (nice.tags.length ? ' ' + nice.tags.join(' ') : '');
-        toast(Tf("Flüssigere Fassung: „{0}“", [label]), 4000);
-        Report.player(it, 'Zeilensprung (1080i, ruckelt): flüssigere Fassung versucht – ' + alt.name);
+        if (alt.id !== it.id) toast(Tf("Flüssigere Fassung: „{0}“", [label]), 4000);
+        Report.player(it, 'Zeilensprung (1080i, ruckelt): ' + (alt.id === it.id ? 'keine Fassung läuft flüssig – zurück' : 'nächste Fassung – ' + alt.name));
         this.start();
     };
     PlayerScreen.prototype.netTick = function () {
