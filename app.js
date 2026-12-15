@@ -6613,7 +6613,7 @@
                 if (app.querySelector('.live-b')) {
                     app.classList.remove('anim-live'); void app.offsetWidth; app.classList.add('anim-live');
                     clearTimeout(this.animT);
-                    this.animT = setTimeout(function () { app.classList.remove('anim-live'); }, 1300);
+                    this.animT = setTimeout(function () { app.classList.remove('anim-live'); }, 600);
                 }
                 return;
             }

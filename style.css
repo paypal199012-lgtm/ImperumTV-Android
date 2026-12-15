@@ -1897,11 +1897,11 @@ body.touch .chat-list { -webkit-overflow-scrolling: touch; }
 /* Bildschirmwechsel: Inhalt (nicht der Hintergrund) gleitet in Ebenen herein */
 #app.anim-in .col-cats, #app.anim-in .col-list, #app.anim-in .col-grid, #app.anim-in .col-info,
 #app.anim-in .detail .cover, #app.anim-in .detail .body {
-    -webkit-animation: layerIn .36s cubic-bezier(.22,1,.36,1) both; animation: layerIn .36s cubic-bezier(.22,1,.36,1) both; }
+    -webkit-animation: layerIn .22s cubic-bezier(.22,1,.36,1) both; animation: layerIn .22s cubic-bezier(.22,1,.36,1) both; }
 #app.anim-back .col-cats, #app.anim-back .col-list, #app.anim-back .col-grid, #app.anim-back .col-info {
-    -webkit-animation: layerBack .34s cubic-bezier(.22,1,.36,1) both; animation: layerBack .34s cubic-bezier(.22,1,.36,1) both; }
-#app.anim-in .col-list, #app.anim-in .col-grid, #app.anim-in .detail .body { -webkit-animation-delay: .05s; animation-delay: .05s; }
-#app.anim-in .col-info { -webkit-animation-delay: .1s; animation-delay: .1s; }
+    -webkit-animation: layerBack .20s cubic-bezier(.22,1,.36,1) both; animation: layerBack .20s cubic-bezier(.22,1,.36,1) both; }
+#app.anim-in .col-list, #app.anim-in .col-grid, #app.anim-in .detail .body { -webkit-animation-delay: .02s; animation-delay: .02s; }
+#app.anim-in .col-info { -webkit-animation-delay: .03s; animation-delay: .03s; }
 #app.anim-in .detail .cover { -webkit-animation-name: coverIn; animation-name: coverIn; }
 @-webkit-keyframes layerIn { from { opacity: 0; -webkit-transform: translate3d(0, 22px, 0) scale(.975); } to { opacity: 1; -webkit-transform: none; } }
 @keyframes layerIn { from { opacity: 0; transform: translate3d(0, 22px, 0) scale(.975); } to { opacity: 1; transform: none; } }
@@ -1911,15 +1911,15 @@ body.touch .chat-list { -webkit-overflow-scrolling: touch; }
 @keyframes coverIn { from { opacity: 0; transform: translateX(-60px) rotateY(12deg); } to { opacity: 1; transform: none; } }
 /* Listen: die ersten Einträge kommen nacheinander */
 #app.anim-in .row, #app.anim-in .cat, #app.anim-in .poster, #app.anim-in .set-row, #app.anim-in .episode, #app.anim-in .pl-card {
-    -webkit-animation: itemIn .38s cubic-bezier(.22,1,.36,1) both; animation: itemIn .38s cubic-bezier(.22,1,.36,1) both; }
-#app.anim-in .row:nth-child(1), #app.anim-in .cat:nth-child(1), #app.anim-in .poster:nth-child(1), #app.anim-in .set-row:nth-child(1), #app.anim-in .episode:nth-child(1), #app.anim-in .pl-card:nth-child(1) { -webkit-animation-delay: 0.09s; animation-delay: 0.09s; }
-#app.anim-in .row:nth-child(2), #app.anim-in .cat:nth-child(2), #app.anim-in .poster:nth-child(2), #app.anim-in .set-row:nth-child(2), #app.anim-in .episode:nth-child(2), #app.anim-in .pl-card:nth-child(2) { -webkit-animation-delay: 0.12s; animation-delay: 0.12s; }
-#app.anim-in .row:nth-child(3), #app.anim-in .cat:nth-child(3), #app.anim-in .poster:nth-child(3), #app.anim-in .set-row:nth-child(3), #app.anim-in .episode:nth-child(3), #app.anim-in .pl-card:nth-child(3) { -webkit-animation-delay: 0.15s; animation-delay: 0.15s; }
-#app.anim-in .row:nth-child(4), #app.anim-in .cat:nth-child(4), #app.anim-in .poster:nth-child(4), #app.anim-in .set-row:nth-child(4), #app.anim-in .episode:nth-child(4), #app.anim-in .pl-card:nth-child(4) { -webkit-animation-delay: 0.18s; animation-delay: 0.18s; }
-#app.anim-in .row:nth-child(5), #app.anim-in .cat:nth-child(5), #app.anim-in .poster:nth-child(5), #app.anim-in .set-row:nth-child(5), #app.anim-in .episode:nth-child(5), #app.anim-in .pl-card:nth-child(5) { -webkit-animation-delay: 0.21s; animation-delay: 0.21s; }
-#app.anim-in .row:nth-child(6), #app.anim-in .cat:nth-child(6), #app.anim-in .poster:nth-child(6), #app.anim-in .set-row:nth-child(6), #app.anim-in .episode:nth-child(6), #app.anim-in .pl-card:nth-child(6) { -webkit-animation-delay: 0.24s; animation-delay: 0.24s; }
-#app.anim-in .row:nth-child(7), #app.anim-in .cat:nth-child(7), #app.anim-in .poster:nth-child(7), #app.anim-in .set-row:nth-child(7), #app.anim-in .episode:nth-child(7), #app.anim-in .pl-card:nth-child(7) { -webkit-animation-delay: 0.27s; animation-delay: 0.27s; }
-#app.anim-in .row:nth-child(8), #app.anim-in .cat:nth-child(8), #app.anim-in .poster:nth-child(8), #app.anim-in .set-row:nth-child(8), #app.anim-in .episode:nth-child(8), #app.anim-in .pl-card:nth-child(8) { -webkit-animation-delay: 0.30s; animation-delay: 0.30s; }
+    -webkit-animation: itemIn .23s cubic-bezier(.22,1,.36,1) both; animation: itemIn .23s cubic-bezier(.22,1,.36,1) both; }
+#app.anim-in .row:nth-child(1), #app.anim-in .cat:nth-child(1), #app.anim-in .poster:nth-child(1), #app.anim-in .set-row:nth-child(1), #app.anim-in .episode:nth-child(1), #app.anim-in .pl-card:nth-child(1) { -webkit-animation-delay: .03s; animation-delay: .03s; }
+#app.anim-in .row:nth-child(2), #app.anim-in .cat:nth-child(2), #app.anim-in .poster:nth-child(2), #app.anim-in .set-row:nth-child(2), #app.anim-in .episode:nth-child(2), #app.anim-in .pl-card:nth-child(2) { -webkit-animation-delay: .04s; animation-delay: .04s; }
+#app.anim-in .row:nth-child(3), #app.anim-in .cat:nth-child(3), #app.anim-in .poster:nth-child(3), #app.anim-in .set-row:nth-child(3), #app.anim-in .episode:nth-child(3), #app.anim-in .pl-card:nth-child(3) { -webkit-animation-delay: .05s; animation-delay: .05s; }
+#app.anim-in .row:nth-child(4), #app.anim-in .cat:nth-child(4), #app.anim-in .poster:nth-child(4), #app.anim-in .set-row:nth-child(4), #app.anim-in .episode:nth-child(4), #app.anim-in .pl-card:nth-child(4) { -webkit-animation-delay: .06s; animation-delay: .06s; }
+#app.anim-in .row:nth-child(5), #app.anim-in .cat:nth-child(5), #app.anim-in .poster:nth-child(5), #app.anim-in .set-row:nth-child(5), #app.anim-in .episode:nth-child(5), #app.anim-in .pl-card:nth-child(5) { -webkit-animation-delay: .07s; animation-delay: .07s; }
+#app.anim-in .row:nth-child(6), #app.anim-in .cat:nth-child(6), #app.anim-in .poster:nth-child(6), #app.anim-in .set-row:nth-child(6), #app.anim-in .episode:nth-child(6), #app.anim-in .pl-card:nth-child(6) { -webkit-animation-delay: .08s; animation-delay: .08s; }
+#app.anim-in .row:nth-child(7), #app.anim-in .cat:nth-child(7), #app.anim-in .poster:nth-child(7), #app.anim-in .set-row:nth-child(7), #app.anim-in .episode:nth-child(7), #app.anim-in .pl-card:nth-child(7) { -webkit-animation-delay: .09s; animation-delay: .09s; }
+#app.anim-in .row:nth-child(8), #app.anim-in .cat:nth-child(8), #app.anim-in .poster:nth-child(8), #app.anim-in .set-row:nth-child(8), #app.anim-in .episode:nth-child(8), #app.anim-in .pl-card:nth-child(8) { -webkit-animation-delay: .10s; animation-delay: .10s; }
 
 #app.anim-in .row:nth-child(n+9), #app.anim-in .cat:nth-child(n+9), #app.anim-in .poster:nth-child(n+9), #app.anim-in .set-row:nth-child(n+9), #app.anim-in .episode:nth-child(n+9), #app.anim-in .pl-card:nth-child(n+9) { -webkit-animation: none; animation: none; }
 @-webkit-keyframes itemIn { from { opacity: 0; -webkit-transform: translate3d(0, 16px, 0); } to { opacity: 1; -webkit-transform: none; } }
@@ -1927,20 +1927,20 @@ body.touch .chat-list { -webkit-overflow-scrolling: touch; }
 
 /* Startseite: Logo schwebt herein, Kreise ploppen nacheinander auf, Kacheln gleiten hoch */
 #app.anim-home > * { -webkit-animation: none; animation: none; }
-#app.anim-home .home-logo { -webkit-animation: logoIn .7s cubic-bezier(.22,1,.36,1) both; animation: logoIn .7s cubic-bezier(.22,1,.36,1) both; }
-#app.anim-home .circle { -webkit-animation: popIn .55s cubic-bezier(.22,1,.36,1) both; animation: popIn .55s cubic-bezier(.22,1,.36,1) both; }
-#app.anim-home .circle:nth-child(1) { -webkit-animation-delay: .12s; animation-delay: .12s; }
-#app.anim-home .circle:nth-child(2) { -webkit-animation-delay: .2s; animation-delay: .2s; }
-#app.anim-home .circle:nth-child(3) { -webkit-animation-delay: .28s; animation-delay: .28s; }
-#app.anim-home .circle:nth-child(4) { -webkit-animation-delay: .36s; animation-delay: .36s; }
-#app.anim-home .tile { -webkit-animation: itemIn .45s cubic-bezier(.22,1,.36,1) both; animation: itemIn .45s cubic-bezier(.22,1,.36,1) both; }
-#app.anim-home .tile:nth-child(1) { -webkit-animation-delay: .46s; animation-delay: .46s; }
-#app.anim-home .tile:nth-child(2) { -webkit-animation-delay: .52s; animation-delay: .52s; }
-#app.anim-home .tile:nth-child(3) { -webkit-animation-delay: .58s; animation-delay: .58s; }
-#app.anim-home .tile:nth-child(4) { -webkit-animation-delay: .64s; animation-delay: .64s; }
-#app.anim-home .tile:nth-child(5) { -webkit-animation-delay: .70s; animation-delay: .70s; }
-#app.anim-home .tile:nth-child(6) { -webkit-animation-delay: .76s; animation-delay: .76s; }
-#app.anim-home .tile:nth-child(n+7) { -webkit-animation-delay: .82s; animation-delay: .82s; }
+#app.anim-home .home-logo { -webkit-animation: logoIn .42s cubic-bezier(.22,1,.36,1) both; animation: logoIn .42s cubic-bezier(.22,1,.36,1) both; }
+#app.anim-home .circle { -webkit-animation: popIn .33s cubic-bezier(.22,1,.36,1) both; animation: popIn .33s cubic-bezier(.22,1,.36,1) both; }
+#app.anim-home .circle:nth-child(1) { -webkit-animation-delay: .04s; animation-delay: .04s; }
+#app.anim-home .circle:nth-child(2) { -webkit-animation-delay: .07s; animation-delay: .07s; }
+#app.anim-home .circle:nth-child(3) { -webkit-animation-delay: .10s; animation-delay: .10s; }
+#app.anim-home .circle:nth-child(4) { -webkit-animation-delay: .13s; animation-delay: .13s; }
+#app.anim-home .tile { -webkit-animation: itemIn .27s cubic-bezier(.22,1,.36,1) both; animation: itemIn .27s cubic-bezier(.22,1,.36,1) both; }
+#app.anim-home .tile:nth-child(1) { -webkit-animation-delay: .16s; animation-delay: .16s; }
+#app.anim-home .tile:nth-child(2) { -webkit-animation-delay: .18s; animation-delay: .18s; }
+#app.anim-home .tile:nth-child(3) { -webkit-animation-delay: .20s; animation-delay: .20s; }
+#app.anim-home .tile:nth-child(4) { -webkit-animation-delay: .22s; animation-delay: .22s; }
+#app.anim-home .tile:nth-child(5) { -webkit-animation-delay: .24s; animation-delay: .24s; }
+#app.anim-home .tile:nth-child(6) { -webkit-animation-delay: .27s; animation-delay: .27s; }
+#app.anim-home .tile:nth-child(n+7) { -webkit-animation-delay: .29s; animation-delay: .29s; }
 @-webkit-keyframes logoIn { from { opacity: 0; -webkit-transform: translateY(-30px) scale(.92); } to { opacity: 1; -webkit-transform: none; } }
 @keyframes logoIn { from { opacity: 0; transform: translateY(-30px) scale(.92); } to { opacity: 1; transform: none; } }
 @-webkit-keyframes popIn { from { opacity: 0; -webkit-transform: translate3d(0, 40px, 0) scale(.75); } to { opacity: 1; -webkit-transform: none; } }
@@ -2072,21 +2072,21 @@ body.lowfx:not(.touch) .scroll::-webkit-scrollbar, body.lowfx:not(.touch) .vscro
 @keyframes logoGlint { 0% { background-position: 160% 0; } 24%, 100% { background-position: -60% 0; } }
 
 /* ---------- Live TV (volle Animationen): Listen, Zeilen und Knöpfe kommen nacheinander herein; das Vorschaubild bleibt stehen ---------- */
-#app.anim-live .live-b > .col-cats, #app.anim-live .live-b > .col-list { -webkit-animation: layerIn .36s cubic-bezier(.22,1,.36,1) both; animation: layerIn .36s cubic-bezier(.22,1,.36,1) both; }
-#app.anim-live .live-b > .col-list { -webkit-animation-delay: .06s; animation-delay: .06s; }
-#app.anim-live .col-list .row, #app.anim-live .col-cats .cat, #app.anim-live .lv-act, #app.anim-live .lv-nx { -webkit-animation: itemIn .4s cubic-bezier(.22,1,.36,1) both; animation: itemIn .4s cubic-bezier(.22,1,.36,1) both; }
-#app.anim-live .col-list .scroll > :nth-child(1) .row, #app.anim-live .col-list .scroll > .row:nth-child(1), #app.anim-live .col-cats .cat:nth-child(1), #app.anim-live .lv-act:nth-child(1) { -webkit-animation-delay: .10s; animation-delay: .10s; }
-#app.anim-live .col-list .scroll > .row:nth-child(2), #app.anim-live .col-cats .cat:nth-child(2), #app.anim-live .lv-act:nth-child(2), #app.anim-live .lv-nx:nth-child(1) { -webkit-animation-delay: .14s; animation-delay: .14s; }
-#app.anim-live .col-list .scroll > .row:nth-child(3), #app.anim-live .col-cats .cat:nth-child(3), #app.anim-live .lv-act:nth-child(3), #app.anim-live .lv-nx:nth-child(2) { -webkit-animation-delay: .18s; animation-delay: .18s; }
-#app.anim-live .col-list .scroll > .row:nth-child(4), #app.anim-live .col-cats .cat:nth-child(4), #app.anim-live .lv-act:nth-child(4), #app.anim-live .lv-nx:nth-child(3) { -webkit-animation-delay: .22s; animation-delay: .22s; }
-#app.anim-live .col-list .scroll > .row:nth-child(5), #app.anim-live .col-cats .cat:nth-child(5) { -webkit-animation-delay: .26s; animation-delay: .26s; }
-#app.anim-live .col-list .scroll > .row:nth-child(6), #app.anim-live .col-cats .cat:nth-child(6) { -webkit-animation-delay: .30s; animation-delay: .30s; }
-#app.anim-live .col-list .scroll > .row:nth-child(7), #app.anim-live .col-cats .cat:nth-child(7) { -webkit-animation-delay: .34s; animation-delay: .34s; }
-#app.anim-live .col-list .scroll > .row:nth-child(8), #app.anim-live .col-cats .cat:nth-child(8) { -webkit-animation-delay: .38s; animation-delay: .38s; }
+#app.anim-live .live-b > .col-cats, #app.anim-live .live-b > .col-list { -webkit-animation: layerIn .22s cubic-bezier(.22,1,.36,1) both; animation: layerIn .22s cubic-bezier(.22,1,.36,1) both; }
+#app.anim-live .live-b > .col-list { -webkit-animation-delay: .02s; animation-delay: .02s; }
+#app.anim-live .col-list .row, #app.anim-live .col-cats .cat, #app.anim-live .lv-act, #app.anim-live .lv-nx { -webkit-animation: itemIn .24s cubic-bezier(.22,1,.36,1) both; animation: itemIn .24s cubic-bezier(.22,1,.36,1) both; }
+#app.anim-live .col-list .scroll > :nth-child(1) .row, #app.anim-live .col-list .scroll > .row:nth-child(1), #app.anim-live .col-cats .cat:nth-child(1), #app.anim-live .lv-act:nth-child(1) { -webkit-animation-delay: .03s; animation-delay: .03s; }
+#app.anim-live .col-list .scroll > .row:nth-child(2), #app.anim-live .col-cats .cat:nth-child(2), #app.anim-live .lv-act:nth-child(2), #app.anim-live .lv-nx:nth-child(1) { -webkit-animation-delay: .05s; animation-delay: .05s; }
+#app.anim-live .col-list .scroll > .row:nth-child(3), #app.anim-live .col-cats .cat:nth-child(3), #app.anim-live .lv-act:nth-child(3), #app.anim-live .lv-nx:nth-child(2) { -webkit-animation-delay: .06s; animation-delay: .06s; }
+#app.anim-live .col-list .scroll > .row:nth-child(4), #app.anim-live .col-cats .cat:nth-child(4), #app.anim-live .lv-act:nth-child(4), #app.anim-live .lv-nx:nth-child(3) { -webkit-animation-delay: .08s; animation-delay: .08s; }
+#app.anim-live .col-list .scroll > .row:nth-child(5), #app.anim-live .col-cats .cat:nth-child(5) { -webkit-animation-delay: .09s; animation-delay: .09s; }
+#app.anim-live .col-list .scroll > .row:nth-child(6), #app.anim-live .col-cats .cat:nth-child(6) { -webkit-animation-delay: .10s; animation-delay: .10s; }
+#app.anim-live .col-list .scroll > .row:nth-child(7), #app.anim-live .col-cats .cat:nth-child(7) { -webkit-animation-delay: .12s; animation-delay: .12s; }
+#app.anim-live .col-list .scroll > .row:nth-child(8), #app.anim-live .col-cats .cat:nth-child(8) { -webkit-animation-delay: .13s; animation-delay: .13s; }
 /* die übrigen sichtbaren Einträge kommen gemeinsam direkt danach (nicht vor den ersten), alles außerhalb des Bildes ohne Bewegung */
-#app.anim-live .col-list .scroll > .row:nth-child(n+9), #app.anim-live .col-list .scroll > :nth-child(n+2) .row, #app.anim-live .col-cats .cat:nth-child(n+9) { -webkit-animation-delay: .42s; animation-delay: .42s; }
+#app.anim-live .col-list .scroll > .row:nth-child(n+9), #app.anim-live .col-list .scroll > :nth-child(n+2) .row, #app.anim-live .col-cats .cat:nth-child(n+9) { -webkit-animation-delay: .15s; animation-delay: .15s; }
 #app.anim-live .col-list .scroll > :nth-child(n+15) .row, #app.anim-live .col-list .scroll > .row:nth-child(n+15), #app.anim-live .col-cats .cat:nth-child(n+22) { -webkit-animation: none; animation: none; }
-#app.anim-live .screen-title { -webkit-animation: itemIn .45s cubic-bezier(.22,1,.36,1) both; animation: itemIn .45s cubic-bezier(.22,1,.36,1) both; }
+#app.anim-live .screen-title { -webkit-animation: itemIn .27s cubic-bezier(.22,1,.36,1) both; animation: itemIn .27s cubic-bezier(.22,1,.36,1) both; }
 body.lite #app.anim-live *, body.oldstick #app.anim-live * { -webkit-animation: none !important; animation: none !important; }
 
 /* ---------- Filme / Serien: wandernde Lichtstrahlen und ein paar Funken im Hintergrund, Titel gleitet herein ---------- */
