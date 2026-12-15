@@ -5787,8 +5787,45 @@
                 var t = Nav.top();
                 if (Modal.node || t instanceof MoviesScreen || t instanceof MovieDetailScreen || t instanceof SeriesDetailScreen ||
                     (t instanceof PlayerScreen && t.kind !== 'live')) { setTimeout(tryIt, 5000); return; }
-                try { Dups.carry(self[K], list); } catch (eC) { /* egal */ }
-                self[K] = list; self['_pend' + K] = null;
+                var old = self[K];
+                // Unveränderte Liste (gleiche Titel in gleicher Reihenfolge – der häufigste Fall): nur Bilder/Bewertungen
+                // in die bisherige Liste übernehmen. Dann bleiben Kategorien, Zahlen und Gruppen gültig. Vorher wurde jedes Mal
+                // getauscht und beim nächsten Öffnen von Filme alles neu gerechnet (auf schwachen Sticks mehrere Sekunden).
+                self.sameVod(old, list, function (same) {
+                    if (gen !== self.gen || self['_pend' + K] !== list || self[K] !== old) return;
+                    var t2 = Nav.top();
+                    if (!same && (Modal.node || t2 instanceof MoviesScreen || t2 instanceof MovieDetailScreen || t2 instanceof SeriesDetailScreen ||
+                        (t2 instanceof PlayerScreen && t2.kind !== 'live'))) { setTimeout(tryIt, 5000); return; }
+                    self['_pend' + K] = null;
+                    if (same) return;
+                    try { Dups.carry(old, list); } catch (eC) { /* egal */ }
+                    self[K] = list;
+                    // neue Titel dazu: gleich im Hintergrund vorbereiten (stückweise), nicht erst beim Öffnen
+                    try { if (!VodWarm.busy[K]) { VodWarm.busy[K] = list; VodWarm.early(K, function () { if (VodWarm.busy[K] === list) VodWarm.busy[K] = null; }); } } catch (eW) { /* egal */ }
+                });
+            })();
+        },
+        /** Gleiche Titel in gleicher Reihenfolge? Dann Bilder, Bewertungen usw. in die alte Liste übernehmen (stückweise) */
+        sameVod: function (old, list, cb) {
+            if (!old || !list || old.length !== list.length || !old.length) { cb(false); return; }
+            var i = 0, n = old.length;
+            (function step() {
+                var end = Math.min(n, i + 4000);
+                for (; i < end; i++) {
+                    var o = old[i], x = list[i];
+                    if (!o || !x || o.id !== x.id || o.name !== x.name || o.cat !== x.cat || o.year !== x.year) { cb(false); return; }
+                }
+                if (i < n) { setTimeout(step, 10); return; }
+                var j = 0;
+                (function copy() {
+                    var e2 = Math.min(n, j + 3000);
+                    for (; j < e2; j++) {
+                        var a = old[j], b = list[j];
+                        for (var k in b) if (b.hasOwnProperty(k) && k.charAt(0) !== '_' && a[k] !== b[k]) a[k] = b[k];
+                    }
+                    if (j < n) { setTimeout(copy, 10); return; }
+                    cb(true);
+                })();
             })();
         },
 
@@ -8197,6 +8234,7 @@
 
     function HomeScreen() { this.lastBack = 0; }
     HomeScreen.prototype.render = function (root) {
+        var lap = lapper(this);
         // Kopfzeile: Krone + ImperumTV in der Mitte, Suche und Neu laden rechts
         var head = h('div', 'home-head');
         var title = h('div', 'home-title');
@@ -8235,6 +8273,7 @@
             }, 'topbtns'));
         }
         root.appendChild(head);
+        lap('Kopf');
         // H6: Infoleiste oben – VPN, Abo, laufende Spiele, Favoriten
         var bar = h('div', 'home-info');
         function item(cls, html) { var n = h('span', 'hi-it ' + (cls || '')); n.innerHTML = html; bar.appendChild(n); return n; }
@@ -8292,7 +8331,9 @@
         setLive();
         Sport.loadAll(10 * 60000).then(function () { if (Nav.top() instanceof HomeScreen) setLive(); }, function () { });   // alle Sportarten, höchstens alle 10 Min. neu
         root.appendChild(bar);
+        lap('Infoleiste');
         fitTop();
+        lap('Einpassen');
         // Fenstergröße geändert (Mac, Handy gedreht, Fold auf-/zugeklappt): neu einpassen
         window.__homeFit = fitTop;
         if (!window.__homeFitOn) { window.__homeFitOn = true; window.addEventListener('resize', function () { setTimeout(function () { if (window.__homeFit) window.__homeFit(); }, 120); }); }
@@ -8313,6 +8354,7 @@
             circles.appendChild(focusable(node, 'home-' + c[0], c[3], 'circles'));
         });
         root.appendChild(circles);
+        lap('Kreise');
 
         var tiles = h('div', 'home-tiles');
         var tileList = [];
@@ -8335,7 +8377,9 @@
             tiles.appendChild(focusable(node, 'home-' + t[0], t[3], 'tiles'));
         });
         root.appendChild(tiles);
+        lap('Kacheln');
         setLive();                                         // Abzeichen „● N live“ an der Sport-Kachel gleich füllen
+        lap('Sport live');
 
         // Ablaufdatum steht jetzt oben in der Infoleiste
         if (License.known() && !License.activated() && !License.free()) {
@@ -11095,9 +11139,15 @@
         return r.cats;
     };
     MoviesScreen.prototype.categoriesRaw = function () {
-        var seen = {}, cats = [];
-        var hk = this.favType(), hid = HiddenCats.count(hk) ? HiddenCats.map() : null;
-        this.allItems().forEach(function (m) { if (m.cat && !seen[m.cat]) { seen[m.cat] = true; if (!hid || !hid[hk + ':' + m.cat]) cats.push(m.cat); } });
+        var hk = this.favType();
+        // Kategorien des Anbieters: nur neu sammeln, wenn sich Liste/ausgeblendete Kategorien geändert haben
+        // (Genre-Zahlen ändern sich öfter – dann wurden vorher jedes Mal alle Titel durchgegangen)
+        var cats = this.memo('rawCats', this.memoKey(), function () {
+            var seen = {}, out = [], hid = HiddenCats.count(hk) ? HiddenCats.map() : null;
+            var all = this.allItems();
+            for (var i = 0; i < all.length; i++) { var m = all[i]; if (m.cat && !seen[m.cat]) { seen[m.cat] = true; if (!hid || !hid[hk + ':' + m.cat]) out.push(m.cat); } }
+            return out;
+        });
         // A1b: Für dich · Neu & Stöbern · Kategorien vom Anbieter
         var base = [T("Alle"), T("★ Favoriten"), RESUME_CAT];
         if (this.kind === 'movies') base.push(SEEN_CAT);
@@ -11117,8 +11167,18 @@
     /** Wie viele Titel je Genre (nur neu zählen, wenn sich die Liste geändert hat) */
     MoviesScreen.prototype.genreCounts = function () {
         var items = this.items(), sh = this.sh(), g = sh.gcount;
-        // Genres lernt die App im Hintergrund laufend dazu: höchstens jede Minute neu zählen (sonst bei jedem Öffnen)
-        if (!g || g.items !== this.allItems() || g.len !== items.length || g.dm !== Dups.mode() || (g.at < (Genre.changedAt || 0) && Date.now() - g.at > 60000)) {
+        // Genres lernt die App im Hintergrund laufend dazu: dann mit den bisherigen Zahlen öffnen und in einem ruhigen
+        // Moment neu zählen (vorher beim Öffnen – bei 100.000 Titeln auf schwachen Sticks sekundenlang)
+        var same = g && g.items === this.allItems() && g.len === items.length && g.dm === Dups.mode();
+        if (same && g.at < (Genre.changedAt || 0) && Date.now() - g.at > 60000 && !sh.gLater) {
+            var self0 = this; sh.gLater = true;
+            whenQuiet(function () {
+                sh.gLater = false;
+                if (Nav.top() instanceof MoviesScreen || watchingNow()) return;
+                if (sh.gcount === g) { g.at = 0; g.len = -1; try { self0.genreCounts(); } catch (eG) { /* egal */ } }
+            }, 2000, 1500, 600000);
+        }
+        if (!same) {
             var per = new Array(GENRE_NAMES.length);
             for (var k = 0; k < per.length; k++) per[k] = 0;
             var learned = Genre.load(), gm = Dups.on() ? Dups.groups(this.allItems()) : null, gs = {};
@@ -12843,6 +12903,25 @@
             }
             step();
         },
+        /** Die 150 bestbewerteten Titel einer Kategorie (Stellen in der Liste), je Kategorie einmal ausgerechnet */
+        catTop: function (cat) {
+            var ix = this.idx, t = ix.top || (ix.top = {});
+            if (t[cat]) return t[cat];
+            var hits = ix.cats[cat] || [], all = ix.of;
+            if (hits.length <= 150) return (t[cat] = hits);
+            var r = function (n) { var x = all[n]; return Math.min(parseFloat(x && x.rating) || 0, 10) * 1e9 + ((x && x.added) || 0) / 1e3; };
+            // ein Durchgang, die besten 150 absteigend halten (statt alle 20.000 zu sortieren)
+            var best = [];
+            for (var i = 0; i < hits.length; i++) {
+                var v = r(hits[i]);
+                if (best.length === 150 && v <= best[149].r) continue;
+                var lo = 0, hi = best.length;
+                while (lo < hi) { var mid = (lo + hi) >> 1; if (best[mid].r >= v) lo = mid + 1; else hi = mid; }
+                best.splice(lo, 0, { n: hits[i], r: v });
+                if (best.length > 150) best.pop();
+            }
+            return (t[cat] = best.map(function (e) { return e.n; }));
+        },
         /** null = Verzeichnis noch nicht fertig (dann build() abwarten) */
         find: function (m, max) {
             max = max || 15;
@@ -12853,7 +12932,9 @@
                 if (hits.length > 4000) continue;                   // Allerweltswort: sagt nichts über die Reihe
                 for (j = 0; j < hits.length; j++) { var hi = hits[j]; if (!shared[hi]) { shared[hi] = 0; cand.push(hi); } shared[hi]++; }
             }
-            var catHits = m.cat ? (ix.cats[m.cat] || []) : [];
+            // gleiche Kategorie: nur die bestbewerteten 150 (einmal je Kategorie gemerkt). Vorher wurde bei großen Kategorien
+            // („DE | Filme“ mit 20.000 Titeln) jeder einzelne Titel bewertet – auf schwachen Sticks 2–3 s beim Öffnen eines Films
+            var catHits = m.cat ? this.catTop(m.cat) : [];
             for (j = 0; j < catHits.length; j++) if (shared[catHits[j]] === undefined) { shared[catHits[j]] = 0; cand.push(catHits[j]); }
             var list = Parental.visible('movie', cand.map(function (n) { return all[n]; }));
             var pos = {};
@@ -12869,10 +12950,14 @@
                 var r = parseFloat(x.rating) || 0;
                 score += Math.min(r, 10) / 4;
                 if (m.year && x.year && Math.abs(m.year - x.year) <= 3) score += 1;
-                if (Seen.movie(x.id)) score -= 2;
                 scored.push({ x: x, s: score });
             }
-            scored.sort(function (a, b) { return b.s - a.s || ((b.x.added || 0) - (a.x.added || 0)); });
+            var bySc = function (a, b) { return b.s - a.s || ((b.x.added || 0) - (a.x.added || 0)); };
+            scored.sort(bySc);
+            // „schon gesehen“ (−2) nur noch bei den vorderen Plätzen prüfen – reicht für die Reihenfolge der 15 gezeigten
+            scored = scored.slice(0, max * 5);
+            for (j = 0; j < scored.length; j++) if (Seen.movie(scored[j].x.id)) scored[j].s -= 2;
+            scored.sort(bySc);
             // gleicher Name mehrfach (z. B. HD/4K-Fassung): nur einmal zeigen
             var seen = {}, out = [];
             for (var j = 0; j < scored.length && out.length < max; j++) {
@@ -12885,9 +12970,14 @@
         }
     };
 
+    /** Zwischenzeiten beim Aufbau eines Bildschirms (stehen im Bericht „Taste verspätet“), nur Schritte ab 5 ms */
+    function lapper(scr) {
+        var t = Date.now(), parts = [];
+        return function (name) { var n = Date.now(); if (n - t >= 5) { parts.push(name + ' ' + (n - t) + ' ms'); scr._laps = parts.join(' · '); } t = n; };
+    }
     function MovieDetailScreen(movie) { this.movie = movie; this.info = null; }
     MovieDetailScreen.prototype.render = function (root) {
-        var self = this, m = this.movie;
+        var self = this, m = this.movie, lap = lapper(this);
         var bg = h('div', 'detail-bg');
         root.appendChild(bg);
         root.appendChild(h('div', 'detail-shade'));
@@ -12942,11 +13032,14 @@
 
         var castBox = h('div', 'cast-box');
         body.appendChild(castBox);
+        lap('Knöpfe');
 
         // „Mehr davon“: ähnliche Filme (gleiche Reihe, gleiche Kategorie) – ist das Verzeichnis noch nicht fertig, kommt die Reihe gleich nach
         var simFirst = Similar.find(m, 15);
+        lap('Ähnliche suchen');
         if (simFirst) addSimilar(simFirst);
         else Similar.build(function () { if (Nav.top() !== self) return; var s2 = Similar.find(m, 15); if (s2) addSimilar(s2); });
+        lap('Ähnliche zeigen');
         function addSimilar(similar) {
         var mg = Dups.of(m);
         if (mg) similar = similar.filter(function (x) { return mg.items.indexOf(x) < 0; });
@@ -12996,6 +13089,7 @@
             Data.movieInfo(m.id).then(function (info) { self.info = info; if (Nav.top() === self) fill(info); },
                 function () { plot.textContent = ''; });
         }
+        lap('Infos');
         if (!this.focusKey) this.focusKey = 'play';
     };
 
