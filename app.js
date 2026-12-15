@@ -18611,7 +18611,9 @@
         this._ilDone = true;
         var it = this.item(), cur = (this.altFor === this.index && this.altCur) || it;
         if (!it || !cur) return;
-        if (o.fps > 0 || VideoRes.cls(o) < 1080) return;     // flüssiges Vollbild (oder kleiner): passt
+        // Zeilensprung gibt es nur bei Full HD (1080i). 4K und 720p sind immer Vollbilder – auch ohne Bildraten-Angabe
+        // (DAZN 4K meldet keine Bildrate und wurde vorher fälschlich umgeschaltet)
+        if (o.fps > 0 || VideoRes.cls(o) !== 1080) return;
         if (this.engine === 'vlc' || Party.active() || !Settings.altSwitch || (Api.acc && Api.acc.demo)) return;
         // Bei jedem Öffnen alle Fassungen dieses Senders der Reihe nach probieren (nichts gemerkt – so kommt auch eine
         // Fassung wieder zum Zug, die vorhin nur kurz nicht lief). Beste Qualität zuerst, 720p nach HD.
