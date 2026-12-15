@@ -6122,12 +6122,21 @@
             var self = this;
 
             if (this.android) {
-                var fr = this.fractions(rect);
                 this.curRect = rect || null;
                 this.boxed = false;
-                if (AB.setAudioLangs) AB.setAudioLangs(this.audioLangs || '');
-                AB.open(url, fr.x, fr.y, fr.w, fr.h);
-                this.applyAspect(rect ? 'fit' : this.aspect());   // danach: legt bei 4:3 usw. die Fläche passend
+                // Läuft dieser Sender mit VLC? (Merker für das saubere Beenden, siehe stop)
+                var liveU = /\/live\//.test(url), vlcE = false;
+                try { vlcE = !!AB.getLiveEngine && AB.getLiveEngine() === 'vlc'; } catch (eLe) { /* egal */ }
+                this.vlcOn = !!this.fv || (liveU && vlcE);
+                this.fv = false;
+                var langs = this.audioLangs || '', asp = rect ? 'fit' : this.aspect();
+                var go = function () {
+                    var fr = self.fractions(self.curRect);
+                    if (AB.setAudioLangs) AB.setAudioLangs(langs);
+                    AB.open(url, fr.x, fr.y, fr.w, fr.h);
+                    self.applyAspect(self.curRect ? asp : self.aspect());   // danach: legt bei 4:3 usw. die Fläche passend
+                };
+                if (this.vlcGate) this.vlcQ = go; else go();
             } else if (this.tizen) {
                 var av = this.av;
                 try {
@@ -6185,6 +6194,7 @@
         /** Bildfläche an eine Stelle legen (1920er-Koordinaten, null = ganzer Bildschirm) */
         place: function (rect) {
             if (this.android) {
+                if (this.vlcGate) return;                       // VLC wird gerade beendet: neue Fläche kommt mit dem Öffnen
                 var fr = this.fractions(rect);
                 AB.setRect(fr.x, fr.y, fr.w, fr.h);
                 return;
@@ -6209,7 +6219,25 @@
             try { this.zapEnd(-1); } catch (eZ) { /* nur Messung */ }      // Sender kam nie ins Bild
             this.url = null;
             try { Watch.set(''); } catch (e0) { /* egal */ }
-            if (this.android) { AB.stop(); return; }
+            if (this.android) {
+                if (this.vlcOn) {
+                    // VLC beenden: Bildfläche erst aus dem Bild schieben, dann stoppen. Sonst bleibt auf manchen
+                    // Fire TV (Cube) das letzte VLC-Bild als Streifen/Standbild stehen und verdeckt den nächsten Sender (nur Ton)
+                    this.vlcOn = false;
+                    try { AB.setRect(-0.05, -0.05, 0.0005, 0.0005); } catch (eP) { /* egal */ }
+                    var self = this;
+                    clearTimeout(this.vlcGate);
+                    this.vlcGate = setTimeout(function () {
+                        self.vlcGate = null;
+                        try { AB.stop(); } catch (eS) { /* egal */ }
+                        var q = self.vlcQ; self.vlcQ = null;
+                        if (q) q();
+                    }, 250);
+                    return;
+                }
+                if (this.vlcGate) { this.vlcQ = null; return; }   // Stoppen läuft schon (s. o.)
+                AB.stop(); return;
+            }
             if (this.tizen) {
                 try { this.av.stop(); } catch (e) { /* war nicht offen */ }
                 try { this.av.close(); } catch (e2) { /* egal */ }
@@ -17562,7 +17590,7 @@
         }
     };
 
-    PlayerScreen.prototype.vlcNow = function () { this.vlcNext = true; try { AB.setNextEngine('vlc'); } catch (e) { /* egal */ } };
+    PlayerScreen.prototype.vlcNow = function () { this.vlcNext = true; Player.fv = true; try { AB.setNextEngine('vlc'); } catch (e) { /* egal */ } };
     /** Ein echter Hänger (Bild stand, Sender neu geöffnet): für Player-Wahl und Puffer zählen */
     PlayerScreen.prototype.countBad = function (forEngine) {
         if (this.kind !== 'live') return;
@@ -17714,7 +17742,7 @@
                 try { AutoBuf.apply(); } catch (eB) { /* egal */ }
                 try { if (AB && AB.getLiveEngine && AB.getLiveEngine() === 'vlc') this.engine = 'vlc'; } catch (eE) { /* egal */ }
                 if (this.vlcNext || EnginePick.want((this.item() || {}).id)) {
-                    if (!this.vlcNext) { try { AB.setNextEngine('vlc'); } catch (e) { /* egal */ } }
+                    Player.fv = true; if (!this.vlcNext) { try { AB.setNextEngine('vlc'); } catch (e) { /* egal */ } }
                     this.engine = 'vlc';
                 }
             }
@@ -18130,7 +18158,7 @@
         if (n < 2 || !live) return;
         try {
             if (AB && AB.setNextEngine && AB.hasVlc && AB.hasVlc()) {
-                AB.setNextEngine('vlc');
+                Player.fv = true; AB.setNextEngine('vlc');
                 Report.stall(item, 'Bildfläche hing zweimal (Detaching surface timed out) – Sender mit VLC neu gestartet');
             }
         } catch (e) { /* egal */ }
@@ -18633,7 +18661,7 @@
                 if (!vlc) return;
                 EnginePick.drop(it.id);
                 var no = Storage.get('vlcAskNo', {}) || {}; no[it.id] = Date.now(); Storage.set('vlcAskNo', no);   // nicht gleich wieder fragen
-                try { AB.setNextEngine('exo'); } catch (e) { /* egal */ }
+                Player.fv = false; try { AB.setNextEngine('exo'); } catch (e) { /* egal */ }
                 toast(Tf("„{0}“ läuft ab jetzt mit dem ImperumTV-Player", [name]), 4000);
                 self.start();
             } },
@@ -18660,6 +18688,9 @@
         if (Date.now() - this._iaT < 2000) return;             // 2 s Bild abwarten (Angaben stehen fest, Durchschalten stört nicht)
         this._iaDone = true;
         if (o.fps > 0 || VideoRes.cls(o) !== 1080) return;
+        // RAW- und 4K-Sender geben oft keine Bildrate an, laufen aber flüssig: dort nicht fragen
+        var nm = String((this.item() || {}).name || '');
+        if (/raw|ᴿᴬᵂ|4k|⁴ᴷ|uhd|ᵁᴴᴰ|2160/i.test(nm)) return;
         this.engineOffer('il');
     };
     PlayerScreen.prototype.netTick = function () {

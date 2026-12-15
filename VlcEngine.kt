@@ -71,8 +71,7 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
             "--audio-time-stretch",
             "--avcodec-skiploopfilter=1"
         )
-        val l = LibVLC(ctx, options)
-        lib = l
+        val l = lib ?: LibVLC(ctx, options).also { lib = it }
         val p = MediaPlayer(l)
         p.setEventListener { e -> onEvent(e) }
         mp = p
@@ -161,6 +160,10 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
         try { mp?.stop() } catch (e: Throwable) { }
         try { if (attached) mp?.detachViews() } catch (e: Throwable) { }
         attached = false
+        // Player ganz freigeben: sonst hält VLC die Bildausgabe fest und auf manchen Fire TV (Cube) bleibt
+        // das letzte Bild als Streifen stehen und verdeckt den nächsten Sender (nur Ton bis zum App-Neustart)
+        try { mp?.setEventListener(null); mp?.release() } catch (e: Throwable) { }
+        mp = null
         layout?.visibility = View.GONE
     }
 
