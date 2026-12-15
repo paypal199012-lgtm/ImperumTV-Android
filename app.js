@@ -17622,6 +17622,7 @@
             this.recentT = setTimeout(function () { if (self.index === recentIdx && Nav.top() === self) RecentLive.add(self.items[recentIdx]); }, 10000);
         }
         this.rdy = false;                  // erst nach dem Start zählen kurze Hänger (nicht das Laden beim Umschalten)
+        this._seenOk = false;                         // echtes Bild bei diesem Start gesehen? (für die Frage „hängt – mit VLC?“)
         this.startGen = (this.startGen || 0) + 1;   // Zeitgeber eines vorigen Starts (andere Fassung, gleicher Platz) sind ungültig
         this.started = false;              // erstes Bild da?
         this.bufAt = 0;
@@ -17825,7 +17826,7 @@
         if (!p || p.at !== at || this.index !== at || Nav.top() !== this || !this.started || this.buffering) return;
         var now = Date.now();
         var dark = r.mean < 10 && r.sd < 4;
-        if (!dark && (r.mean > 20 || r.sd > 8)) p.seen = true;
+        if (!dark && (r.mean > 20 || r.sd > 8)) { p.seen = true; this._seenOk = true; }
         if (r.diff > 2) p.motion = true;
         p.darkSince = dark ? (p.darkSince || now) : 0;
         var still = !dark && r.diff >= 0 && r.diff < 0.3;
@@ -18147,7 +18148,10 @@
                 this.noAltFor[it.id] = 1;
                 Report.player(it, 'Kein Ersatzsender (' + why + '): ' + (tried.length > 1 ? Tf("alle {0} Varianten schon versucht", [tried.length - 1]) : T("keine andere Variante dieses Senders in der Liste")));
             }
-            // kein anderer Weg: fragen, ob dieser Sender mit VLC laufen soll (einmal je Sender)
+            // kein anderer Weg: fragen, ob dieser Sender mit VLC laufen soll (einmal je Sender) – aber nur, wenn er
+            // schon ein echtes Bild hatte. Schwarz/startet nicht (z. B. Event-Sender, Spiel noch nicht begonnen): VLC hilft nicht
+            var hadPic = PicProbe.usable() ? !!this._seenOk : !!Player.gotFrame;
+            if (!hadPic || /schwarz|startet nicht|kein bild/i.test(String(why || ''))) return false;
             var selfO = this; setTimeout(function () { try { selfO.engineOffer('hang'); } catch (eO) { /* egal */ } }, 400);
             return false;
         }
