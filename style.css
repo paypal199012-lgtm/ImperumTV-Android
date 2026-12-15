@@ -2538,3 +2538,14 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 .cast-remote .cr-chip { height: 48px; font-size: 15px; }
 .cast-remote .cr-mid { width: 70px; height: 70px; margin: -35px; font-size: 22px; }
 .cast-remote .cr-up { top: 2px; } .cast-remote .cr-dn { bottom: 2px; }
+
+/* ---------- Flüssiger bedienen (alle Geräte): keine Dauer-Animationen hinter dem Menü ----------
+   Gemessen: die Startseite rechnete im Ruhezustand bei jedem Bild neu (Logo-Schimmer über Maske, Lichtstrahlen,
+   Funken mit weichem Schein, pulsierendes Leuchten im Kreis) – rund ein Fünftel der Rechenzeit, die dann beim
+   Drücken der Tasten fehlte. Funken und Leuchten bleiben sichtbar, laufen aber ohne teure Effekte. */
+.home-title::after { display: none !important; -webkit-animation: none !important; animation: none !important; }
+#app .home-sparks::before { -webkit-animation: none !important; animation: none !important; }
+#app .home-sparks i { box-shadow: none !important; background: radial-gradient(circle, rgba(244,220,158,.95) 0, rgba(244,220,158,.5) 45%, transparent 70%) !important; width: 10px !important; height: 10px !important; }
+.circle.focused::before { -webkit-animation: none !important; animation: none !important; opacity: 1; }
+.circle.focused::after, .poster.focused::after { -webkit-animation: none !important; animation: none !important; }
+.circle.focused .icon, .tile.focused .icon { -webkit-animation: none !important; animation: none !important; }
