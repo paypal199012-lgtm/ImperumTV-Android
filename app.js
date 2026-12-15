@@ -13520,7 +13520,7 @@
             if (Nav.top() !== self || Modal.node) return;
             // Sport-Seite: hier soll immer der richtige Event-Sender stehen – Senderliste beim Öffnen neu holen (höchstens alle 10 Min.).
             // Sonst (Start, Live TV, Wieder-Öffnen) nur über „Aktualisieren“.
-            if (self.sport === 'fb' && Date.now() - Football.lastReload >= 600000) self.refreshChannels(false); else self.reload();
+            if (Date.now() - Football.lastReload >= 600000) self.refreshChannels(false); else self.reload();     // alle Sportarten
         }, 20000);
     };
     /** Senderliste neu laden und Event-Sender neu suchen. manual: per Knopf (mit Meldung) */
