@@ -11325,7 +11325,7 @@
     var VodWarm = {
         done: {},
         tick: function () {
-            // Vorbereiten läuft stückweise (je 400 Titel, dazwischen Pause) – darf auch beginnen, während jemand bedient.
+            // Vorbereiten läuft stückweise (kurze Zeitstücke, dazwischen Pause) – darf auch beginnen, während jemand bedient.
             // Vorher erst nach 6 s Ruhe und im 15-s-Takt: wer gleich nach dem Start „Filme“ öffnete, wartete 1–2 s.
             if (watchingNow()) return;                                                  // nicht beim Schauen
             var kinds = ['movies', 'series'];
@@ -11368,10 +11368,18 @@
                 (function step() {
                     if ((k === 'movies' ? Data.movies : Data.series) !== list) { if (done) done(); return; }
                     if (watchingNow()) { setTimeout(step, 2000); return; }           // beim Schauen: Pause, danach weiter
-                    var end = Math.min(list.length, i + (Lite.tier() === 'full' ? 400 : 150));     // schwache Sticks: kleinere Stücke
+                    // Stücke nach Zeit statt nach Anzahl (höchstens ~12 ms, schwache Sticks 6 ms am Stück), damit Tasten
+                    // dazwischen sofort drankommen; wer gerade bedient, bekommt längere Pausen
+                    var t0 = Date.now(), budget = Lite.tier() === 'full' ? 12 : 6;
                     // auch doppelte Fassungen (4K/HD/Sprachen) schon hier zerlegen – das war beim Öffnen der größte Brocken
-                    try { if (dup) Dups.learn(list); for (; i < end; i++) { var it = list[i]; Genre.ofL(it, learned); if (dup && it && it.type === dt) Dups.parseC(it); } } catch (e) { i = end; }
-                    if (i < list.length) { setTimeout(step, 8); return; }
+                    try {
+                        if (dup) Dups.learn(list);
+                        while (i < list.length) {
+                            var it = list[i++]; Genre.ofL(it, learned); if (dup && it && it.type === dt) Dups.parseC(it);
+                            if ((i & 15) === 0 && Date.now() - t0 > budget) break;
+                        }
+                    } catch (e) { /* dieser Eintrag übersprungen */ }
+                    if (i < list.length) { setTimeout(step, Date.now() - (Nav.userAt || 0) < 1000 ? 250 : 16); return; }
                     whenQuiet(function () {
                         if ((k === 'movies' ? Data.movies : Data.series) === list && !(Nav.top() instanceof MoviesScreen)) {
                             self.done[k] = list; self.doneSig[k] = sig;
