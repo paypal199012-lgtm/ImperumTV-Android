@@ -9813,6 +9813,22 @@
     };
 
     /** Merker für fertige Listen/Zahlen von Live TV (gilt, solange sich Sender und Einstellungen nicht ändern) */
+    /** Anzahl „Zuletzt gesehen“ – Nachschlagetabelle der sichtbaren Sender einmal je Merker LF */
+    LiveScreen.recentN = function (LF, vis, rec) {
+        if (!rec || !rec.length) return 0;
+        var ix = LF.ridx;
+        if (!ix) {
+            if (!vis) vis = EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels)));
+            ix = LF.ridx = { byId: {}, byName: {} };
+            for (var i = 0; i < vis.length; i++) { ix.byId[vis[i].id] = vis[i]; if (!ix.byName[vis[i].name]) ix.byName[vis[i].name] = vis[i]; }
+        }
+        var n = 0, seen = {};
+        for (var j = 0; j < rec.length; j++) {
+            var c = ix.byId[rec[j].id] || (rec[j].n ? ix.byName[rec[j].n] : null);
+            if (c && !seen[c.id]) { seen[c.id] = 1; n++; }
+        }
+        return n;
+    };
     LiveScreen.fastCache = function (cats) {
         var fsig = [Merge.on() ? 1 : 0, JSON.stringify(Merge.off()), JSON.stringify(Merge.pref()), EventOver.ver || 0,
             JSON.stringify(Hidden.ids()), Parental.enabled() && !Parental.unlocked() ? Parental.sig() : '-', HiddenCats.sig(), cats.length].join('#');
@@ -10098,9 +10114,11 @@
         var LF = LiveScreen.fastCache(cats);
         var favSig = '', rec = RecentLive.list();
         for (var fk0 in Favs.set) if (Favs.set.hasOwnProperty(fk0) && fk0.indexOf('live:') === 0) favSig += fk0.slice(5) + ',';
-        var csig = favSig + '|' + rec.length + ':' + (rec.length ? rec[0].id : '');
+        // Zahlen hängen nur an den Favoriten; „Zuletzt gesehen“ wird extra gezählt (nach jedem Schauen alle
+        // 20.000 Sender neu zu zählen kostete auf schwachen Sticks bei jedem Öffnen von Live TV 0,2–0,5 s)
+        var csig = favSig;
         var counts, lateCounts = false;
-        if (LF.counts && LF.counts.sig === csig) counts = LF.counts.res;
+        if (LF.counts && LF.counts.sig === csig) { counts = LF.counts.res.slice(); counts[2] = LiveScreen.recentN(LF, null, rec); }
         else {
             // Anzahl Sender je Kategorie (ohne Trennzeilen)
             var vis = EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels))), cnt = {}, favN = 0, allN = 0;
@@ -10125,7 +10143,7 @@
                     if (favIds && favIds[vis[ci].id]) favN++;
                 }
             }
-            var recentN = RecentLive.items(vis, true).length;
+            var recentN = LiveScreen.recentN(LF, vis, rec);
             counts = cats.map(function (c, i) { return i === 1 ? favN : i === 2 ? recentN : lateCounts ? '' : i === 0 ? allN : (cnt[c] || 0); });
             if (lateCounts) {
                 Merge.countsSoon(vis, function (mc2) {
@@ -10319,6 +10337,7 @@
         info.appendChild(acts);
         columns.appendChild(info);
         root.appendChild(columns);
+        lap('Infospalte');                                   // nur für den Fehlerbericht (Admin)
         // Breite Handys: Senderliste nicht in die Länge ziehen, den Platz bekommt die Vorschau
         if (SW > 1920) {
             // iPhone: linke Spalten breiter (leichter zu treffen), die Vorschau wird dafür etwas kleiner
@@ -10332,7 +10351,7 @@
         }
         // Hintergrund sofort legen (sonst blitzt beim Öffnen kurz Schwarz durch), danach zur Sicherheit noch einmal
         // Fenster tief in der Liste: Platz der nicht gebauten Zeilen genau setzen und den gemerkten Sender ins Bild holen
-        if (this.listAnchor >= 0) { try { batch.fix(); batch.reveal(this.listAnchor); } catch (eW) { /* egal */ } }
+        if (this.listAnchor >= 0) { try { batch.fix(); batch.reveal(this.listAnchor); } catch (eW) { /* egal */ } lap('Liste ausrichten'); }
         try { self.placeBg(); } catch (eBg) { /* gleich noch einmal */ }
         setTimeout(function () { self.placeBg(); }, 0);
         lap(T("Anordnen"));
@@ -11023,7 +11042,9 @@
         QUAL_NAME: { '8K': '8K', '4K': '4K Ultra HD', FHD: 'Full HD', HD: 'HD', SD: 'SD' },
         /** Meist gewählte Sprache zuerst; ohne Verlauf die Sprache der App */
         langScore: function (langs) {
-            var h = Storage.get('dupLang', {}) || {}, best = 0;
+            var pk = profileKey('dupLang');                    // gemerkt (wird beim Sortieren sehr oft gefragt), je Profil
+            if (!this._dl || this._dlk !== pk) { this._dl = Storage.get('dupLang', {}) || {}; this._dlk = pk; }
+            var h = this._dl, best = 0;
             var any = false;
             for (var k in h) if (h.hasOwnProperty(k) && h[k] > 0) { any = true; break; }
             for (var i = 0; i < langs.length; i++) {
@@ -11037,6 +11058,7 @@
             var h = Storage.get('dupLang', {}) || {};
             p.langs.forEach(function (l) { h[l] = Math.min((h[l] || 0) + 1, 50); });
             Storage.set('dupLang', h);
+            this._dl = h; this._dlk = profileKey('dupLang');
         },
         /** Fassungen in der Reihenfolge, in der sie angeboten werden */
         /** Qualität bewerten – nach dem Geräte-Check: kann das Gerät/Internet kein 4K, kommt Full HD zuerst */
@@ -11527,7 +11549,7 @@
         return items.filter(function (m) { return m.cat === cat; });
     };
     MoviesScreen.prototype.render = function (root) {
-        setTimeout(function () { try { Similar.build(); } catch (eS) { /* egal */ } }, 1500);   // Verzeichnis für „Mehr davon“ schon vorbereiten
+        if (this.kind === 'movies') setTimeout(function () { try { Similar.build(); } catch (eS) { /* egal */ } }, 1500);   // Verzeichnis für „Mehr davon“ (nur Filme) schon vorbereiten
         var self = this;
         var title = this.kind === 'movies' ? T("Filme") : T("Serien");
         var loaded = this.kind === 'movies' ? Data.moviesLoaded : Data.seriesLoaded;
@@ -12980,15 +13002,16 @@
             var ix = this.idx = { of: list, words: {}, cats: {}, done: false, cbs: cb ? [cb] : [] }, i = 0;
             function step() {
                 if (self.idx !== ix) return;
-                var t0 = Date.now();
-                while (i < list.length && Date.now() - t0 < 25) {
-                    for (var end = Math.min(list.length, i + 200); i < end; i++) {
-                        var x = list[i], w = self.words(x.name);
-                        for (var k in w) (ix.words[k] || (ix.words[k] = [])).push(i);
-                        if (x.cat) (ix.cats[x.cat] || (ix.cats[x.cat] = [])).push(i);
-                    }
+                // kurze Zeitstücke (Tasten kommen dazwischen sofort dran); wer gerade bedient, bekommt längere Pausen –
+                // es sei denn, jemand wartet auf das Ergebnis (Filmseite offen)
+                var t0 = Date.now(), budget = ix.cbs.length ? 30 : (Lite.tier() === 'full' ? 10 : 6);
+                while (i < list.length) {
+                    var x = list[i++], w = self.words(x.name);
+                    for (var k in w) (ix.words[k] || (ix.words[k] = [])).push(i - 1);
+                    if (x.cat) (ix.cats[x.cat] || (ix.cats[x.cat] = [])).push(i - 1);
+                    if ((i & 15) === 0 && Date.now() - t0 > budget) break;
                 }
-                if (i < list.length) { setTimeout(step, 40); return; }
+                if (i < list.length) { setTimeout(step, !ix.cbs.length && Date.now() - (Nav.userAt || 0) < 1000 ? 250 : 16); return; }
                 ix.done = true;
                 var c = ix.cbs; ix.cbs = [];
                 c.forEach(function (f) { try { f(); } catch (e) { /* egal */ } });
