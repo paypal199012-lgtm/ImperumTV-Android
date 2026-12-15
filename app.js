@@ -18154,7 +18154,7 @@
             }
             // kein anderer Weg: fragen, ob dieser Sender mit VLC laufen soll (einmal je Sender) – aber nur, wenn er
             // schon ein echtes Bild hatte. Schwarz/startet nicht (z. B. Event-Sender, Spiel noch nicht begonnen): VLC hilft nicht
-            var hadPic = PicProbe.sees() ? !!this._seenOk : !!Player.gotFrame;
+            var hadPic = !!this._seenOk || !!Player.gotFrame;
             if (PlayerScreen.eventName(it.name)) hadPic = false;             // Event-Sender: schwarz bis zum Anpfiff – VLC hilft da nicht
             if (!hadPic || /schwarz|startet nicht|kein bild/i.test(String(why || ''))) return false;
             var selfO = this; setTimeout(function () { try { selfO.engineOffer('hang'); } catch (eO) { /* egal */ } }, 400);
@@ -18709,7 +18709,9 @@
         // Nur fragen, wenn der Sender wirklich läuft: nicht beim Laden, nicht bei schwarzem/stehendem Bild
         // und nicht, während er nach einem Hänger neu gestartet wird – die 2 s zählen erst ab gutem Bild
         var pic = this.pic, okPic = this.started && !this.buffering && !(this._stallAt && Date.now() - this._stallAt < 20000);
-        if (okPic && PicProbe.sees()) okPic = !!(pic && pic.at === this.index && pic.seen && pic.motion && !pic.darkSince);
+        // Bildprüfung zählt nur, wenn sie bei DIESEM Sender schon ein echtes Bild gesehen hat (bei direkter Bildausgabe sieht
+        // sie nur Schwarz; nach VLC sah sie dessen Bild) – dann: nicht fragen, solange es jetzt schwarz ist oder steht
+        if (okPic && pic && pic.at === this.index && pic.seen && (pic.darkSince || pic.stillSince)) okPic = false;
         if (okPic && PlayerScreen.eventName((this.item() || {}).name)) okPic = false;    // Event-Sender: oft schwarz bis zum Anpfiff
         if (!okPic) { this._iaT = 0; return; }
         var o = VideoRes.get();
