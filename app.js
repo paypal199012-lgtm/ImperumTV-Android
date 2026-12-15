@@ -17799,6 +17799,10 @@
     var PicProbe = {
         off: false, okOnce: false, fails: 0, busy: false, at: 0, cb: null,
         usable: function () { return !this.off && !!AB && typeof AB.videoProbe === 'function'; },
+        /** Hat die Bildprüfung in dieser Sitzung schon einmal ein echtes Bild gesehen? Bei direkter Bildausgabe
+         *  (viele Fire TV) liefert sie nur Schwarz – dann darf „schwarz“ nicht als Beweis gelten */
+        saw: false,
+        sees: function () { return this.usable() && this.saw; },
         run: function (reset, cb) {
             if (this.busy && Date.now() - this.at < 3000) return;
             var self = this;
@@ -17826,7 +17830,7 @@
         if (!p || p.at !== at || this.index !== at || Nav.top() !== this || !this.started || this.buffering) return;
         var now = Date.now();
         var dark = r.mean < 10 && r.sd < 4;
-        if (!dark && (r.mean > 20 || r.sd > 8)) { p.seen = true; this._seenOk = true; }
+        if (!dark && (r.mean > 20 || r.sd > 8)) { p.seen = true; this._seenOk = true; PicProbe.saw = true; }
         if (r.diff > 2) p.motion = true;
         p.darkSince = dark ? (p.darkSince || now) : 0;
         var still = !dark && r.diff >= 0 && r.diff < 0.3;
@@ -18150,7 +18154,8 @@
             }
             // kein anderer Weg: fragen, ob dieser Sender mit VLC laufen soll (einmal je Sender) – aber nur, wenn er
             // schon ein echtes Bild hatte. Schwarz/startet nicht (z. B. Event-Sender, Spiel noch nicht begonnen): VLC hilft nicht
-            var hadPic = PicProbe.usable() ? !!this._seenOk : !!Player.gotFrame;
+            var hadPic = PicProbe.sees() ? !!this._seenOk : !!Player.gotFrame;
+            if (PlayerScreen.eventName(it.name)) hadPic = false;             // Event-Sender: schwarz bis zum Anpfiff – VLC hilft da nicht
             if (!hadPic || /schwarz|startet nicht|kein bild/i.test(String(why || ''))) return false;
             var selfO = this; setTimeout(function () { try { selfO.engineOffer('hang'); } catch (eO) { /* egal */ } }, 400);
             return false;
@@ -18692,6 +18697,10 @@
         if (Modal.node) Modal.node.classList.add('modal-list');
     };
     /** Full HD ohne Bildrate (Zeilensprung): nach 2 s Bild einmal fragen */
+    /** Event-Sender (Spiel mit Datum/Uhrzeit im Namen, z. B. „… Dec 15 8:00AM ET (2026-12-15 08:00:00)“) */
+    PlayerScreen.eventName = function (n) {
+        return /\b20\d\d-\d\d-\d\d\b|\b\d{1,2}:\d\d\s*(am|pm)\b|\s@\s|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s\d{1,2}\b/i.test(String(n || ''));
+    };
     PlayerScreen.prototype.ilAsk = function () {
         if (this.kind !== 'live' || !Player.gotFrame || this.engine === 'vlc') return;
         var key = this.url();
@@ -18700,7 +18709,8 @@
         // Nur fragen, wenn der Sender wirklich läuft: nicht beim Laden, nicht bei schwarzem/stehendem Bild
         // und nicht, während er nach einem Hänger neu gestartet wird – die 2 s zählen erst ab gutem Bild
         var pic = this.pic, okPic = this.started && !this.buffering && !(this._stallAt && Date.now() - this._stallAt < 20000);
-        if (okPic && PicProbe.usable()) okPic = !!(pic && pic.at === this.index && pic.seen && pic.motion && !pic.darkSince);
+        if (okPic && PicProbe.sees()) okPic = !!(pic && pic.at === this.index && pic.seen && pic.motion && !pic.darkSince);
+        if (okPic && PlayerScreen.eventName((this.item() || {}).name)) okPic = false;    // Event-Sender: oft schwarz bis zum Anpfiff
         if (!okPic) { this._iaT = 0; return; }
         var o = VideoRes.get();
         if (!o) return;
