@@ -8400,6 +8400,15 @@
         });
         root.appendChild(circles);
         lap('Kreise');
+        // Logo-Schimmer: alle 12 s einmal (als Dauer-Animation rechnete er bei jedem Bild mit – das bremste die Tasten)
+        clearInterval(window.__glintT);
+        window.__glintT = setInterval(function () {
+            var t = document.querySelector('#app .home-title');
+            if (!t || !(Nav.top() instanceof HomeScreen) || document.hidden) { if (!t) clearInterval(window.__glintT); return; }
+            if (Date.now() - (Nav.userAt || 0) < 1500) return;          // nicht mitten im Bedienen
+            t.classList.remove('glint'); void t.offsetWidth; t.classList.add('glint');
+            setTimeout(function () { t.classList.remove('glint'); }, 1600);
+        }, 12000);
 
         var tiles = h('div', 'home-tiles');
         var tileList = [];

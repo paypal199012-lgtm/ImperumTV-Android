@@ -2539,13 +2539,16 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 .cast-remote .cr-mid { width: 70px; height: 70px; margin: -35px; font-size: 22px; }
 .cast-remote .cr-up { top: 2px; } .cast-remote .cr-dn { bottom: 2px; }
 
-/* ---------- Flüssiger bedienen (alle Geräte): keine Dauer-Animationen hinter dem Menü ----------
-   Gemessen: die Startseite rechnete im Ruhezustand bei jedem Bild neu (Logo-Schimmer über Maske, Lichtstrahlen,
-   Funken mit weichem Schein, pulsierendes Leuchten im Kreis) – rund ein Fünftel der Rechenzeit, die dann beim
-   Drücken der Tasten fehlte. Funken und Leuchten bleiben sichtbar, laufen aber ohne teure Effekte. */
-.home-title::after { display: none !important; -webkit-animation: none !important; animation: none !important; }
-#app .home-sparks::before { -webkit-animation: none !important; animation: none !important; }
-#app .home-sparks i { box-shadow: none !important; background: radial-gradient(circle, rgba(244,220,158,.95) 0, rgba(244,220,158,.5) 45%, transparent 70%) !important; width: 10px !important; height: 10px !important; }
-.circle.focused::before { -webkit-animation: none !important; animation: none !important; opacity: 1; }
-.circle.focused::after, .poster.focused::after { -webkit-animation: none !important; animation: none !important; }
-.circle.focused .icon, .tile.focused .icon { -webkit-animation: none !important; animation: none !important; }
+/* ---------- Flüssiger bedienen (alle Geräte), Bewegung bleibt ----------
+   Gemessen: die Startseite rechnete im Ruhezustand bei jedem Bild neu – vor allem die sich drehenden Lichtstrahlen
+   (Riesen-Ebene), der Logo-Schimmer (Maske, lief dauernd) und das pulsierende Leuchten im Kreis. Diese Zeit fehlte
+   beim Drücken. Jetzt: Strahlen wandern weiter (nur noch verschieben, ohne Drehen), Logo-Schimmer läuft alle 12 s
+   einmal (statt dauernd mitzurechnen), Funken, Hüpfen und Lichtstreif beim Markieren bleiben. */
+@-webkit-keyframes raysT { from { -webkit-transform: translate3d(-6%, -2%, 0); } to { -webkit-transform: translate3d(6%, 2%, 0); } }
+@keyframes raysT { from { transform: translate3d(-6%, -2%, 0); } to { transform: translate3d(6%, 2%, 0); } }
+#app .home-sparks::before { -webkit-animation: raysT 18s ease-in-out infinite alternate; animation: raysT 18s ease-in-out infinite alternate; will-change: transform; }
+.home-title::after { -webkit-animation: none; animation: none; }
+.home-title.glint::after { -webkit-animation: logoGlint1 1.5s ease-in-out 1; animation: logoGlint1 1.5s ease-in-out 1; }
+@-webkit-keyframes logoGlint1 { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+@keyframes logoGlint1 { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+.circle.focused::before { -webkit-animation: none; animation: none; opacity: 1; }
