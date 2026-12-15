@@ -5086,6 +5086,15 @@
     // =====================================================================
     // Fußball: Spielplan von der Website (football-data.org) + passender Sender aus dem Programm
     // =====================================================================
+    /** JSON holen mit Zeitlimit: eine hängende Abfrage blockierte vorher die Sport-Seite bis zum Neustart („Spielplan wird geladen …“) */
+    function fetchJsonT(url, ms) {
+        return new Promise(function (resolve, reject) {
+            var done = false, t = setTimeout(function () { if (!done) { done = true; reject(new Error('timeout')); } }, ms || 15000);
+            fetch(url).then(function (r) { return r.json(); }).then(function (d) { if (!done) { done = true; clearTimeout(t); resolve(d); } },
+                function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } });
+        });
+    }
+
     var Football = {
         isLive: function (m) { return /^(IN_PLAY|PAUSED|LIVE|EXTRA_TIME|PENALTY_SHOOTOUT|SUSPENDED)$/.test(m.s); },
         /** Anzahl Spiele je Liga (wie in der Liste gezeigt) */
@@ -5109,7 +5118,7 @@
             var self = this;
             if (!force && this.data && Date.now() - this.at < 15000) return Promise.resolve(this.data);
             if (this.pending) return this.pending;
-            this.pending = fetch(REMOTE.website + 'api/fussball').then(function (r) { return r.json(); }).then(function (d) {
+            this.pending = fetchJsonT(REMOTE.website + 'api/fussball', 15000).then(function (d) {
                 self.pending = null;
                 if (d && d.ok) { self.data = d; self.at = Date.now(); }
                 return d;
@@ -13424,7 +13433,7 @@
             var self = this;
             if (!force && this.data[key] && Date.now() - (this.at[key] || 0) < 15000) return Promise.resolve(this.data[key]);
             if (this.pending[key]) return this.pending[key];
-            this.pending[key] = fetch(REMOTE.website + 'api/sport?s=' + key).then(function (r) { return r.json(); }).then(function (d) {
+            this.pending[key] = fetchJsonT(REMOTE.website + 'api/sport?s=' + key, 15000).then(function (d) {
                 self.pending[key] = null;
                 if (d && d.ok) { self.data[key] = d; self.at[key] = Date.now(); }
                 return d;
