@@ -2608,11 +2608,25 @@
         all: function () {
             var acc = this.accKey();
             var list = this.raw().filter(function (e) { return e.acc === acc; });
-            if (Parental.enabled() && !Parental.unlocked()) {
-                var hidden = {};
-                Data.movies.forEach(function (m) { if (Parental.catProtected('movie', m.cat)) hidden['movie:' + m.id] = true; });
-                Data.series.forEach(function (x) { if (Parental.catProtected('series', x.cat)) hidden['series:' + x.id] = true; });
-                list = list.filter(function (e) { return !hidden[e.key]; });
+            if (Parental.enabled() && !Parental.unlocked() && list.length) {
+                // Gesperrte Einträge ausblenden. Früher wurde dafür bei JEDEM Aufruf jeder Film und jede Serie geprüft –
+                // mit Kindersicherung kostete das beim Öffnen der Startseite und von Filme/Serien bis zu 0,8 s.
+                // Jetzt: nur die Einträge der Liste nachschlagen, Kategorien je Name einmal prüfen, Ergebnis merken.
+                var sig = Parental.sig() + '|' + list.map(function (e) { return e.key; }).join(',');
+                var hc = this._hid;
+                if (!hc || hc.sig !== sig || hc.mv !== Data.movies || hc.se !== Data.series || hc.ml !== Data.movies.length || hc.sl !== Data.series.length) {
+                    var needM = {}, needS = {}, nM = 0, nS = 0, hidden = {}, pc = {};
+                    list.forEach(function (e) {
+                        var k = String(e.key || ''), j = k.indexOf(':');
+                        if (k.slice(0, j) === 'movie') { needM[k.slice(j + 1)] = 1; nM++; } else if (k.slice(0, j) === 'series') { needS[k.slice(j + 1)] = 1; nS++; }
+                    });
+                    var prot = function (kind, cat) { var k = kind + '\u0001' + cat; if (!(k in pc)) pc[k] = Parental.catProtected(kind, cat); return pc[k]; };
+                    var i, m;
+                    if (nM) for (i = 0; i < Data.movies.length; i++) { m = Data.movies[i]; if (needM[m.id] === 1 && prot('movie', m.cat)) hidden['movie:' + m.id] = true; }
+                    if (nS) for (i = 0; i < Data.series.length; i++) { m = Data.series[i]; if (needS[m.id] === 1 && prot('series', m.cat)) hidden['series:' + m.id] = true; }
+                    hc = this._hid = { sig: sig, mv: Data.movies, se: Data.series, ml: Data.movies.length, sl: Data.series.length, hidden: hidden };
+                }
+                list = list.filter(function (e) { return !hc.hidden[e.key]; });
             }
             return list;
         },
