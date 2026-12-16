@@ -24,7 +24,7 @@ object LiveUpdate {
     const val CHANNEL = "live"
     /** Höchstes Live-Update, das in dieser APK schon fest eingebaut ist: ältere/gleiche Live-Fassungen nicht mehr verwenden
      *  (sonst würde eine alte heruntergeladene Oberfläche die neuere eingebaute überdecken). Bei jeder APK anpassen. */
-    const val BUILT_IN = 40
+    const val BUILT_IN = 82
     private const val BASE = "https://github.com/paypal199012-lgtm/ImperumTV-Android/releases/download/"
     private const val PREFS = "imptv_live"
 
