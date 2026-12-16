@@ -18842,10 +18842,11 @@
         var now = Date.now(), g = this.startGen;
         if (this._vwGen !== g) { this._vwGen = g; this._vwPos = pos; this._vwAt = now; this._vwArmed = false; return; }
         if (pos !== this._vwPos) { if (pos > this._vwPos) this._vwArmed = true; this._vwPos = pos; this._vwAt = now; return; }
-        if (!this._vwArmed || !this._vwAt || now - this._vwAt < 6000) return;
-        this._vwAt = 0; this._vwArmed = false;
+        // so schnell wie möglich, aber ohne Fehlalarm: doppelte Hänger-Zeit aus den Einstellungen, mindestens 2,5 s
+        if (!this._vwArmed || !this._vwAt || now - this._vwAt < Math.max(2500, 2 * (Settings.altWait || 1000))) return;
+        this._vwLast = this._vwAt; this._vwAt = 0; this._vwArmed = false;
         var it = this.item();
-        Report.player(it, 'VLC: Bild steht seit 6 s (Spielzeit läuft nicht weiter)');
+        Report.player(it, 'VLC: Bild steht (Spielzeit läuft seit ' + Math.round((now - (this._vwLast || now)) / 1000) + ' s nicht weiter)');
         if (this.tryAlt('Bild stand (VLC)')) return;
         // keine andere Fassung: denselben Sender neu öffnen (höchstens einmal pro Minute)
         if (now - (this._vwRestart || 0) > 60000) { this._vwRestart = now; toast(T("Sender wird neu geladen …")); this.start(); }
