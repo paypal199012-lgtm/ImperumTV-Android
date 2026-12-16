@@ -364,6 +364,20 @@ class MainActivity : Activity() {
         }
     }
 
+    /** VLC: Standbild genauso schnell melden wie beim eingebauten Player (gleiche Wartezeit „Hänger erkennen“) */
+    private var vlcFrozenSent = false
+    private var vlcFreezeFixes = 0
+    private var vlcFixAt = 0L
+    private fun checkFrozenVlc() {
+        if (!::vlc.isInitialized) return
+        val ms = vlc.frozenMs()
+        if (ms == 0L) { vlcFrozenSent = false; return }
+        if (ms > stallMs && !vlcFrozenSent) { vlcFrozenSent = true; emit("frozen", null) }
+        // Kein Ersatzsender hat übernommen: nach 8 s denselben Sender neu öffnen (höchstens 4× wie beim eingebauten Player)
+        if (ms > 8_000 && vlcFreezeFixes < 4) { vlcFreezeFixes++; vlcFixAt = System.currentTimeMillis(); vlcFrozenSent = false; vlc.reopenFrozen() }
+        if (ms == 0L && vlcFreezeFixes > 0 && System.currentTimeMillis() - vlcFixAt > 90_000) vlcFreezeFixes = 0
+    }
+
     private fun checkFrozen() {
         if (!player.isPlaying || player.videoFormat == null) { frozenSince = System.currentTimeMillis(); return }
         val tunnelOn = tunnelWanted() && !tunnelOffNow
@@ -433,6 +447,8 @@ class MainActivity : Activity() {
                 try { checkTunnel() } catch (e: Throwable) { }
                 try { checkBlank() } catch (e: Throwable) { }
                 try { checkFrozen() } catch (e: Throwable) { }
+            } else {
+                try { checkFrozenVlc() } catch (e: Throwable) { }
             }
             updateCache()
             if (!sendTime) {

@@ -35,6 +35,9 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
     private var buffering = false
     private var reconnects = 0
     private var playingSince = 0L
+    // Standbild-Erkennung wie beim eingebauten Player: gezeigte Bilder zählen
+    private var shownLast = -1
+    private var shownSince = 0L
     private var scale = "fit"
     /** Film ab dieser Stelle starten (Sekunden), z. B. nach dem Wechsel vom eingebauten Player */
     private var startAt = 0.0
@@ -109,6 +112,16 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
         }
     }
 
+    /** Bild steht (kein Ersatzsender gefunden): denselben Sender neu öffnen – wie beim eingebauten Player nach 8 s */
+    fun reopenFrozen() {
+        if (!active || url.isEmpty()) return
+        emit("stall", "VLC: Bild stand still – Sender automatisch neu geöffnet")
+        shownLast = -1
+        shownSince = System.currentTimeMillis()
+        setBuffering(true)
+        handler.post { if (active) play(url) }
+    }
+
     /** Live-Sender bricht ab (Server schließt die Verbindung): ohne Rückfrage neu verbinden */
     private fun reconnect() {
         // Lief der Sender eine Weile, zählt ein Abbruch wieder als erster
@@ -146,6 +159,8 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
         readySent = false
         buffering = false
         reconnects = 0
+        shownLast = -1
+        shownSince = System.currentTimeMillis()
         active = true
         try { wifiLock?.acquire() } catch (e: Throwable) { }
         layout?.visibility = View.VISIBLE
@@ -185,6 +200,19 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
     }
 
     fun playingNow(): Boolean = active && mp?.isPlaying == true
+
+    /** Wie lange (ms) schon kein neues Bild mehr gezeigt wurde – 0, solange es nichts zu messen gibt
+     *  (lädt, pausiert, oder die Zahl der gezeigten Bilder ist auf diesem Gerät unbekannt) */
+    fun frozenMs(): Long {
+        val now = System.currentTimeMillis()
+        if (!active || buffering || mp?.isPlaying != true) { shownSince = now; return 0L }
+        val p = mp ?: return 0L
+        val m = p.media ?: return 0L
+        val n = try { m.stats?.displayedPictures ?: -1 } catch (e: Throwable) { -1 } finally { m.release() }
+        if (n <= 0) { shownSince = now; return 0L }              // Zähler (noch) nicht da: nicht raten
+        if (n != shownLast) { shownLast = n; shownSince = now; return 0L }
+        return now - shownSince
+    }
 
     /** Echte Bildgröße: [Breite, Höhe, Bilder/s × 100] – leer, solange unbekannt */
     fun videoInfo(): IntArray {
