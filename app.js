@@ -11037,63 +11037,103 @@
         sigOf: function (p) { return p.langs.join('+') + '|' + p.q + '|' + (p.d3 ? 1 : 0) + '|' + (p.src || ''); },
         /** Gruppen bilden (einmal je Liste): Film-ID → { n, items, p } – nur Filme, die es mehrfach gibt */
         _c: {},     // je Art (movie/series): { all, len, map }
+        _jobs: {},
         groups: function (all) {
             if (!all || !all.length) return {};
             var type = (all[0] && all[0].type) === 'series' ? 'series' : 'movie', c = this._c[type];
             if (c && c.all === all && c.len === all.length) return c.map;
-            var t0 = Date.now(), byKey = {}, map = {}, num = 0, i, j;
-            this.learn(all);
-            for (i = 0; i < all.length; i++) {
-                var m = all[i];
-                if (!m || m.type !== type) continue;
-                var p = this.parseC(m);
-                if (!p.key) continue;
-                var k = p.key + '|' + (p.year || '');
-                (byKey[k] || (byKey[k] = [])).push({ m: m, p: p });
-            }
-            // Doppeltitel: „Eiserne Wildnis: Heart of the Beast (2026)“ zu „Heart of the Beast (2026)“ (nur mit gleichem Jahr)
-            var moved = {};
-            for (var ka in byKey) {
-                if (!byKey.hasOwnProperty(ka) || moved[ka] || /\|$/.test(ka)) continue;
-                var arrA = byKey[ka], yr = ka.slice(ka.lastIndexOf('|'));
-                for (i = 0; i < arrA.length; i++) {
-                    var alts = arrA[i].p.alt;
-                    if (!alts) continue;
-                    for (j = 0; j < alts.length; j++) {
-                        var kb = alts[j] + yr;
-                        if (kb !== ka && byKey[kb] && !moved[kb]) {
-                            byKey[kb] = byKey[kb].concat(arrA); moved[ka] = 1; delete byKey[ka]; break;
+            var job = (this._jobs[type] && this._jobs[type].all === all && this._jobs[type].len === all.length) ? this._jobs[type] : this.groupJob(all);
+            while (!job.step(1e9)) { /* alles am Stück */ }
+            return this._c[type].map;
+        },
+        /** Gruppen im Hintergrund in kurzen Zeitstücken bilden (große Listen: 100.000+ Titel blockierten sonst Sekunden) */
+        groupsSoon: function (all, done) {
+            if (!all || !all.length) { if (done) done(); return; }
+            var type = (all[0] && all[0].type) === 'series' ? 'series' : 'movie', c = this._c[type], self = this;
+            if (c && c.all === all && c.len === all.length) { if (done) done(); return; }
+            var job = (this._jobs[type] && this._jobs[type].all === all && this._jobs[type].len === all.length) ? this._jobs[type] : this.groupJob(all);
+            (function go() {
+                if (self._jobs[type] !== job && !job.fin) { if (done) done(); return; }       // abgelöst
+                var busyNow = Date.now() - (Nav.userAt || 0) < 1500, full = Lite.tier() === 'full';
+                if (job.step(busyNow ? (full ? 12 : 6) : (full ? 40 : 20))) { if (done) done(); return; }
+                setTimeout(go, Date.now() - (Nav.userAt || 0) < 1000 ? 150 : 16);
+            })();
+        },
+        /** Arbeitsplan für groups(): mehrere Durchgänge, jeder lässt sich nach einem Zeitstück unterbrechen */
+        groupJob: function (all) {
+            var self = this, type = (all[0] && all[0].type) === 'series' ? 'series' : 'movie';
+            var t0 = Date.now(), byKey = {}, map = {}, num = 0, phase = 0, i = 0, keys = null, moved = {}, withYear = {};
+            var job = { all: all, len: all.length, fin: false };
+            job.step = function (budget) {
+                var tS = Date.now(), n = 0, j;
+                var over = function () { return (++n & 63) === 0 && Date.now() - tS > budget; };
+                if (phase === 0) { self.learn(all); phase = 1; i = 0; }
+                if (phase === 1) {
+                    for (; i < all.length; i++) {
+                        var m = all[i];
+                        if (m && m.type === type) {
+                            var p = self.parseC(m);
+                            if (p.key) { var k = p.key + '|' + (p.year || ''); (byKey[k] || (byKey[k] = [])).push({ m: m, p: p }); }
                         }
+                        if (over()) { i++; return false; }
                     }
-                    if (moved[ka]) break;
+                    phase = 2; keys = Object.keys(byKey); i = 0;
                 }
-            }
-            // ohne Jahr („TOP - Film“) zu der einzigen Fassung mit Jahr („4K-TOP - Film (2015)“)
-            var withYear = {};
-            for (var ky in byKey) if (byKey.hasOwnProperty(ky) && !/\|$/.test(ky)) { var tk = ky.slice(0, ky.lastIndexOf('|')); (withYear[tk] || (withYear[tk] = [])).push(ky); }
-            for (var kn in byKey) {
-                if (!byKey.hasOwnProperty(kn) || !/\|$/.test(kn)) continue;
-                var wy = withYear[kn.slice(0, -1)];
-                if (wy && wy.length === 1) { byKey[wy[0]] = byKey[wy[0]].concat(byKey[kn]); delete byKey[kn]; }
-            }
-            for (var k2 in byKey) {
-                if (!byKey.hasOwnProperty(k2)) continue;
-                var arr = byKey[k2];
-                if (arr.length < 2) continue;
-                var noYear = /\|$/.test(k2), ids = {}, sigs = {}, g = { n: type.charAt(0) + (++num), items: [], p: [] }, loose = [];
-                for (j = 0; j < arr.length; j++) {
-                    var e = arr[j], sg = this.sigOf(e.p);
-                    if (ids[e.m.id]) { map[e.m.id] = g; continue; }          // derselbe Stream doppelt in der Liste
-                    // ohne Jahr und ohne Unterschied: lieber zwei verschiedene Filme gleichen Namens
-                    if (noYear && sigs[sg]) { loose.push(e); continue; }
-                    ids[e.m.id] = 1; sigs[sg] = 1;
-                    g.items.push(e.m); g.p.push(e.p);
+                // Doppeltitel: „Eiserne Wildnis: Heart of the Beast (2026)“ zu „Heart of the Beast (2026)“ (nur mit gleichem Jahr)
+                if (phase === 2) {
+                    for (; i < keys.length; i++) {
+                        var ka = keys[i];
+                        if (!byKey.hasOwnProperty(ka) || moved[ka] || /\|$/.test(ka)) { if (over()) { i++; return false; } continue; }
+                        var arrA = byKey[ka], yr = ka.slice(ka.lastIndexOf('|'));
+                        for (var a = 0; a < arrA.length; a++) {
+                            var alts = arrA[a].p.alt;
+                            if (!alts) continue;
+                            for (j = 0; j < alts.length; j++) {
+                                var kb = alts[j] + yr;
+                                if (kb !== ka && byKey[kb] && !moved[kb]) {
+                                    byKey[kb] = byKey[kb].concat(arrA); moved[ka] = 1; delete byKey[ka]; break;
+                                }
+                            }
+                            if (moved[ka]) break;
+                        }
+                        if (over()) { i++; return false; }
+                    }
+                    phase = 3;
                 }
-                if (g.items.length < 2) continue;
-                for (j = 0; j < g.items.length; j++) map[g.items[j].id] = g;
-            }
-            this._c[type] = { all: all, len: all.length, map: map }; this.took = Date.now() - t0;
-            return map;
+                // ohne Jahr („TOP - Film“) zu der einzigen Fassung mit Jahr („4K-TOP - Film (2015)“)
+                if (phase === 3) {
+                    for (var ky in byKey) if (byKey.hasOwnProperty(ky) && !/\|$/.test(ky)) { var tk = ky.slice(0, ky.lastIndexOf('|')); (withYear[tk] || (withYear[tk] = [])).push(ky); }
+                    for (var kn in byKey) {
+                        if (!byKey.hasOwnProperty(kn) || !/\|$/.test(kn)) continue;
+                        var wy = withYear[kn.slice(0, -1)];
+                        if (wy && wy.length === 1) { byKey[wy[0]] = byKey[wy[0]].concat(byKey[kn]); delete byKey[kn]; }
+                    }
+                    phase = 4; keys = Object.keys(byKey); i = 0;
+                    if (Date.now() - tS > budget) return false;
+                }
+                if (phase === 4) {
+                    for (; i < keys.length; i++) {
+                        var k2 = keys[i], arr = byKey[k2];
+                        if (!arr || arr.length < 2) { if (over()) { i++; return false; } continue; }
+                        var noYear = /\|$/.test(k2), ids = {}, sigs = {}, g = { n: type.charAt(0) + (++num), items: [], p: [] };
+                        for (j = 0; j < arr.length; j++) {
+                            var e = arr[j], sg = self.sigOf(e.p);
+                            if (ids[e.m.id]) { map[e.m.id] = g; continue; }          // derselbe Stream doppelt in der Liste
+                            // ohne Jahr und ohne Unterschied: lieber zwei verschiedene Filme gleichen Namens
+                            if (noYear && sigs[sg]) continue;
+                            ids[e.m.id] = 1; sigs[sg] = 1;
+                            g.items.push(e.m); g.p.push(e.p);
+                        }
+                        if (g.items.length >= 2) for (j = 0; j < g.items.length; j++) map[g.items[j].id] = g;
+                        if (over()) { i++; return false; }
+                    }
+                }
+                self._c[type] = { all: all, len: all.length, map: map }; self.took = Date.now() - t0;
+                job.fin = true; if (self._jobs[type] === job) self._jobs[type] = null;
+                return true;
+            };
+            this._jobs[type] = job;
+            return job;
         },
         listOf: function (type) { return type === 'series' ? Data.series : type === 'movie' ? Data.movies : null; },
         of: function (item) {
@@ -11383,6 +11423,33 @@
         return idx.map(function (i) { return GENRE_MARK + GENRE_NAMES[i]; });
     };
     /** Wie viele Filme/Serien in jeder Kategorie stecken (ein Durchlauf über alle Einträge) */
+    /** Zahlen der Kategorien im Hintergrund in kurzen Stücken vorrechnen (gleiches Ergebnis wie catCounts) */
+    MoviesScreen.prototype.catCountsSoon = function (done) {
+        var self = this, items = this.items(), all = this.allItems(), sh = this.sh(), dm = Dups.mode(), c = sh.cc;
+        if (c && c.all === all && c.len === items.length && c.dm === dm) { if (done) done(); return; }
+        var per = {}, year = 0, ids = {}, uniq = 0, gseen = {}, cseen = {}, thisYear = new Date(Date.now()).getFullYear(), i = 0;
+        var gm = Dups.on() ? Dups.groups(all) : null;
+        (function step() {
+            if (self.allItems() !== all) { if (done) done(); return; }                 // Liste hat sich geändert
+            var busyNow = Date.now() - (Nav.userAt || 0) < 1500, full = Lite.tier() === 'full';
+            var t0 = Date.now(), budget = busyNow ? (full ? 12 : 6) : (full ? 40 : 20);
+            for (; i < items.length; i++) {
+                var m = items[i], g = gm ? gm[m.id] : null;
+                ids[m.id] = 1;
+                if (g) {
+                    if (m.cat) { var ck = g.n + '\u0001' + m.cat; if (!cseen[ck]) { cseen[ck] = 1; per[m.cat] = (per[m.cat] || 0) + 1; } }
+                    if (gseen[g.n]) { if ((i & 63) === 63 && Date.now() - t0 > budget) { i++; break; } continue; }
+                    gseen[g.n] = 1;
+                } else if (m.cat) per[m.cat] = (per[m.cat] || 0) + 1;
+                uniq++;
+                if (m.year === thisYear) year++;
+                if ((i & 63) === 63 && Date.now() - t0 > budget) { i++; break; }
+            }
+            if (i < items.length) { setTimeout(step, Date.now() - (Nav.userAt || 0) < 1000 ? 150 : 16); return; }
+            sh.cc = { all: all, len: items.length, per: per, year: year, ids: ids, uniq: uniq, dm: dm };
+            if (done) done();
+        })();
+    };
     MoviesScreen.prototype.catCounts = function () {
         var items = this.items(), all = this.allItems(), fav = this.favType(), sh = this.sh(), c = sh.cc;
         // Zählen nur, wenn sich die Liste geändert hat (bei zehntausenden Filmen spürbar)
@@ -11491,13 +11558,28 @@
                         }
                     } catch (e) { /* dieser Eintrag übersprungen */ }
                     if (i < list.length) { setTimeout(step, Date.now() - (Nav.userAt || 0) < 1000 ? 150 : 16); return; }
-                    whenQuiet(function () {
-                        if ((k === 'movies' ? Data.movies : Data.series) === list && !(Nav.top() instanceof MoviesScreen)) {
-                            self.done[k] = list; self.doneSig[k] = sig;
-                            self.run(k);
-                        }
-                        if (done) done();
-                    }, 0, 300, 5000);
+                    // doppelte Fassungen gruppieren – auch in kurzen Stücken (bei 100.000+ Titeln sonst Sekunden am Stück)
+                    var fin = function () {
+                        whenQuiet(function () {
+                            if ((k === 'movies' ? Data.movies : Data.series) === list && !(Nav.top() instanceof MoviesScreen)) {
+                                // Zahlen vorher in kurzen Stücken rechnen – danach ist der Rest (run) nur noch kurz
+                                var pre = null;
+                                try { pre = new MoviesScreen(k); pre.openAt = 0; } catch (eP) { pre = null; }
+                                var last = function () {
+                                    if ((k === 'movies' ? Data.movies : Data.series) === list && !(Nav.top() instanceof MoviesScreen)) {
+                                        self.done[k] = list; self.doneSig[k] = sig;
+                                        self.run(k);
+                                    }
+                                    if (done) done();
+                                };
+                                if (pre) { try { pre.catCountsSoon(function () { whenQuiet(last, 0, 1500, 60000); }); } catch (eC) { last(); } }
+                                else last();
+                                return;
+                            }
+                            if (done) done();
+                        }, 0, 1500, 60000);                        // Rest erst, wenn 1,5 s niemand drückt
+                    };
+                    if (dup) Dups.groupsSoon(list, fin); else fin();
                 })();
             })();
         },
