@@ -10233,9 +10233,12 @@
                 var z2 = m[7] ? this.ZONE[m[7].toLowerCase()] : undefined;
                 return z2 !== undefined ? Date.UTC(+m[3], mon, d, hh, mm) - z2 * 3600000 : new Date(+m[3], mon, d, hh, mm).getTime();
             }
+            // „13.12. 20:30“, „Sa., 13.12. | 20:30 Uhr“ (deutsch, ohne Jahr – z. B. DAZN)
+            var dm = /(?:^|[^\d.])(\d{1,2})\.(\d{1,2})\.(?!\d)\s*(?:\||,|-|um)?\s*(\d{1,2})[:.](\d{2})(?!\d)/.exec(n);
             // „Sat 07 Nov 20:15 CET“
-            m = /\b(\d{1,2})\s+([a-zäö]{3})[a-z]*\.?\s+(\d{1,2})[:.](\d{2})(?:\s*([ap]m))?(?:\s+([a-z]{2,4})\b)?/i.exec(n);
-            if (m) { d = +m[1]; mon = this.MON[m[2].toLowerCase()]; hh = +m[3]; mm = +m[4]; }
+            m = dm ? null : /\b(\d{1,2})\s+([a-zäö]{3})[a-z]*\.?\s+(\d{1,2})[:.](\d{2})(?:\s*([ap]m))?(?:\s+([a-z]{2,4})\b)?/i.exec(n);
+            if (dm) { d = +dm[1]; mon = +dm[2] - 1; hh = +dm[3]; mm = +dm[4]; m = [dm[0], '', '', '', '', '', '']; if (mon < 0 || mon > 11) return 0; }
+            else if (m) { d = +m[1]; mon = this.MON[m[2].toLowerCase()]; hh = +m[3]; mm = +m[4]; }
             else {
                 // „@ Nov 7 8:25 PM“
                 m = /\b([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{1,2})[:.](\d{2})(?:\s*([ap]m))?(?:\s+([a-z]{2,4})\b)?/i.exec(n);
