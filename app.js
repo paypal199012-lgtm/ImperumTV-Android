@@ -15469,7 +15469,12 @@
             for (var i = 0; i < ls.length; i++) if (ls[i].scrollHeight > ls[i].clientHeight + 2) return true;
             return false;
         }
-        function fit() { if (overflows()) { box.classList.add('dense'); if (overflows()) box.classList.add('dense2'); } }
+        function fit() {
+            if (overflows()) { box.classList.add('dense'); if (overflows()) box.classList.add('dense2'); }
+            // Immer noch zu lang (viele Einträge): diese Karte scrollt in sich, statt über die Knöpfe unten zu ragen
+            var ls = box.querySelectorAll('.set6-list');
+            for (var i = 0; i < ls.length; i++) if (ls[i].scrollHeight > ls[i].clientHeight + 2) ls[i].classList.add('vscroll', 'set6-scroll');
+        }
         // Nachmessen erst, wenn der Übergang vorbei ist – verschobene Zeilen sähen sonst aus wie „passt nicht“ (Zeilen wurden unnötig flach)
         function later(n) {
             if (!document.body.contains(box)) return;

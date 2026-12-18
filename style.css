@@ -2556,3 +2556,5 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 /* ---------- Hinweis „Gerät ist langsam“ ---------- */
 .rs-text { font-size: 27px; line-height: 40px; color: #e8e4da; margin: 14px 0 6px; }
 .rs-text b { color: #f4dc9e; }
+/* Einstellungen: zu lange Karte scrollt in sich (Rest erscheint beim Herunterblättern) */
+.set6-list.set6-scroll { overflow: hidden; }
