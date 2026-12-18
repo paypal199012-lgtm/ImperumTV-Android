@@ -5863,6 +5863,8 @@
                 o = old[i]; n = list[i];
                 for (var f in n) if (n.hasOwnProperty(f) && f.charAt(0) !== '_' && o[f] !== n[f]) o[f] = n[f];
             }
+            // Zusammenfassen merkt sich den angezeigten Namen (_mname) – sonst stünde nach „Aktualisieren“ weiter das alte Spiel da
+            try { var ren = []; for (d = 0; d < diff.length; d++) ren.push(old[diff[d]]); Merge.renamed(ren); } catch (eR) { /* nur Anzeige */ }
             try { if (Api.acc) ListCache.saveSoon(Api.acc); } catch (eS) { /* egal */ }
             return true;
         },
@@ -9782,6 +9784,22 @@
             this[slot] = { of: Data.channels, key: gkey, res: res0, st: st0, at: Date.now() };
             this.applied = this[slot]; this.gen = (this.gen || 0) + 1;
             return res0;
+        },
+        /** Sender wurden umbenannt (Event-Sender, neues Spiel im Namen): gemerkten Anzeigenamen der Einzelsender erneuern */
+        renamed: function (chans) {
+            if (!chans || !chans.length) return;
+            var set = [], i, k, c;
+            for (i = 0; i < chans.length; i++) {
+                c = chans[i];
+                if (c._mv && c._mv.length <= 1) { c._mname = this.cleanName(c); c._ren = 1; set.push(c); }
+            }
+            if (!set.length) return;
+            var slots = ['_g', '_gBig'];
+            for (k = 0; k < slots.length; k++) {
+                var g = this[slots[k]]; if (!g || !g.res) continue;
+                for (i = 0; i < g.res.length; i++) if (g.res[i]._ren) g.st[i][2] = g.res[i]._mname;
+            }
+            for (i = 0; i < set.length; i++) delete set[i]._ren;
         },
         /** Bereinigter Name einer Variante (ohne Qualität, Länderkürzel, „Backup“ …) – einmal berechnet und am Sender gemerkt */
         cleanName: function (c) {
