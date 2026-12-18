@@ -5034,6 +5034,8 @@
         sync: function (force) {
             try { EpgShift.load(); setTimeout(function () { EpgShift.detect(false); }, 30000); } catch (eS) { /* egal */ }
             if (!this.native() || !Api.acc || Api.acc.demo || !Data.channels.length || safeMode()) return;
+            // „Aktualisieren“ gedrückt: Programm auch frisch holen (Event-Sender wie DAZN PPV tragen das Spiel oft nur im Programm)
+            if (this.forceNext) { force = true; this.forceNext = false; }
             if (Quiet.on && !force) { Quiet.pendingEpg = true; return; }      // Vollbild läuft: später laden
             var info = this.info(), key = this.accountKey();
             this.valid = info.account === key && info.loaded > 0;
@@ -9345,6 +9347,7 @@
     function reloadAll() {
         var acc = Api.acc || Storage.get('account', null);
         if (!acc) return;
+        Epg.forceNext = true;
         syncAll(acc, T("Liste wird aktualisiert …"), function () {
             Nav.replace(new HomeScreen());
         }, function (e) {
