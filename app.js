@@ -11720,14 +11720,15 @@
         return items.filter(function (m) { return m.cat === cat; });
     };
     MoviesScreen.prototype.render = function (root) {
+        var tm = { t: Date.now(), parts: [] };                  // Zeiten für den Fehlerbericht (ab der ersten Zeile)
+        function lap(name) { var n = Date.now(); tm.parts.push(name + ' ' + (n - tm.t) + ' ms'); tm.t = n; }
         if (this.kind === 'movies') setTimeout(function () { try { Similar.build(); } catch (eS) { /* egal */ } }, 1500);   // Verzeichnis für „Mehr davon“ (nur Filme) schon vorbereiten
         var self = this;
         var title = this.kind === 'movies' ? T("Filme") : T("Serien");
         var loaded = this.kind === 'movies' ? Data.moviesLoaded : Data.seriesLoaded;
-        var newEpCat = this.kind !== 'movies' && this.categories()[this.catIndex] === NEWEP_CAT;
+        var newEpCat = loaded && this.kind !== 'movies' && this.categories()[this.catIndex] === NEWEP_CAT;
         root.appendChild(topbar(title, newEpCat ? T("OK: Öffnen · OK lang: Entfernen / Favorit") : T("OK: Öffnen · OK lang: Favorit")));
-        var tm = { t: Date.now(), parts: [] };
-        function lap(name) { var n = Date.now(); tm.parts.push(name + ' ' + (n - tm.t) + ' ms'); tm.t = n; }
+        if (Date.now() - tm.t > 20) lap('Vorbereitung');
         if (!loaded) {
             this.waitedLoad = this.waitedLoad || Date.now();
             loader(true, Tf("{0} werden geladen …", [title]));
