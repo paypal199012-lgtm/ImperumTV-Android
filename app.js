@@ -15464,16 +15464,21 @@
 
         root.appendChild(box);
         // Alles ohne Scrollen zeigen: passt eine Karte nicht über die Knöpfe unten, Zeilen etwas flacher machen
+        // Gemessen an der Lage der Zeilen (offsetTop) – die Einblend-Bewegung verfälscht das nicht, deshalb geht es schon vor dem ersten Bild
+        function tooLong(l) {
+            var last = l.lastElementChild;
+            return !!last && l.clientHeight > 0 && last.offsetTop + last.offsetHeight > l.clientHeight + 2;
+        }
         function overflows() {
             var ls = box.querySelectorAll('.set6-list');
-            for (var i = 0; i < ls.length; i++) if (ls[i].scrollHeight > ls[i].clientHeight + 2) return true;
+            for (var i = 0; i < ls.length; i++) if (tooLong(ls[i])) return true;
             return false;
         }
         function fit() {
             if (overflows()) { box.classList.add('dense'); if (overflows()) box.classList.add('dense2'); }
             // Immer noch zu lang (viele Einträge): diese Karte scrollt in sich, statt über die Knöpfe unten zu ragen
             var ls = box.querySelectorAll('.set6-list');
-            for (var i = 0; i < ls.length; i++) if (ls[i].scrollHeight > ls[i].clientHeight + 2) ls[i].classList.add('vscroll', 'set6-scroll');
+            for (var i = 0; i < ls.length; i++) if (tooLong(ls[i])) ls[i].classList.add('vscroll', 'set6-scroll');
         }
         // Nachmessen erst, wenn der Übergang vorbei ist – verschobene Zeilen sähen sonst aus wie „passt nicht“ (Zeilen wurden unnötig flach)
         function later(n) {
@@ -15482,7 +15487,7 @@
             if (n < 8 && app && /anim-(in|back)/.test(app.className)) { setTimeout(function () { later(n + 1); }, 250); return; }
             fit();
         }
-        fit(); setTimeout(function () { later(0); }, 0);
+        fit(); requestAnimationFrame(fit); setTimeout(function () { later(0); }, 0);
         if (!this.focusKey) this.focusKey = 'set-format';
     };
 

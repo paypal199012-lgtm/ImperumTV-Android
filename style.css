@@ -1320,7 +1320,7 @@ body.video-mode.osd #clock { display: block; }
 .set6-stat.focused { background: rgba(217,176,102,.38); border-color: #f4dc9e; }
 .set6-cols { position: absolute; left: 0; right: 0; top: 188px; bottom: 120px; display: flex; margin: 0 -14px; align-items: flex-start; }
 .set6-card { flex: 1; min-width: 0; max-height: 100%; display: flex; flex-direction: column; margin: 0 14px; padding: 16px 16px 6px; border-radius: 20px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); box-sizing: border-box; }
-.set6-list { flex: 1; min-height: 0; }
+.set6-list { flex: 1; min-height: 0; position: relative; }
 .set6.dense .set6-card { padding-top: 12px; }
 .set6.dense .set6-head { margin-bottom: 8px; }
 .set6.dense .set-row { height: 52px; margin-bottom: 6px; }
@@ -2098,6 +2098,15 @@ body.lowfx:not(.oldstick):not(.lite) .poster.focused { -webkit-transform: scale(
 /* Filme, Serien, Einstellungen …: die übrigen sichtbaren Einträge kommen gemeinsam nach den ersten acht (vorher standen sie schon da, bevor die ersten hereinkamen) */
 #app.anim-in .poster:nth-child(n+9):nth-child(-n+24), #app.anim-in .row:nth-child(n+9):nth-child(-n+14), #app.anim-in .cat:nth-child(n+9):nth-child(-n+24), #app.anim-in .set-row:nth-child(n+9):nth-child(-n+14),
 #app.anim-in .episode:nth-child(n+9):nth-child(-n+14) { -webkit-animation: itemIn .38s cubic-bezier(.22,1,.36,1) .33s both; animation: itemIn .38s cubic-bezier(.22,1,.36,1) .33s both; }
+/* Einstellungen: alle Zeilen im selben ruhigen Fluss (die letzten kamen sonst spät für sich ins Bild) */
+#app.anim-in .set6 .set-row:nth-child(9) { -webkit-animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.11s both; animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.11s both; }
+#app.anim-in .set6 .set-row:nth-child(10) { -webkit-animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.12s both; animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.12s both; }
+#app.anim-in .set6 .set-row:nth-child(11) { -webkit-animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.13s both; animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.13s both; }
+#app.anim-in .set6 .set-row:nth-child(12) { -webkit-animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.14s both; animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.14s both; }
+#app.anim-in .set6 .set-row:nth-child(13) { -webkit-animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.15s both; animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.15s both; }
+#app.anim-in .set6 .set-row:nth-child(14) { -webkit-animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.16s both; animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.16s both; }
+#app.anim-in .set6 .set-row:nth-child(15) { -webkit-animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.17s both; animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.17s both; }
+#app.anim-in .set6 .set-row:nth-child(16) { -webkit-animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.18s both; animation: itemIn .23s cubic-bezier(.22,1,.36,1) 0.18s both; }
 body.oldstick #app.anim-in *, body.lite #app.anim-in * { -webkit-animation: none !important; animation: none !important; }
 
 
