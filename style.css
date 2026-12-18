@@ -2552,3 +2552,7 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 @-webkit-keyframes logoGlint1 { from { background-position: 160% 0; } to { background-position: -60% 0; } }
 @keyframes logoGlint1 { from { background-position: 160% 0; } to { background-position: -60% 0; } }
 .circle.focused::before { -webkit-animation: none; animation: none; opacity: 1; }
+
+/* ---------- Hinweis „Gerät ist langsam“ ---------- */
+.rs-text { font-size: 27px; line-height: 40px; color: #e8e4da; margin: 14px 0 6px; }
+.rs-text b { color: #f4dc9e; }
