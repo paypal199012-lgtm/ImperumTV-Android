@@ -10072,6 +10072,7 @@
                 if (Data.channels !== list) return;
                 self.liveData(list);
                 self.layout(0);
+                self.keepFresh();
             }, 0, 250, 4000);
         },
         liveData: function (list) {
@@ -10086,9 +10087,32 @@
                 var ls = new LiveScreen(0);
                 ls.filter();
                 Merge.counts(EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels))));
+                var cats = ls.categories(), LF = LiveScreen.fastCache(cats), fsg = LiveScreen.favSig();
+                // Zahlen je Kategorie schon jetzt (sonst zählt Live TV beim Öffnen – auf schwachen Geräten bis 1,5 s)
+                if (!LF.counts || LF.counts.sig !== fsg) { try { LiveScreen.countNow(cats, LF, fsg, RecentLive.list(), true); } catch (eC) { /* egal */ } }
                 // Live TV öffnet mit „Alle“: diese Liste (Trennzeilen → Überschriften) schon jetzt fertig machen
-                try { ls.buildList(LiveScreen.fastCache(ls.categories())); } catch (eB) { /* egal */ }
+                try { ls.buildList(LF); } catch (eB) { /* egal */ }
             } catch (e) { /* nur Vorbereitung */ }
+        },
+        /**
+         * Live TV frisch vorbereitet halten: Enden Events (alle paar Minuten) oder ändern sich Einstellungen, sind die
+         * gemerkten Zahlen/Listen ungültig – dann im Leerlauf neu vorbereiten statt erst beim nächsten Öffnen.
+         */
+        keepFresh: function () {
+            var self = this;
+            if (this._fresh) return;
+            this._fresh = setInterval(function () {
+                try {
+                    if (!Data.channels || !Data.channels.length || self._freshBusy) return;
+                    var top = Nav.top();
+                    if (!top || top instanceof LiveScreen || top instanceof PlayerScreen || watchingNow() || window.__imHidden) return;
+                    EventOver.apply(Data.channels);                          // prüft höchstens alle 5 Min., ob Events vorbei sind
+                    var ls = new LiveScreen(0), cats = ls.categories(), LF = LiveScreen.fastCache(cats);
+                    if (LF.counts && LF.counts.sig === LiveScreen.favSig() && LF.lists['c0:' + (cats[0] || '')]) return;      // alles noch gültig
+                    self._freshBusy = true;
+                    whenQuiet(function () { self._freshBusy = false; self.liveData(Data.channels); }, 0, 1500, 120000);
+                } catch (e) { self._freshBusy = false; }
+            }, 45000);
         },
         rep: function (n, fn) { var o = ''; for (var i = 0; i < n; i++) o += fn(i); return o; },
         /** Unsichtbare Probe-Stücke mit denselben Klassen und typischen Texten wie die echten Bildschirme */
@@ -10151,6 +10175,40 @@
             if (c && !seen[c.id]) { seen[c.id] = 1; n++; }
         }
         return n;
+    };
+    /** Kennung der Live-Favoriten (die Zahlen in der Kategorie-Spalte hängen daran) */
+    LiveScreen.favSig = function () {
+        var favSig = '';
+        for (var fk0 in Favs.set) if (Favs.set.hasOwnProperty(fk0) && fk0.indexOf('live:') === 0) favSig += fk0.slice(5) + ',';
+        return favSig;
+    };
+    /**
+     * Sender je Kategorie zählen (für die Zahlen in der Kategorie-Spalte) und am Merker LF ablegen.
+     * sync = true (Vorbereitung im Hintergrund): auch bei großen zusammengefassten Listen gleich fertig zählen.
+     */
+    LiveScreen.countNow = function (cats, LF, csig, rec, sync) {
+        var vis = EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels))), cnt = {}, favN = 0, allN = 0, late = false;
+        var favIds = null;
+        for (var fk in Favs.set) if (Favs.set.hasOwnProperty(fk) && fk.indexOf('live:') === 0) { if (!favIds) favIds = {}; favIds[fk.slice(5)] = 1; }
+        var ci;
+        if (Merge.on()) {
+            if (favIds) for (ci = 0; ci < vis.length; ci++) if (favIds[vis[ci].id] && !NameTidy.isSep(vis[ci].name)) favN++;
+            if (!sync && vis.length > 3000 && !Merge.countsReady(vis)) {
+                late = true;
+            } else { var mc = Merge.counts(vis); allN = mc.all; cnt = mc.cat; }
+        } else {
+            for (ci = 0; ci < vis.length; ci++) {
+                if (NameTidy.isSep(vis[ci].name)) continue;
+                allN++;
+                cnt[vis[ci].cat] = (cnt[vis[ci].cat] || 0) + 1;
+                if (vis[ci].cx) for (var cxi = 0; cxi < vis[ci].cx.length; cxi++) cnt[vis[ci].cx[cxi]] = (cnt[vis[ci].cx[cxi]] || 0) + 1;
+                if (favIds && favIds[vis[ci].id]) favN++;
+            }
+        }
+        var recentN = LiveScreen.recentN(LF, vis, rec);
+        var counts = cats.map(function (c, i) { return i === 1 ? favN : i === 2 ? recentN : late ? '' : i === 0 ? allN : (cnt[c] || 0); });
+        if (!late) LF.counts = { sig: csig, res: counts };
+        return { counts: counts, late: late, vis: vis };
     };
     LiveScreen.fastCache = function (cats) {
         var fsig = [Merge.on() ? 1 : 0, JSON.stringify(Merge.off()), JSON.stringify(Merge.pref()), EventOver.ver || 0,
@@ -10435,39 +10493,15 @@
         // Fertige Liste und Zahlen merken, solange sich nichts geändert hat: bei 50.000 Sendern ging das Öffnen
         // sonst jedes Mal alle Sender mehrfach durch (auf schwachen Sticks 1–2 s)
         var LF = LiveScreen.fastCache(cats);
-        var favSig = '', rec = RecentLive.list();
-        for (var fk0 in Favs.set) if (Favs.set.hasOwnProperty(fk0) && fk0.indexOf('live:') === 0) favSig += fk0.slice(5) + ',';
+        var favSig = LiveScreen.favSig(), rec = RecentLive.list();
         // Zahlen hängen nur an den Favoriten; „Zuletzt gesehen“ wird extra gezählt (nach jedem Schauen alle
         // 20.000 Sender neu zu zählen kostete auf schwachen Sticks bei jedem Öffnen von Live TV 0,2–0,5 s)
         var csig = favSig;
-        var counts, lateCounts = false;
+        var counts, lateCounts = false, vis = null;
         if (LF.counts && LF.counts.sig === csig) { counts = LF.counts.res.slice(); counts[2] = LiveScreen.recentN(LF, null, rec); }
         else {
-            // Anzahl Sender je Kategorie (ohne Trennzeilen)
-            var vis = EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels))), cnt = {}, favN = 0, allN = 0;
-            // Favoriten als Tabelle (statt je Sender einen Text zusammenzusetzen – bei 20.000 Sendern spürbar)
-            var favIds = null;
-            for (var fk in Favs.set) if (Favs.set.hasOwnProperty(fk) && fk.indexOf('live:') === 0) { if (!favIds) favIds = {}; favIds[fk.slice(5)] = 1; }
-            var ci;
-            if (Merge.on()) {
-                // zusammengefasst: Anzahlen kommen gemerkt aus Merge.counts – hier nur noch die Favoriten zählen
-                if (favIds) for (ci = 0; ci < vis.length; ci++) if (favIds[vis[ci].id] && !NameTidy.isSep(vis[ci].name)) favN++;
-                if (vis.length > 3000 && !Merge.countsReady(vis)) {
-                    // Große Liste, noch nicht gezählt (z. B. gleich nach dem Start): erst öffnen, Zahlen kommen gleich danach.
-                    // Auf schwachen Sticks dauerte das Zählen sonst mehrere Sekunden, bevor Live TV überhaupt erschien.
-                    lateCounts = true;
-                } else { var mc = Merge.counts(vis); allN = mc.all; cnt = mc.cat; }
-            } else {
-                for (ci = 0; ci < vis.length; ci++) {
-                    if (NameTidy.isSep(vis[ci].name)) continue;
-                    allN++;
-                    cnt[vis[ci].cat] = (cnt[vis[ci].cat] || 0) + 1;
-                    if (vis[ci].cx) for (var cxi = 0; cxi < vis[ci].cx.length; cxi++) cnt[vis[ci].cx[cxi]] = (cnt[vis[ci].cx[cxi]] || 0) + 1;
-                    if (favIds && favIds[vis[ci].id]) favN++;
-                }
-            }
-            var recentN = LiveScreen.recentN(LF, vis, rec);
-            counts = cats.map(function (c, i) { return i === 1 ? favN : i === 2 ? recentN : lateCounts ? '' : i === 0 ? allN : (cnt[c] || 0); });
+            var cr = LiveScreen.countNow(cats, LF, csig, rec, false);
+            counts = cr.counts; lateCounts = cr.late; vis = cr.vis;
             if (lateCounts) {
                 Merge.countsSoon(vis, function (mc2) {
                     if (Nav.top() !== self) return;
@@ -10480,7 +10514,6 @@
                     if (LiveScreen._fast === LF) LF.counts = { sig: csig, res: counts };
                 });
             }
-            if (!lateCounts) LF.counts = { sig: csig, res: counts };
         }
         var catLabels = cats.map(function (c, i) { return i === 0 ? T("☰  Alle") : i <= 2 ? c : NameTidy.cat(c); });
         lap(Tf("Zählen ({0})", [vis ? vis.length : T("gemerkt")]));
