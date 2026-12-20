@@ -13340,6 +13340,18 @@
             } catch (e) { return false; }
         },
         play: function (id, title) {
+            // Fire TV: normalen YouTube-Link öffnen – den versteht die YouTube-App dort und startet direkt das Video
+            // (den Spezial-Link vnd.youtube: nimmt sie an, öffnet aber nur ihre Startseite).
+            // Bleibt die App danach vorne (keine YouTube-App, nichts passiert), zeigt sie den Trailer selbst.
+            if (AB && AB.openUrl && Trailer.isFire()) {
+                try { AB.openUrl(Trailer.url(id)); } catch (eU) { /* dann unten selbst zeigen */ }
+                setTimeout(function () {
+                    if (document.hidden || window.__imHidden) return;           // YouTube ist aufgegangen
+                    if (Nav.top() instanceof TrailerScreen) return;
+                    Nav.push(new TrailerScreen(id, title));
+                }, 2500);
+                return;
+            }
             if (AB && AB.openYoutube && !Trailer.isFire()) {
                 try { if (AB.openYoutube(id)) return; } catch (e) { /* weiter unten */ }
             }
