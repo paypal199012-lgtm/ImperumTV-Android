@@ -2568,3 +2568,74 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 .rs-text b { color: #f4dc9e; }
 /* Einstellungen: zu lange Karte scrollt in sich (Rest erscheint beim Herunterblättern) */
 .set6-list.set6-scroll { overflow: hidden; }
+
+/* ---------- Fenster im einheitlichen Stil (Symbol im Goldkreis, feine Goldlinie oben, runde Ecken) ---------- */
+#modal { background: rgba(6,5,4,.66); }
+.modal-box { border-radius: 26px; border: 1px solid rgba(244,220,158,.24); background: linear-gradient(180deg, #2a261e, #181613); box-shadow: 0 30px 80px rgba(0,0,0,.7), inset 0 1px 0 rgba(244,220,158,.22); overflow: hidden; }
+.modal-box::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, rgba(244,220,158,0), #f4dc9e 30%, #d9b066 70%, rgba(217,176,102,0)); pointer-events: none; }
+.modal-list .modal-box, .kbd-box { overflow: visible; }
+.modal-ic { width: 76px; height: 76px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 40px; line-height: 1; color: #f4dc9e; margin-bottom: 16px;
+    background: radial-gradient(circle at 35% 30%, rgba(248,230,180,.35), rgba(217,176,102,.12)); border: 1px solid rgba(244,220,158,.45); }
+.wn-ic { border-radius: 50%; background: rgba(244,220,158,.12); border: 1px solid rgba(244,220,158,.35); }
+#modal .modal-text { color: #d9b066; }
+
+/* Knöpfe mit Symbol, zweiter Zeile und Häkchen (Schlaf-Timer, Sortieren, Hilfe …) */
+.button.btn-rich { position: relative; display: inline-flex; align-items: center; text-align: left; vertical-align: top; }
+.btn-ic { flex: 0 0 auto; width: 52px; height: 52px; border-radius: 14px; margin-right: 18px; display: flex; align-items: center; justify-content: center; font-size: 26px; background: rgba(255,255,255,.08); }
+.button.primary .btn-ic, .button.focused .btn-ic { background: rgba(26,20,8,.16); }
+.btn-tx { flex: 1; min-width: 0; }
+.btn-t { display: block; }
+.btn-sub { display: block; font-size: .72em; font-weight: 600; opacity: .72; margin-top: 3px; white-space: normal; }
+.btn-tick { flex: 0 0 auto; margin-left: 18px; font-size: 1.15em; font-weight: 900; }
+.btn-badge { position: absolute; right: 14px; top: 12px; min-width: 32px; height: 32px; padding: 0 8px; box-sizing: border-box; border-radius: 16px; background: #e5484d; color: #fff; font-size: 18px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+
+/* Schlaf-Timer: Dauer groß, Uhrzeit darunter */
+.mb-sleep .modal-buttons .button.btn-rich { text-align: center; justify-content: center; min-width: 150px; }
+
+/* „Schaust du noch?“: Countdown-Ring oben rechts */
+.mb-still .modal-text { padding-right: 150px; }
+.still-ring { position: absolute; right: 44px; top: 44px; width: 116px; height: 116px; }
+.still-ring svg { width: 116px; height: 116px; -webkit-transform: rotate(-90deg); transform: rotate(-90deg); }
+.still-ring .sr-p { stroke: #f4dc9e; }
+.still-ring b { position: absolute; left: 0; top: 0; width: 116px; height: 116px; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 800; color: #f4dc9e; }
+.still-ring small { position: absolute; left: -20px; right: -20px; top: 124px; text-align: center; font-size: 17px; color: rgba(255,255,255,.55); }
+
+/* Eigene Farbe: Farbthemen als Startpunkt */
+.tc-pre { padding: 18px 24px 16px; margin-bottom: 18px; border-radius: 18px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
+.tc-pre-h { font-size: 22px; color: #a7a39a; margin-bottom: 12px; }
+.tc-pre-row { display: flex; gap: 6px; }
+.tc-pre-it { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0 8px; border-radius: 14px; border: 2px solid transparent; }
+.tc-pre-it.focused { background: rgba(217,176,102,.16); border-color: #f4dc9e; }
+.tc-pre-dot { width: 52px; height: 52px; border-radius: 50%; box-shadow: inset 0 2px 6px rgba(255,255,255,.3), 0 2px 8px rgba(0,0,0,.5); }
+.tc-pre-it.on .tc-pre-dot { outline: 3px solid #fff; outline-offset: 3px; }
+.tc-pre-n { font-size: 18px; color: #d8d3c8; white-space: nowrap; }
+
+/* Multi-View: Fenster-Wahl mit kleinem Raster-Bild */
+.mb-mv .modal-buttons .button.mv-opt { flex-direction: column; justify-content: center; align-items: center; width: 270px; padding: 22px 18px 18px; border-radius: 22px; text-align: center; }
+.mb-mv .mv-opt .btn-ic { width: auto; height: auto; margin: 0 0 14px; background: none; border-radius: 0; }
+.mv-g { display: grid; width: 190px; height: 107px; gap: 6px; grid-template-columns: 1fr 1fr; font-style: normal; }
+.mv-g4 { grid-template-rows: 1fr 1fr; }
+.mv-g b { display: block; border-radius: 7px; background: rgba(255,255,255,.2); }
+.button.primary .mv-g b, .button.focused .mv-g b { background: rgba(26,20,8,.3); }
+.button.primary .mv-g b:first-child, .button.focused .mv-g b:first-child { background: rgba(26,20,8,.65); }
+
+/* Hilfe: große Kacheln */
+.mb-help { width: 1240px; margin-left: -620px; }
+.mb-help .modal-buttons { display: flex; flex-wrap: wrap; }
+.mb-help .modal-buttons .button.hb-tile { flex: 1; flex-direction: column; align-items: flex-start; justify-content: flex-start; min-height: 230px; margin: 0 18px 18px 0; padding: 26px 26px 24px; border-radius: 22px; white-space: normal; box-sizing: border-box; }
+.mb-help .modal-buttons .button.hb-tile:nth-child(3) { margin-right: 0; }
+.mb-help .hb-tile .btn-ic { width: 64px; height: 64px; border-radius: 50%; margin: 0 0 18px; background: rgba(244,220,158,.16); }
+.mb-help .hb-tile .btn-sub { font-size: 21px; line-height: 1.35; margin-top: 8px; }
+.mb-help .modal-buttons .button.hb-close { flex: 0 0 100%; margin: 0; text-align: center; box-sizing: border-box; }
+.modal-foot { margin-top: 18px; font-size: 19px; color: rgba(255,255,255,.45); text-align: center; }
+
+/* Sortieren: Symbol links, zwei Zeilen, Häkchen rechts */
+.modal-list .modal-buttons .button.btn-rich { display: flex; }
+.modal-list .btn-ic svg { width: 28px; height: 28px; }
+
+/* Tastatur für Text: ⇧ und ?123 */
+.kbd-key.w2 { width: 148px; font-size: 28px; }
+.kbd-key.kbd-fn { background: rgba(217,176,102,.16); color: #f4dc9e; font-size: 26px; }
+.kbd-key.kbd-fn.on { background: #d9b066; color: #1a1408; }
+.kbd-key.kbd-fn.lock { box-shadow: inset 0 -5px 0 #1a1408; }
+.kbd-key.kbd-fn.focused { background: #f4dc9e; color: #1a1408; }
