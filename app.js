@@ -14861,6 +14861,8 @@
         return d.getTime() - fix;
     };
     EpgNowScreen.prototype.slots = function () {
+        // Ohne gespeichertes Programm (lädt noch / Anbieter ohne Programm): Programm kommt Sender für Sender vom Anbieter – nur „Jetzt“ und „Danach“
+        if (!(Epg.valid && Epg.native())) return [['now', T("Jetzt")], ['soon', T("Danach")]];
         var out = [['now', T("Jetzt")], ['soon', T("Gleich · nächste Stunde")]];
         if (Date.now() < this.at(20, 5)) out.push(['eve', T("Heute Abend · 20:15")]);
         out.push(['tom', T("Morgen · 20:15")]);
@@ -14892,11 +14894,11 @@
         side.appendChild(h('div', 'fb-head', T("Zeit")));
         slots.forEach(function (s) { chip('wls-' + s[0], s[1], self.slot === s[0], '', null, function () { go(s[0], self.catIndex, 'wls-' + s[0]); }); });
         side.appendChild(h('div', 'fb-head', T("Kategorien")));
-        var LF = LiveScreen.fastCache(cats), counts = LF.counts && LF.counts.sig === LiveScreen.favSig() ? LF.counts.res : null;
+        var LF = LiveScreen.fastCache ? LiveScreen.fastCache(cats) : null, counts = LF && LF.counts && LiveScreen.favSig && LF.counts.sig === LiveScreen.favSig() ? LF.counts.res : null;
         var kids = Profiles.isKids();
         cats.forEach(function (name, i) {
             if (i > 2 && kids && Parental.catProtected('live', name)) return;
-            chip('wlc-' + i, name, self.catIndex === i, '', counts ? counts[i] : null, function () {
+            chip('wlc-' + i, i > 2 ? NameTidy.cat(name) : name, self.catIndex === i, '', counts ? counts[i] : null, function () {
                 if (Parental.catLocked('live', name)) Parental.ask(Tf("PIN für „{0}“", [name]), function () { go(self.slot, i, 'wlc-' + i); });
                 else go(self.slot, i, 'wlc-' + i);
             });
@@ -14913,7 +14915,9 @@
     EpgNowScreen.prototype.fill = function (list) {
         var self = this, token = ++this.token, slot = this.slot;
         this.chs = this.filter().filter(function (c) { return !NameTidy.isSep(c.name); });
-        if (!Epg.valid || !Epg.native()) {
+        // Ohne gespeichertes Programm (oder solange es zum ersten Mal lädt): Zeile für Zeile beim Anbieter fragen
+        if (!Epg.native() || !Epg.valid) { this.fillApi(list); return; }
+        if (!Epg.valid) {
             list.appendChild(h('div', 'fb-note', (Epg.native() && Epg.info().busy) ? T("Programm wird geladen …") : T("Für diese Liste gibt es kein gespeichertes Programm.")));
             list.appendChild(h('div', 'wl-hint', T("Oben rechts: Ganzes Programm (Raster)")));
             if (!this.focusKey || this.focusKey === 'wls-now') this.focusKey = 'wl-grid';     // das Raster holt das Programm beim Anbieter
@@ -14958,6 +14962,16 @@
         var self = this, slot = this.slot, now = Date.now();
         this.rows = [];
         if (!found.length) {
+            // Gespeichertes Programm kennt diese Sender nicht (andere Kennungen beim Anbieter?): Zeile für Zeile beim Anbieter fragen
+            if (slot === 'now') {
+                try {
+                    var withId = this.chs.filter(function (c) { return c.epg; }).length, inf = Epg.info() || {};
+                    Report.send('diagnose', 'EPG „Was läuft“: im gespeicherten Programm nichts gefunden – frage beim Anbieter\nSender: ' + this.chs.length + ' · mit EPG-Kennung: ' + withId +
+                        ' · gespeichert: ' + (inf.loaded || 0) + ' Sender · geladen ' + (inf.at ? new Date(inf.at).toLocaleString('de-DE') : '–') + '\nBeispiel-Kennungen: ' + this.chs.filter(function (c) { return c.epg; }).slice(0, 3).map(function (c) { return c.epg; }).join(', '));
+                } catch (eR) { /* egal */ }
+                this.fillApi(list);
+                return;
+            }
             list.appendChild(h('div', 'fb-note', slot === 'soon' ? T("In der nächsten Stunde beginnt hier nichts Neues.") : T("Kein Programm für diese Sender.")));
             return;
         }
@@ -14999,10 +15013,86 @@
             if (Focus.cur === this._auto) { var tg = Focus.byKey(k) || Nav.loadUntil(k); if (tg) Focus.set(tg); }
         }
     };
+    /** Ohne gespeichertes Programm: alle Sender der Kategorie zeigen, das Programm je Zeile beim Anbieter holen, sobald sie sichtbar wird */
+    EpgNowScreen.prototype.fillApi = function (list) {
+        var self = this, slot = this.slot;
+        EpgQueue.clear();
+        if (!this.chs.length) { list.appendChild(h('div', 'fb-note', T("Keine Sender in dieser Kategorie."))); return; }
+        var obs = null;
+        if (window.IntersectionObserver) obs = new IntersectionObserver(function (en) {
+            en.forEach(function (e) { if (e.isIntersecting && e.target._load) { e.target._load(); obs.unobserve(e.target); } });
+        }, { root: list, rootMargin: '300px 0px' });
+        this.observer = obs;
+        this.rows = [];
+        var head = slot === 'now' ? Tf("Jetzt läuft · {0}", [fmtClock(new Date())]) : T("Danach");
+        var items = [{ head: head + '  ·  ' + this.chs.length }].concat(this.chs.map(function (c, i) { return { ch: c, idx: i, title: '', start: 0, end: 0, wait: true }; }));
+        batchRender(list, items, function (it, k) {
+            if (it.head) return h('div', 'fb-day', it.head);
+            var r = self.makeRow(it);
+            r.row._load = function () {
+                r.row._load = null;
+                EpgQueue.add(function () {
+                    return Data.shortEpg(it.ch.id).then(function (l) {
+                        var t = Date.now(), e = null;
+                        (l || []).forEach(function (x) {
+                            if (e) return;
+                            if (slot === 'now' ? (x.start <= t && (!x.end || x.end > t)) : x.start > t) e = x;
+                        });
+                        it.wait = false;
+                        if (e) { it.title = e.title; it.start = e.start; it.end = e.end; }
+                        else it.none = true;
+                        if (r.row.isConnected) { r.ti.textContent = it.none ? T("Kein Programm verfügbar") : it.title; r.tm.textContent = it.start ? fmtClock(new Date(it.start)) : '–'; self.addBar(r); self.paint(r); }
+                    });
+                });
+            };
+            if (obs) obs.observe(r.row); else if (k < 14) r.row._load();
+            var pf = r.row._onFocus;
+            r.row._onFocus = function () { if (pf) pf(); if (r.row._load) r.row._load(); };
+            return r.node;
+        }, 40, { pitch: 96 });
+    };
+    /** Eine Sendungs-Zeile (Uhrzeit · Logo und Sender · Titel · Stand · Knopf) */
+    EpgNowScreen.prototype.makeRow = function (it) {
+        var self = this, ch = it.ch;
+        var row = h('div', 'fb-row wl-row');
+        var tm = h('div', 'fb-time', it.start ? fmtClock(new Date(it.start)) : '–');
+        row.appendChild(tm);
+        var cw = h('div', 'wl-ch'), lg = h('span', 'wl-lg'), img = h('img');
+        if (ch.logo) LazyImg.set(img, logoUrl(ch.logo));
+        img.alt = ''; img.onerror = function () { img.style.visibility = 'hidden'; };
+        lg.appendChild(img); cw.appendChild(lg);
+        var nm = NameTidy.split(ch.name, ch.cat).name || ch.name;
+        cw.appendChild(h('span', 'wl-cn', nm + (Favs.has('live', ch.id) ? '  ★' : '')));
+        row.appendChild(cw);
+        var main = h('div', 'wl-main'), sub = h('div', 'wl-sub'), ti = h('div', 'wl-ti', it.wait ? T("Programm wird geladen …") : it.title);
+        main.appendChild(sub); main.appendChild(ti);
+        row.appendChild(main);
+        var st = h('div', 'wl-st'), act = h('div', 'wl-act');
+        row.appendChild(st); row.appendChild(act);
+        var r = { row: row, it: it, sub: sub, ti: ti, tm: tm, main: main, bar: null, st: st, act: act, nm: nm, rec: null };
+        this.addBar(r);
+        this.paint(r);
+        this.rows.push(r);
+        row._channel = ch;
+        r.node = focusable(row, 'wlr-' + ch.id + '-' + (it.start || 'x'), function () { self.open(r); }, 'fblist');
+        return r;
+    };
+    EpgNowScreen.prototype.addBar = function (r) {
+        var it = r.it, now = Date.now();
+        if (r.bar || !(it.start <= now && it.end > now && it.end > it.start)) return;
+        var pb = h('div', 'wl-bar'); r.bar = h('i'); pb.appendChild(r.bar); r.main.appendChild(pb);
+        r.row.classList.add('wl-on');
+    };
     /** Zeile beschriften (auch alle 30 s für Balken und „noch … Min“) */
     EpgNowScreen.prototype.paint = function (r) {
         var it = r.it, now = Date.now(), running = it.start <= now && (!it.end || it.end > now);
         var dur = it.end > it.start ? durText(it.end - it.start) : '';
+        if (it.wait || it.none || !it.start) {
+            r.sub.textContent = ''; r.st.className = 'wl-st'; r.st.textContent = '';
+            r.act.innerHTML = ''; r.act.className = 'wl-act';
+            r.act.appendChild(h('span', 'wl-ic', '▶')); r.act.appendChild(h('span', 'wl-al', T("Ansehen")));
+            return;
+        }
         if (running) {
             var left = it.end ? Math.max(0, Math.round((it.end - now) / 60000)) : 0;
             r.sub.textContent = it.end ? timeRange(it) + '  ·  ' + (left > 0 ? Tf("noch {0} Min", [left]) : T("endet gerade")) : '';
@@ -15036,7 +15126,7 @@
     };
     EpgNowScreen.prototype.open = function (r) {
         var self = this, it = r.it, ch = it.ch, now = Date.now();
-        var running = it.start <= now && (!it.end || it.end > now);
+        var running = !it.start || (it.start <= now && (!it.end || it.end > now));
         if (running) { this.watch(ch); return; }
         var buttons = [], bell = Remind.has(ch.id, it.start), p = { title: it.title, start: it.start, end: it.end };
         buttons.push({ label: bell ? T("🔔  Erinnerung löschen") : T("🔔  Erinnern"), primary: true, action: function () {
@@ -15068,7 +15158,7 @@
         }
         return false;
     };
-    EpgNowScreen.prototype.hide = function () { this.token++; clearInterval(this.timer); this.timer = null; };
+    EpgNowScreen.prototype.hide = function () { this.token++; clearInterval(this.timer); this.timer = null; EpgQueue.clear(); if (this.observer) { this.observer.disconnect(); this.observer = null; } };
 
     // =====================================================================
     // EPG-Raster: Sender untereinander, Sendungen als Balken über die Zeit
