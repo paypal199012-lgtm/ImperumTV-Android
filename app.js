@@ -8185,9 +8185,12 @@
                 last.appendChild(keySvg('bksp', 'w2', 'del', function () { input.value = input.value.slice(0, -1); st.manual = false; autoShift(); paint(); }));
                 last.appendChild(key('✕', 'w2', 'clear', function () { input.value = ''; st.manual = false; autoShift(); paint(); }));
             } else {
-                last.appendChild(key(T("Leerzeichen"), 'w5', 'space', function () { if (input.value && input.value.slice(-1) !== ' ') input.value += ' '; }));
+                // Suche: keine Groß/Klein-Taste (egal beim Suchen), aber „?123“ für Titel mit : ! ' usw.
+                symKey = key('?123', 'w2 kbd-fn', 'sym', function () { st.sym = !st.sym; paint(); });
+                last.appendChild(symKey);
+                last.appendChild(key(T("Leerzeichen"), 'w4', 'space', function () { if (input.value && input.value.slice(-1) !== ' ') input.value += ' '; }));
                 last.appendChild(key(T("←  Löschen"), 'w3', 'del', function () { input.value = input.value.slice(0, -1); }));
-                last.appendChild(key(T("✕  Leeren"), 'w3', 'clear', function () { input.value = ''; }));
+                last.appendChild(key(T("✕  Leeren"), 'w2', 'clear', function () { input.value = ''; }));
             }
             box.appendChild(last);
             autoShift(); paint();
