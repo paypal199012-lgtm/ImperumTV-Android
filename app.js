@@ -960,9 +960,14 @@
                     if (this.isValid(active)) remembered = active;
                 }
                 // EPG „Was läuft“: zurück nach links auf die gewählte Zeit (Jetzt, Gleich …)
-                if (bestZone === 'fbside' && !this.isValid(remembered)) {
-                    var wa = document.querySelector('#app .wl .fb-side .fb-chip.active');
-                    if (this.isValid(wa)) remembered = wa;
+                //   (auf den zuletzt markierten Eintrag links – auch wenn zwischendurch ein Fenster wie „Was ist neu“ offen war)
+                if (bestZone === 'fbside' && document.querySelector('#app .wl')) {
+                    var wt = Nav.top(), wk = wt && wt.sideKey ? this.byKey(wt.sideKey) : null;
+                    if (this.isValid(wk)) remembered = wk;
+                    else if (!this.isValid(remembered)) {
+                        var wa = document.querySelector('#app .wl .fb-side .fb-chip.active');
+                        if (this.isValid(wa)) remembered = wa;
+                    }
                 }
                 if (this.isValid(remembered)) best = remembered;
             }
@@ -14736,6 +14741,7 @@
 
     function EpgScreen(catIndex) { this.catIndex = catIndex || 0; this.list = []; }
     EpgScreen.prototype.categories = LiveScreen.prototype.categories;
+    EpgScreen.prototype.categoriesNow = LiveScreen.prototype.categoriesNow;
     EpgScreen.prototype.filter = LiveScreen.prototype.filter;
     EpgScreen.prototype.render = function (root) {
         var self = this;
@@ -14845,6 +14851,7 @@
         this.timer = null;
     }
     EpgNowScreen.prototype.categories = LiveScreen.prototype.categories;
+    EpgNowScreen.prototype.categoriesNow = LiveScreen.prototype.categoriesNow;
     EpgNowScreen.prototype.filter = LiveScreen.prototype.filter;
     /** Uhrzeit hh:mm heute (+ Tage) in ms – mit der Zeitzonen-Korrektur der App */
     EpgNowScreen.prototype.at = function (hh, mm, days) {
@@ -14873,6 +14880,7 @@
             var c = h('div', 'fb-chip fb-sp' + (cls ? ' ' + cls : '') + (active ? ' active' : ''));
             c.appendChild(h('span', 'fb-cn', label));
             if (n !== undefined && n !== null) c.appendChild(h('span', 'fb-cc', String(n)));
+            c._onFocus = function () { self.sideKey = key; };
             side.appendChild(focusable(c, key, act, 'fbside'));
         }
         function go(slot, ci, key) {
@@ -15153,6 +15161,7 @@
         });
     };
     EpgGridScreen.prototype.categories = LiveScreen.prototype.categories;
+    EpgGridScreen.prototype.categoriesNow = LiveScreen.prototype.categoriesNow;
     EpgGridScreen.prototype.filter = LiveScreen.prototype.filter;
 
     EpgGridScreen.prototype.render = function (root) {
