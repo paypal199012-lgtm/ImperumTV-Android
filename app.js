@@ -904,6 +904,14 @@
         moveNow: function (dir) {
             var cur = this.cur;
             if (!this.isValid(cur)) { this.first(); return false; }
+            // Fest vorgegebener Nachbar (z. B. Tastatur: unter „Y X“ liegt „?123“)
+            if (cur._nav && cur._nav[dir] && this.isValid(cur._nav[dir])) {
+                var tgt = cur._nav[dir];
+                if (dir === 'up' && cur._from && this.isValid(cur._from)) tgt = cur._from;   // ▲ zurück in die Spalte, aus der man kam
+                if (dir === 'down') tgt._from = cur;
+                this.set(tgt);
+                return true;
+            }
             if (dir === 'up' || dir === 'down') {
                 var q = this.quickNeighbor(cur, dir);
                 if (q) { this.set(q); return true; }
@@ -8123,7 +8131,7 @@
             opts = opts || {};
             var text = !!opts.text, self = this;
             var box = h('div', 'kbd' + (text ? ' kbd-text' : ''));
-            var keys = [], st = { shift: false, lock: false, sym: false, manual: false };
+            var keys = [], bottom = [], st = { shift: false, lock: false, sym: false, manual: false };
             var shiftKey = null, symKey = null;
             function changed() {
                 try { input.dispatchEvent(new Event('input')); } catch (e) { /* alte Browser */ }
@@ -8179,20 +8187,36 @@
                 });
                 shiftKey.innerHTML = icon('shift', 32);
                 symKey = key('?123', 'w2 kbd-fn', 'sym', function () { st.sym = !st.sym; paint(); });
-                last.appendChild(shiftKey);
-                last.appendChild(symKey);
-                last.appendChild(key(T("Leerzeichen"), 'w3', 'space', function () { if (input.value && input.value.slice(-1) !== ' ') input.value += ' '; st.manual = false; autoShift(); paint(); }));
-                last.appendChild(keySvg('bksp', 'w2', 'del', function () { input.value = input.value.slice(0, -1); st.manual = false; autoShift(); paint(); }));
-                last.appendChild(key('✕', 'w2', 'clear', function () { input.value = ''; st.manual = false; autoShift(); paint(); }));
+                // Untere Reihe genau unter den Spalten: ⇧ (2) · ?123 (2) · Leerzeichen (3) · ⌫ (2) · ✕ (2) = 11
+                var spT = key(T("Leerzeichen"), 'w3', 'space', function () { if (input.value && input.value.slice(-1) !== ' ') input.value += ' '; st.manual = false; autoShift(); paint(); });
+                var delT = keySvg('bksp', 'w2', 'del', function () { input.value = input.value.slice(0, -1); st.manual = false; autoShift(); paint(); });
+                var clrT = key('✕', 'w2', 'clear', function () { input.value = ''; st.manual = false; autoShift(); paint(); });
+                [shiftKey, symKey, spT, delT, clrT].forEach(function (k) { last.appendChild(k); });
+                bottom = [[shiftKey, 2], [symKey, 2], [spT, 3], [delT, 2], [clrT, 2]];
             } else {
                 // Suche: keine Groß/Klein-Taste (egal beim Suchen), aber „?123“ für Titel mit : ! ' usw.
+                // Untere Reihe genau unter den Spalten: ?123 unter Y X · Leerzeichen unter C V B N · Löschen unter M . & · Leeren unter + ß
                 symKey = key('?123', 'w2 kbd-fn', 'sym', function () { st.sym = !st.sym; paint(); });
-                last.appendChild(symKey);
-                last.appendChild(key(T("Leerzeichen"), 'w4', 'space', function () { if (input.value && input.value.slice(-1) !== ' ') input.value += ' '; }));
-                last.appendChild(key(T("←  Löschen"), 'w3', 'del', function () { input.value = input.value.slice(0, -1); }));
-                last.appendChild(key(T("✕  Leeren"), 'w2', 'clear', function () { input.value = ''; }));
+                var spS = key(T("Leerzeichen"), 'w4', 'space', function () { if (input.value && input.value.slice(-1) !== ' ') input.value += ' '; });
+                var delS = key(T("←  Löschen"), 'w3', 'del', function () { input.value = input.value.slice(0, -1); });
+                var clrS = key(T("✕  Leeren"), 'w2', 'clear', function () { input.value = ''; });
+                [symKey, spS, delS, clrS].forEach(function (k) { last.appendChild(k); });
+                bottom = [[symKey, 2], [spS, 4], [delS, 3], [clrS, 2]];
             }
             box.appendChild(last);
+            // ▼ aus der letzten Buchstabenreihe landet genau auf der Taste darunter, ▲ von dort zurück auf die Spalte, aus der man kam
+            var col = 0, under = [];
+            bottom.forEach(function (b) { for (var j = 0; j < b[1]; j++) under[col + j] = b[0]; b[0]._firstCol = col; col += b[1]; });
+            keys.forEach(function (k) {
+                if (k._r !== 3 || !under[k._c]) return;
+                var dn = under[k._c];
+                k._nav = { down: dn };
+            });
+            bottom.forEach(function (b) {
+                var bk = b[0], fallback = null;
+                keys.forEach(function (k) { if (k._r === 3 && k._c === bk._firstCol) fallback = k; });
+                bk._nav = { up: fallback };
+            });
             autoShift(); paint();
             return box;
         },
