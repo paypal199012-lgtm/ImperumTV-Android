@@ -2649,7 +2649,7 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 .kbd-key svg { vertical-align: middle; }
 
 /* Senderliste im Player: Logo-Kacheln, laufende Sendung mit Balken, Listen zum Wechseln */
-#zap.zap { width: 900px; background: linear-gradient(90deg, rgba(12,11,9,.97) 0%, rgba(12,11,9,.93) 84%, rgba(12,11,9,0) 100%); border-right: 1px solid rgba(244,220,158,.18); }
+#zap.zap { width: 900px; background: linear-gradient(90deg, rgba(12,11,9,.97) 0%, rgba(12,11,9,.93) 84%, rgba(12,11,9,0) 100%); }
 .zap-pills { display: flex; gap: 10px; flex-wrap: nowrap; overflow: hidden; }
 .zap-pill { padding: 8px 20px; border-radius: 22px; background: rgba(255,255,255,.08); color: #d8d3c8; font-size: 24px; font-weight: 600; white-space: nowrap; max-width: 330px; overflow: hidden; text-overflow: ellipsis; }
 .zap-pill.on { background: #f4dc9e; color: #1a1408; }

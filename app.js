@@ -3980,9 +3980,9 @@
             var self = this, tries = 0;
             if (!this.pending().length) return;
             (function check() {
-                if (++tries > 40) return;
+                if (++tries > 120) return;
                 var top = Nav.top();
-                if (!top || Modal.node || top instanceof PlayerScreen || top instanceof LockScreen || Date.now() - (Nav.userAt || 0) < 2500) { setTimeout(check, 3000); return; }
+                if (!top || Modal.node || top instanceof PlayerScreen || top instanceof LockScreen || Date.now() - (Nav.userAt || 0) < 1500) { setTimeout(check, 1000); return; }
                 self.show();
             })();
         },
@@ -20420,7 +20420,7 @@
         });
         }
 
-        setTimeout(function () { WhatsNew.later(); }, 8000);
+        setTimeout(function () { WhatsNew.later(); }, 2500);          // „Was ist neu“ bald nach dem Start (vorher 8 s)
         setTimeout(function () { Survey.later(false); }, 60000);
         setTimeout(function () { if (!WhatsNew.pending().length) RestartTip.later(); }, 20000);
         Bench.start();
