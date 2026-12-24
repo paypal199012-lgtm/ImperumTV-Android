@@ -14898,7 +14898,7 @@
         var kids = Profiles.isKids();
         cats.forEach(function (name, i) {
             if (i > 2 && kids && Parental.catProtected('live', name)) return;
-            chip('wlc-' + i, i > 2 ? NameTidy.cat(name) : name, self.catIndex === i, '', counts ? counts[i] : null, function () {
+            chip('wlc-' + i, name, self.catIndex === i, '', counts ? counts[i] : null, function () {
                 if (Parental.catLocked('live', name)) Parental.ask(Tf("PIN für „{0}“", [name]), function () { go(self.slot, i, 'wlc-' + i); });
                 else go(self.slot, i, 'wlc-' + i);
             });
