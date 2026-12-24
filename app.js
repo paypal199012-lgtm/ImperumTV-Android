@@ -905,6 +905,7 @@
             var cur = this.cur;
             if (!this.isValid(cur)) { this.first(); return false; }
             // Fest vorgegebener Nachbar (z. B. Tastatur: unter „Y X“ liegt „?123“)
+            if (cur._nav && cur._nav[dir] === null) return true;            // Rand einer festen Reihe: stehen bleiben statt in die Zeile darüber zu springen
             if (cur._nav && cur._nav[dir] && this.isValid(cur._nav[dir])) {
                 var tgt = cur._nav[dir];
                 if (dir === 'up' && cur._from && this.isValid(cur._from)) tgt = cur._from;   // ▲ zurück in die Spalte, aus der man kam
@@ -8212,10 +8213,11 @@
                 var dn = under[k._c];
                 k._nav = { down: dn };
             });
-            bottom.forEach(function (b) {
+            // ◀ ▶ bleiben in der unteren Reihe (sonst sprang ▶ von „?123“ wegen der breiten Tasten auf „X“ darüber)
+            bottom.forEach(function (b, i) {
                 var bk = b[0], fallback = null;
                 keys.forEach(function (k) { if (k._r === 3 && k._c === bk._firstCol) fallback = k; });
-                bk._nav = { up: fallback };
+                bk._nav = { up: fallback, left: i > 0 ? bottom[i - 1][0] : null, right: i < bottom.length - 1 ? bottom[i + 1][0] : null };
             });
             autoShift(); paint();
             return box;
