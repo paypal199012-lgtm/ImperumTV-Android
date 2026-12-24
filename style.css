@@ -2666,3 +2666,24 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 .zap-row.playing:not(.sel) { background: rgba(255,255,255,.04); }
 .zlive { background: #e5484d; color: #fff; border: none; font-weight: 800; }
 .kbd-key.w4 { width: 304px; font-size: 26px; }
+
+/* ---------- EPG „Was läuft“ (wie die Sport-Seite) ---------- */
+.wl .fb-row.wl-row { height: 96px; }
+.wl .fb-row.wl-on { background: linear-gradient(90deg, rgba(226,194,122,.10), rgba(255,255,255,.04) 45%); }
+.wl-ch { flex: 0 0 270px; display: flex; align-items: center; margin-right: 22px; min-width: 0; }
+.wl-lg { flex: 0 0 96px; height: 56px; border-radius: 10px; background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; margin-right: 14px; overflow: hidden; }
+.wl-lg img { max-width: 86%; max-height: 74%; object-fit: contain; }
+.wl-cn { font-size: 22px; color: #c9c4b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wl-main { flex: 1 1 auto; min-width: 0; }
+.wl-sub { font-size: 19px; color: #a7a39a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
+.wl-ti { font-size: 29px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); margin-top: 8px; max-width: 520px; }
+.wl-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: #d9b066; }
+.wl-st { flex: 0 0 150px; text-align: right; font-size: 20px; font-weight: 700; color: #a7a39a; white-space: nowrap; }
+.wl-st.live { color: #ff7b7f; }
+.wl-act { flex: 0 0 auto; display: flex; align-items: center; margin-left: 18px; min-width: 52px; height: 44px; padding: 0 14px; box-sizing: border-box; justify-content: center; border-radius: 22px; background: rgba(255,255,255,.08); color: #fff; font-size: 21px; font-weight: 700; white-space: nowrap; }
+.wl-act.on { color: #f4dc9e; }
+.wl-act .wl-al { display: none; margin-left: 8px; }
+.wl .fb-row.focused .wl-act { background: #f4dc9e; color: #1a1408; }
+.wl .fb-row.focused .wl-act .wl-al { display: inline; }
+.wl-hint { font-size: 22px; color: #a7a39a; padding: 0 4px; }
