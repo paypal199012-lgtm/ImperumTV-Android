@@ -2810,3 +2810,17 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 .acc2-bt { position: absolute; right: 0; top: 790px; display: flex; }
 .acc2-bt .button { display: flex; align-items: center; height: 60px; padding: 0 28px; font-size: 23px; margin: 0 0 0 14px; box-sizing: border-box; }
 .acc2-bt .button.focused { background: #fff3cf; color: #1a1408; box-shadow: 0 0 0 4px rgba(240,207,126,.45); }
+/* Freischaltung: Schritte links, Gerätedaten rechts */
+.ob-lock .ob-steps2 { margin-top: 26px; }
+.ob-lock .ob-s2 { display: flex; align-items: flex-start; margin-bottom: 22px; }
+.ob-lock .ob-s2 i { width: 46px; height: 46px; border-radius: 50%; flex: none; background: rgba(240,207,126,.15); color: #f0cf7e; font-style: normal; font-weight: 800; font-size: 22px;
+    display: flex; align-items: center; justify-content: center; margin-right: 20px; }
+.ob-lock .ob-s2 span { font-size: 25px; line-height: 34px; color: #e6dccb; padding-top: 5px; }
+.ob-lock .ob-row { margin-top: 24px; }
+.ob-lock .ob-qr.small { width: 200px; height: 200px; }
+.ob-lock .ob-kv-r b { font-size: 30px; letter-spacing: 1px; }
+.ob .ob-keep { position: absolute; left: 100px; right: 100px; top: 770px; display: flex; align-items: center; padding: 20px 28px; border-radius: 22px;
+    background: rgba(126,224,138,.07); border: 1px solid rgba(126,224,138,.35); box-sizing: border-box; font-size: 24px; color: #d8f0dc; }
+.ob .ob-keep i { width: 40px; height: 40px; flex: none; border-radius: 50%; background: #7ee08a; color: #10240f; font-style: normal; font-weight: 900;
+    display: flex; align-items: center; justify-content: center; margin-right: 18px; }
+.ob .ob-bt .button.ob-p { background: #f3dca0; color: #1b150b; }
