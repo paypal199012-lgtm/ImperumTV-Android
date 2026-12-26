@@ -12061,7 +12061,7 @@
         /** Arbeitsplan für groups(): mehrere Durchgänge, jeder lässt sich nach einem Zeitstück unterbrechen */
         groupJob: function (all) {
             var self = this, type = (all[0] && all[0].type) === 'series' ? 'series' : 'movie';
-            var t0 = Date.now(), byKey = {}, map = {}, num = 0, phase = 0, i = 0, keys = null, moved = {}, withYear = {};
+            var t0 = Date.now(), byKey = {}, map = {}, num = 0, phase = 0, i = 0, keys = null, moved = {}, withYear = {}, k3 = null, sub = 0;
             var job = { all: all, len: all.length, fin: false };
             job.step = function (budget) {
                 var tS = Date.now(), n = 0, j;
@@ -12100,13 +12100,26 @@
                     phase = 3;
                 }
                 // ohne Jahr („TOP - Film“) zu der einzigen Fassung mit Jahr („4K-TOP - Film (2015)“)
+                // (auch dieser Durchgang lässt sich unterbrechen – am Stück blockierte er bei 100.000 Filmen den Stick sekundenlang)
                 if (phase === 3) {
-                    for (var ky in byKey) if (byKey.hasOwnProperty(ky) && !/\|$/.test(ky)) { var tk = ky.slice(0, ky.lastIndexOf('|')); (withYear[tk] || (withYear[tk] = [])).push(ky); }
-                    for (var kn in byKey) {
-                        if (!byKey.hasOwnProperty(kn) || !/\|$/.test(kn)) continue;
-                        var wy = withYear[kn.slice(0, -1)];
-                        if (wy && wy.length === 1) { byKey[wy[0]] = byKey[wy[0]].concat(byKey[kn]); delete byKey[kn]; }
+                    if (!k3) { k3 = Object.keys(byKey); i = 0; sub = 0; }
+                    if (sub === 0) {
+                        for (; i < k3.length; i++) {
+                            var ky = k3[i];
+                            if (byKey.hasOwnProperty(ky) && ky.charAt(ky.length - 1) !== '|') { var tk = ky.slice(0, ky.lastIndexOf('|')); (withYear[tk] || (withYear[tk] = [])).push(ky); }
+                            if (over()) { i++; return false; }
+                        }
+                        sub = 1; i = 0;
                     }
+                    for (; i < k3.length; i++) {
+                        var kn = k3[i];
+                        if (byKey.hasOwnProperty(kn) && kn.charAt(kn.length - 1) === '|') {
+                            var wy = withYear[kn.slice(0, -1)];
+                            if (wy && wy.length === 1) { byKey[wy[0]] = byKey[wy[0]].concat(byKey[kn]); delete byKey[kn]; }
+                        }
+                        if (over()) { i++; return false; }
+                    }
+                    k3 = null; withYear = null;
                     phase = 4; keys = Object.keys(byKey); i = 0;
                     if (Date.now() - tS > budget) return false;
                 }
