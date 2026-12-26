@@ -1980,7 +1980,8 @@
                 if (!clean && (window.__imHidden || document.hidden)) clean = true;        // im Hintergrund: Beenden durchs System ist normal
                 var top = null; try { top = Nav.top(); } catch (e0) { top = null; }
                 var hh = this.health();
-                var o = { at: Date.now(), v: this.ver(), clean: clean ? 1 : 0, since: this.since, scr: top && top.constructor ? top.constructor.name : '', ram: hh.ramFree || 0, up: hh.up || 0 };
+                var o = { at: Date.now(), v: this.ver(), clean: clean ? 1 : 0, since: this.since, scr: top && top.constructor ? top.constructor.name : '', ram: hh.ramFree || 0, up: hh.up || 0,
+                    ua: (typeof Nav !== 'undefined' && Nav.userAt) || 0 };                       // letzte Taste (Leerlauf erkennen)
                 if (top instanceof LiveScreen) {
                     o.cat = top.catIndex || 0; if (top.query) o.q = 1;
                     try { var f = Focus.cur && Focus.cur.getAttribute('data-key'); if (f && /^ch-/.test(f)) o.key = f; } catch (eF) { /* egal */ }
@@ -2008,7 +2009,11 @@
                         var lc = 0; try { lc = AB && AB.lastCrash ? +AB.lastCrash() || 0 : 0; } catch (eL) { lc = 0; }
                         var nat = lc > 0 && lc >= p.at - 2000;                 // Oberfläche abgestürzt: dazu schickt die App schon einen eigenen Bericht
                         if (p.scr === 'LiveScreen' && !p.q && gap < 3 * 60000) this.back = p;
-                        if (!nat) setTimeout(function () { self.report(p, gap); }, 20000);
+                        // Stand die App mindestens 10 Minuten unbenutzt außerhalb des Players (z. B. Startseite) und das Gerät hatte
+                        // genug Speicher, war das fast immer der Standby: Fernseher/Box aus, das System beendet die App – kein Absturz
+                        var idleMin = p.ua ? (p.at - p.ua) / 60000 : 0;
+                        var standby = idleMin >= 10 && !/Player|Multi/.test(p.scr || '') && !(p.ram > 0 && p.ram < 300);
+                        if (!nat && !standby) setTimeout(function () { self.report(p, gap); }, 20000);
                         // Vom System geschlossen, weil der Speicher fast voll war, und das Gerät lief schon lange: zum Neustart raten
                         if (!nat && p.ram > 0 && p.ram < 300 && p.up >= 2 * 86400) RestartTip.memKill = { days: Math.floor(p.up / 86400), ram: p.ram };
                     }
@@ -2031,6 +2036,7 @@
                     'Letztes Lebenszeichen: ' + new Date(p.at).toLocaleString('de-DE') + ' (App lief da seit ' + mins + ' Min.; wieder geöffnet nach ' + Math.round(gap / 1000) + ' s)',
                     'Freier Arbeitsspeicher da: ' + (p.ram ? p.ram + ' MB' : '?') + ' von ' + (Math.round(Lite.mem()) || '?') + ' MB',
                     'Gerät lief da seit: ' + (days >= 0 ? days + ' Tagen' : '?'),
+                    'Letzte Taste: ' + (p.ua ? 'vor ' + Math.max(0, Math.round((p.at - p.ua) / 60000)) + ' Min. (vor dem letzten Lebenszeichen)' : '?'),
                     'Sender / Filme / Serien: ' + (Data.channels || []).length + ' / ' + (Data.movies || []).length + ' / ' + (Data.series || []).length,
                     'Zurück nach Live TV gebracht: ' + (this.restored ? 'ja' : 'nein')
                 ].join('\n'));
