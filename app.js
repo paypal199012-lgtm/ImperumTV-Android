@@ -19401,7 +19401,6 @@
                 self.r407 = 0;
                 self.started = true;
                 clearTimeout(self.startT);
-                if (self.zcDone) { try { self.zcDone(); } catch (eZ) { /* egal */ } }
                 // „gut“ erst, wenn wirklich ein Bild gezeichnet wurde (Android meldet das); sonst schon beim Start
                 if (self.hs && !self.hs.ok) { self.hs.ms = Date.now() - self.hs.t0; if (!(AB && AB.maxVideoHeight)) self.hs.ok = true; }
                 self.startFails = 0;
@@ -19962,7 +19961,6 @@
         }
     };
     PlayerScreen.prototype.onError = function (msg) {
-        this.zapCardHide();
         if (SURFACE_RE.test(msg || '')) SurfaceHint.seen(this.item());
         else PicFail.fail(this.item(), msg);
         if (SURFACE_RE.test(msg || '') && (this.surfN || 0) < 2) {
@@ -20659,7 +20657,6 @@
         var self = this;
         // Player schon geschlossen (z. B. mit „Zurück“) oder Senderliste offen: Leiste nicht einblenden
         if (Nav.top() !== this || this.zapOpen || Modal.node) return;   // Fenster (z. B. „Mehr“) offen: Fokus dort lassen
-        this.zapCardHide();
         this.overlay = true;
         Quiet.set(false);
         this.ui.classList.remove('hidden');
@@ -20693,42 +20690,7 @@
         this.index = (this.index + delta + this.items.length) % this.items.length;
         this.retries = 0; this.altUrl = ''; this.altName = ''; this.r407 = 0; this.stallLog = []; this.shortLog = []; clearTimeout(this.t407);
         this.start();
-        // Kanal gewechselt: kleine Senderkarte mit Ladering statt der ganzen Leiste – verschwindet weich, sobald das Bild da ist
-        if (this.kind === 'live' && !this.overlay) this.zapCard(); else this.showOverlay(2000);
-    };
-    PlayerScreen.prototype.zapCard = function () {
-        var it = this.item(), self = this;
-        if (!it) return;
-        var el = $('#zapcard');
-        if (!el) { el = h('div', 'zapcard'); el.id = 'zapcard'; $('#stage').appendChild(el); }
-        el.innerHTML = '';
-        var lg = h('div', 'zc-logo');
-        if (it.logo) { var im = h('img'); im.onerror = function () { lg.innerHTML = ''; lg.textContent = it.num || ''; }; im.src = it.logo; lg.appendChild(im); }
-        else lg.textContent = it.num || (this.index + 1);
-        var tx = h('div', 'zc-tx'), cur = this.epgNow();
-        tx.appendChild(h('div', 'zc-n', cur ? it.name : T("Wird geladen …")));
-        tx.appendChild(h('div', 'zc-t', cur ? cur.title : it.name));
-        el.appendChild(h('div', 'zc-num', String(it.num || this.index + 1)));
-        el.appendChild(lg); el.appendChild(tx); el.appendChild(h('div', 'zc-ring'));
-        el.classList.remove('zc-done'); el.classList.add('zc-on');
-        clearTimeout(this.zcT);
-        var my = this.startGen;
-        var done = function () {
-            if (self.startGen !== my) return;
-            var c2 = self.epgNow(), tt = el.querySelector('.zc-t');
-            if (tt) tt.textContent = c2 ? c2.title : it.name;              // Programm ist inzwischen da (oder der Sendername)
-            var tn = el.querySelector('.zc-n'); if (tn) tn.textContent = c2 ? it.name : '';
-            el.classList.add('zc-done');
-            clearTimeout(self.zcT);
-            self.zcT = setTimeout(function () { el.classList.remove('zc-on'); }, 1400);
-        };
-        this.zcDone = done;
-        this.zcT = setTimeout(function () { el.classList.remove('zc-on'); }, 9000);     // spätestens dann weg (Fehler zeigt der Player selbst)
-        if (this.started) done();
-    };
-    PlayerScreen.prototype.zapCardHide = function () {
-        clearTimeout(this.zcT); this.zcDone = null;
-        var el = $('#zapcard'); if (el) el.classList.remove('zc-on');
+        this.showOverlay(2000);                       // Kanal gewechselt: nur kurz einblenden
     };
     PlayerScreen.prototype.close = function () {
         Nav.back();
@@ -20925,7 +20887,6 @@
         return false;
     };
     PlayerScreen.prototype.hide = function () {
-        this.zapCardHide();
         TvCast.note(null);
         Quiet.set(false);
         clearTimeout(this.t407);
