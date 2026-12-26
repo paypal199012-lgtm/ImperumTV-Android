@@ -2824,3 +2824,10 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 .ob .ob-keep i { width: 40px; height: 40px; flex: none; border-radius: 50%; background: #7ee08a; color: #10240f; font-style: normal; font-weight: 900;
     display: flex; align-items: center; justify-content: center; margin-right: 18px; }
 .ob .ob-bt .button.ob-p { background: #f3dca0; color: #1b150b; }
+
+/* ---------- Filme/Serien: große Liste wird vorbereitet (statt einzufrieren) ---------- */
+.vprep { position: absolute; left: 0; right: 0; top: 380px; text-align: center; }
+.vprep-sp { width: 74px; height: 74px; margin: 0 auto 34px; border-radius: 50%; border: 7px solid rgba(255,255,255,.12); border-top-color: #f0cf7e; animation: vprepSpin 1s linear infinite; }
+@keyframes vprepSpin { to { transform: rotate(360deg); } }
+.vprep-t { font-size: 40px; font-weight: 800; color: #fff; }
+.vprep-s { font-size: 24px; color: #b7ad9f; margin-top: 12px; }
