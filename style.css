@@ -2831,3 +2831,33 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 @keyframes vprepSpin { to { transform: rotate(360deg); } }
 .vprep-t { font-size: 40px; font-weight: 800; color: #fff; }
 .vprep-s { font-size: 24px; color: #b7ad9f; margin-top: 12px; }
+
+/* ---------- Weicher (auch auf schwachen Sticks): nur Deckkraft/Verschiebung, die macht der Grafikchip ---------- */
+/* Leichte Darstellung: Bildschirmwechsel kurz einblenden statt hart umzuschalten */
+body.lite .sx.sx-go { -webkit-transition: opacity .16s ease-out !important; transition: opacity .16s ease-out !important; }
+body.lite .sx.sx-s { -webkit-transform: translate3d(0, 12px, 0) !important; transform: translate3d(0, 12px, 0) !important; }
+body.lite .sx.sx-s.sx-b { -webkit-transform: translate3d(0, -8px, 0) !important; transform: translate3d(0, -8px, 0) !important; }
+body.lite .sx.sx-s.sx-go { -webkit-transform: translate3d(0, 0, 0) !important; transform: translate3d(0, 0, 0) !important;
+    -webkit-transition: opacity .16s ease-out, -webkit-transform .2s ease-out !important; transition: opacity .16s ease-out, transform .2s ease-out !important; }
+/* Cover blenden weich ein, sobald sie geladen sind (Deckel in Platzhalter-Farbe wird durchsichtig) */
+.poster .img.pin::before, .epc-img.pin::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; background: #20252d;
+    pointer-events: none; -webkit-animation: pinFade .32s ease-out forwards; animation: pinFade .32s ease-out forwards; }
+@-webkit-keyframes pinFade { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pinFade { from { opacity: 1; } to { opacity: 0; } }
+/* Senderwechsel: kleine Karte mit Ladering statt der ganzen Leiste */
+.zapcard { position: absolute; left: 60px; top: 50px; z-index: 40; display: flex; align-items: center; min-width: 620px; max-width: 900px; padding: 18px 26px 18px 18px;
+    border-radius: 26px; background: rgba(14,12,10,.9); border: 1px solid rgba(255,255,255,.14); opacity: 0; pointer-events: none;
+    -webkit-transform: translate3d(0, -12px, 0); transform: translate3d(0, -12px, 0);
+    -webkit-transition: opacity .18s ease-out, -webkit-transform .22s ease-out !important; transition: opacity .18s ease-out, transform .22s ease-out !important; }
+.zapcard.zc-on { opacity: 1; -webkit-transform: translate3d(0, 0, 0); transform: translate3d(0, 0, 0); }
+.zc-num { font-size: 42px; font-weight: 900; color: #f3dca0; min-width: 84px; text-align: center; margin-right: 14px; }
+.zc-logo { width: 108px; height: 72px; border-radius: 14px; background: #1f1c18; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 26px; font-weight: 900; color: #f3dca0; flex: none; margin-right: 22px; }
+.zc-logo img { max-width: 96px; max-height: 62px; }
+.zc-tx { flex: 1; min-width: 0; }
+.zc-n { font-size: 21px; color: #cfc5b6; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zc-t { font-size: 32px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zc-ring { width: 44px; height: 44px; margin-left: 22px; border-radius: 50%; border: 5px solid rgba(255,255,255,.15); border-top-color: #f0cf7e; flex: none;
+    -webkit-animation: vprepSpin .9s linear infinite; animation: vprepSpin .9s linear infinite; }
+.zapcard.zc-done .zc-ring { -webkit-animation: none; animation: none; border-color: #7ee08a; opacity: 0; -webkit-transition: opacity .2s; transition: opacity .2s; }
+body.lite .zapcard { box-shadow: none !important; }
+body.lite .zapcard { -webkit-transition: opacity .18s ease-out, -webkit-transform .22s ease-out !important; transition: opacity .18s ease-out, transform .22s ease-out !important; }
