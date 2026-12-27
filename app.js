@@ -12824,6 +12824,8 @@
                     whenQuiet(next, 0, 1500, 60000);
                     return;
                 }
+                // „Alle“ schon fertig sortieren (erstes Öffnen nach dem Start dann ohne Sortieren)
+                try { sc.listSoon(function () { /* gemerkt */ }); } catch (eL) { /* egal */ }
                 if (sc.sortId() !== 'az') return;
                 var items = sc.items(), i = 0;
                 (function chunk() {
@@ -13029,6 +13031,73 @@
         list = Dups.collapse(list);
         if (fixed) sh.fc = { all: all, items: items, key: key, list: list.slice() };
         return list;
+    };
+    /**
+     * „Alle“ schon im Hintergrund fertig sortieren und zusammenfassen (in kurzen Stücken, Tasten gehen vor) – dann ist auch
+     * das erste Öffnen nach dem Start schnell. Ergebnis genau wie filter() für „Alle“ (gleicher Merkplatz sh.fc).
+     */
+    MoviesScreen.prototype.listSoon = function (done) {
+        var self = this, sh = this.sh(), all = this.allItems();
+        this.catIndex = 0; this.query = '';
+        var cat0 = this.categories()[0], items = this.items(), id = this.sortId();
+        var key = [cat0, 0, id, items.length, Dups.on() ? Dups.mode() + (Dups.ready(all) ? 'r' : 'n') : 'off'].join('|');
+        var fc = sh.fc;
+        if (fc && fc.all === all && fc.items === items && fc.key === key) { done(); return; }
+        if (id !== 'year' && id !== 'rating' && id !== 'default') {
+            whenQuiet(function () { if (self.allItems() === all && !(Nav.top() instanceof MoviesScreen)) { try { self.filter(); } catch (e) { /* egal */ } } done(); }, 0, 1500, 60000);
+            return;
+        }
+        var n = items.length, pot = {}, keys = [], i = 0, out = null, o = 0, ki = 0, stage = 0, maps = {}, used = {}, res = [], j = 0, on = Dups.on();
+        (function step() {
+            if (self.allItems() !== all || Nav.top() instanceof MoviesScreen) return;      // wird gerade geöffnet: dort am Stück
+            var ws = warmSlice(function (full) { return full ? 30 : 15; }), t0 = Date.now(), c = 0;
+            var tired = function () { return (++c & 255) === 0 && Date.now() - t0 > ws.budget; };
+            try {
+                if (stage === 0) {
+                    if (id === 'default') { out = items.slice(); stage = 2; }
+                    else {
+                        for (; i < n; i++) {
+                            var m = items[i], k = id === 'year' ? (m.year || 0) : (m.rating || 0), b = pot[k];
+                            if (!b) { b = pot[k] = []; keys.push(k); }
+                            b.push(i);
+                            if (tired()) { i++; break; }
+                        }
+                        if (i >= n) { keys.sort(function (a, b2) { return b2 - a; }); out = new Array(n); stage = 1; }
+                    }
+                } else if (stage === 1) {
+                    for (; ki < keys.length; ki++) {
+                        var ix = pot[keys[ki]];
+                        if (id === 'year' && ix.length > 1) {
+                            var sub = {}, sk = [], q;
+                            for (q = 0; q < ix.length; q++) { var rv = items[ix[q]].rating || 0, sb = sub[rv]; if (!sb) { sb = sub[rv] = []; sk.push(rv); } sb.push(ix[q]); }
+                            sk.sort(function (a, b2) { return b2 - a; });
+                            for (q = 0; q < sk.length; q++) { var sl = sub[sk[q]]; for (var z = 0; z < sl.length; z++) out[o++] = items[sl[z]]; }
+                        } else for (var jj = 0; jj < ix.length; jj++) out[o++] = items[ix[jj]];
+                        if (Date.now() - t0 > ws.budget) { ki++; break; }
+                    }
+                    if (ki >= keys.length) stage = 2;
+                } else if (stage === 2) {
+                    if (!on || out.length < 2) { res = out; stage = 3; }
+                    else {
+                        for (; j < out.length; j++) {
+                            var it = out[j], t = it.type;
+                            if (t === 'movie' || t === 'series') {
+                                var map = maps[t] || (maps[t] = Dups.groups(Dups.listOf(t)) || {}), g = map[it.id];
+                                if (g) { if (used[g.n]) { if (tired()) { j++; break; } continue; } used[g.n] = 1; }
+                            }
+                            res.push(it);
+                            if (tired()) { j++; break; }
+                        }
+                        if (j >= out.length) stage = 3;
+                    }
+                }
+            } catch (e) { return; }
+            if (stage === 3) {
+                if (self.allItems() === all && self.items() === items) sh.fc = { all: all, items: items, key: key, list: res.slice() };
+                done(); return;
+            }
+            setTimeout(step, ws.pause);
+        })();
     };
     MoviesScreen.prototype.filterRaw = function () {
         if (this.query) {
