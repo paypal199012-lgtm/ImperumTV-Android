@@ -10671,8 +10671,7 @@
         group: function (list, byCountry) {
             if (!this.on()) { for (var z = 0; z < list.length; z++) { list[z]._mv = null; list[z]._mcc = ''; } this.applied = null; return list; }
             var self = this, k0;
-            var gkey = [list.length, list.length ? list[0].id : '', list.length ? list[list.length - 1].id : '', byCountry ? 1 : 0,
-                JSON.stringify(this.off()), JSON.stringify(this.pref())].join('|');
+            var gkey = this.gkey(list, byCountry);
             // Große Listen („Alle“) haben einen eigenen Merkplatz – sonst verdrängt jede Kategorie das teure Ergebnis
             var slot = list.length > 1500 ? '_gBig' : '_g', g0 = this[slot];
             if (g0 && g0.of === Data.channels && g0.key === gkey) {
@@ -10694,7 +10693,10 @@
             return this.store(slot, list, byCountry, gkey);
         },
         store: function (slot, list, byCountry, gkey) {
-            var res0 = this.groupNow(list, byCountry), st0 = new Array(res0.length);
+            return this.keep(slot, this.groupNow(list, byCountry), gkey);
+        },
+        keep: function (slot, res0, gkey) {
+            var st0 = new Array(res0.length);
             for (var k0 = 0; k0 < res0.length; k0++) { var c2 = res0[k0]; st0[k0] = [c2._mv, c2._mcc, c2._mname, c2._mkey]; }
             this[slot] = { of: Data.channels, key: gkey, res: res0, st: st0, at: Date.now() };
             this.applied = this[slot]; this.gen = (this.gen || 0) + 1;
@@ -10724,9 +10726,20 @@
                 .replace(/(^|\s)(backup|alt|ersatz|reserve|mobile|low|lq)(?=\s|$)/ig, ' ').replace(/\s+/g, ' ').trim());
         },
         groupNow: function (list, byCountry) {
-            var groups = {}, order = [], off = this.off(), pref = this.pref(), i, c, k;
-            for (i = 0; i < list.length; i++) {
-                c = list[i];
+            var st = this.groupStart(list, byCountry);
+            this.groupRun(st, 0);
+            return st.out;
+        },
+        groupStart: function (list, byCountry) {
+            return { list: list, byCountry: byCountry, groups: {}, order: [], off: this.off(), pref: this.pref(), i: 0, j: 0, out: [] };
+        },
+        /** Rechnet weiter, bis fertig (true) – mit budget > 0 höchstens so viele ms am Stück (dann false, später weiter) */
+        groupRun: function (st, budget) {
+            var list = st.list, byCountry = st.byCountry, groups = st.groups, order = st.order, off = st.off, pref = st.pref, out = st.out, self = this;
+            var t0 = budget > 0 ? Date.now() : 0, c, k;
+            for (; st.i < list.length; st.i++) {
+                if (budget > 0 && (st.i & 255) === 255 && Date.now() - t0 > budget) return false;
+                c = list[st.i];
                 if (NameTidy.isSep(c.name)) { order.push({ sep: c }); continue; }
                 k = this.key(c);
                 var cc = AltCh.cc(c);
@@ -10735,8 +10748,7 @@
                 if (!groups[gk]) { groups[gk] = { key: gk, list: [], cc: cc }; order.push({ g: groups[gk] }); }
                 groups[gk].list.push(c);
             }
-            var out = [], self = this;
-            order.forEach(function (o) {
+            var one = function (o) {
                 if (o.sep) { out.push(o.sep); return; }
                 if (o.one) { o.one._mv = null; o.one._mcc = byCountry ? AltCh.cc(o.one) : ''; out.push(o.one); return; }
                 var g = o.g;
@@ -10768,8 +10780,48 @@
                 if (!c0.epg) for (var e = 0; e < vs.length; e++) if (vs[e].c.epg) { c0.epg = vs[e].c.epg; break; }
                 c0._mv = vs; c0._mkey = g.key; c0._mname = name; c0._mcc = byCountry ? g.cc : '';
                 out.push(c0);
-            });
-            return out;
+            };
+            for (; st.j < order.length; st.j++) {
+                if (budget > 0 && (st.j & 127) === 127 && Date.now() - t0 > budget) return false;
+                one(order[st.j]);
+            }
+            return true;
+        },
+        gkey: function (list, byCountry) {
+            return [list.length, list.length ? list[0].id : '', list.length ? list[list.length - 1].id : '', byCountry ? 1 : 0,
+                JSON.stringify(this.off()), JSON.stringify(this.pref())].join('|');
+        },
+        /** Ist das Zusammenfassen dieser Liste schon gemerkt? (dann ist group() sofort fertig) */
+        groupReady: function (list, byCountry) {
+            var g = this[list.length > 1500 ? '_gBig' : '_g'];
+            return !!(g && g.of === Data.channels && g.key === this.gkey(list, byCountry));
+        },
+        /** Wie group(), aber in Stücken mit Pausen – danach ist group() für diese Liste sofort fertig */
+        groupSoon: function (list, byCountry, stillWanted, done, slice) {
+            if (!this.on() || this.groupReady(list, byCountry)) { done(); return; }
+            var self = this, of = Data.channels, gkey = this.gkey(list, byCountry), slot = list.length > 1500 ? '_gBig' : '_g';
+            // Läuft dasselbe schon (z. B. im Hintergrund)? Dann mitwarten statt doppelt rechnen – wer wartet, gibt das Tempo vor
+            var job = this._gJob;
+            if (job && job.of === of && job.gkey === gkey && !job.over) {
+                job.wait.push({ want: stillWanted, done: done });
+                if (slice) job.slice = slice;
+                return;
+            }
+            job = this._gJob = { of: of, gkey: gkey, slice: slice || null, wait: [{ want: stillWanted, done: done }], st: this.groupStart(list, byCountry) };
+            var finish = function (ok) {
+                job.over = true;
+                if (self._gJob === job) self._gJob = null;
+                if (ok && self.gkey(list, byCountry) === gkey) self.keep(slot, job.st.out, gkey);
+                job.wait.forEach(function (w) { try { if (w.want()) w.done(); } catch (eW) { /* egal */ } });
+            };
+            (function step() {
+                if (Data.channels !== of) { finish(false); return; }
+                if (!job.wait.some(function (w) { try { return w.want(); } catch (e0) { return false; } })) { finish(false); return; }
+                var ws = job.slice ? job.slice() : warmSlice(function (full) { return full ? 40 : 24; }), fin;
+                try { fin = self.groupRun(job.st, ws.budget); } catch (e) { finish(false); return; }
+                if (!fin) { setTimeout(step, ws.pause); return; }
+                finish(true);
+            })();
         },
         /** Wie viele Sender nach dem Zusammenfassen (je Kategorie und unter „Alle“) – gemerkt, bis sich die Liste ändert */
         /** Sind die Anzahlen für diese Liste schon berechnet? (dann ist counts() sofort fertig) */
@@ -10779,23 +10831,36 @@
         },
         /** Wie counts(), aber in Stücken (je 1500 Sender, dazwischen Pause) – Live TV öffnet sofort, die Zahlen kommen gleich danach */
         countsSoon: function (vis, done) {
-            var self = this, list = Data.channels, i = 0;
+            var self = this, list = Data.channels;
+            if (this.countsReady(vis)) { done(this.counts(vis)); return; }
+            var st = this.countStart(vis);
             (function step() {
                 if (Data.channels !== list) return;
-                var end = Math.min(vis.length, i + 1500);
-                try { for (; i < end; i++) { var ch = vis[i]; if (ch && ch.name && !NameTidy.isSep(ch.name)) { self.key(ch); AltCh.cc(ch); } } } catch (e) { i = end; }
-                if (i < vis.length) { setTimeout(step, 0); return; }
-                var r = null;
-                try { r = self.counts(vis); } catch (e2) { r = null; }   // Namen sind jetzt vorberechnet: geht schnell
-                if (r) done(r);
+                var ws = warmSlice(function (full) { return full ? 40 : 24; }), fin;
+                try { fin = self.countRun(st, ws.budget); } catch (e) { return; }
+                if (!fin) { setTimeout(step, ws.pause); return; }
+                done(self.countKeep(st));
             })();
         },
         counts: function (vis) {
             var sig = vis.length + '|' + JSON.stringify(this.off()), c = this._cnt;
             if (c && c.of === Data.channels && c.sig === sig) return c.res;
-            var cat = {}, all = {}, nAll = 0, seenCat = {}, off = this.off();
-            for (var i = 0; i < vis.length; i++) {
-                var ch = vis[i];
+            var st = this.countStart(vis);
+            this.countRun(st, 0);
+            return this.countKeep(st);
+        },
+        countStart: function (vis) {
+            return { vis: vis, sig: vis.length + '|' + JSON.stringify(this.off()), off: this.off(), of: Data.channels, cat: {}, all: {}, nAll: 0, seenCat: {}, i: 0 };
+        },
+        countKeep: function (st) {
+            this._cnt = { of: st.of, sig: st.sig, res: { all: st.nAll, cat: st.cat } };
+            return this._cnt.res;
+        },
+        countRun: function (st, budget) {
+            var vis = st.vis, cat = st.cat, all = st.all, seenCat = st.seenCat, off = st.off, t0 = budget > 0 ? Date.now() : 0;
+            for (; st.i < vis.length; st.i++) {
+                if (budget > 0 && (st.i & 255) === 255 && Date.now() - t0 > budget) return false;
+                var ch = vis[st.i];
                 if (NameTidy.isSep(ch.name)) continue;
                 var k = this.key(ch), cc = AltCh.cc(ch);
                 var ck = 'C:' + (ch.cat || '') + '|' + k, ak = 'L:' + cc + '|' + k;
@@ -10807,10 +10872,9 @@
                     if (!k || k.length < 2 || off[xk]) xk += '#' + ch.id;
                     if (!seenCat[xk]) { seenCat[xk] = 1; cat[ch.cx[xi]] = (cat[ch.cx[xi]] || 0) + 1; }
                 }
-                if (!all[ak]) { all[ak] = 1; nAll++; }
+                if (!all[ak]) { all[ak] = 1; st.nAll++; }
             }
-            this._cnt = { of: Data.channels, sig: sig, res: { all: nAll, cat: cat } };
-            return this._cnt.res;
+            return true;
         },
         favHas: function (ch) {
             if (!ch._mv) return Favs.has('live', ch.id);
@@ -10873,9 +10937,17 @@
                     setTimeout(function () { if (!list || Data.channels === list) whenQuiet(function () { self.liveData(list); }, 1500, 500, 600000); }, 5000);
                     return;
                 }
+                // große Listen: Zusammenfassen und Zählen in Stücken (am Stück hielt das schwache Sticks Sekunden fest), dann hierher zurück
+                var vis0 = LiveScreen.visAll();
+                if (Merge.on() && vis0.length > 3000) {
+                    var again = function () { if (Data.channels === list) setTimeout(function () { self.liveData(list); }, 50); };
+                    var mine = function () { return Data.channels === list; };
+                    if (!Merge.groupReady(vis0, true)) { Merge.groupSoon(vis0, true, mine, again); return; }
+                    if (!Merge.countsReady(vis0)) { Merge.countsSoon(vis0, again); return; }
+                }
                 var ls = new LiveScreen(0);
                 ls.filter();
-                Merge.counts(EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels))));
+                Merge.counts(vis0);
                 var cats = ls.categories(), LF = LiveScreen.fastCache(cats), fsg = LiveScreen.favSig();
                 // Zahlen je Kategorie schon jetzt (sonst zählt Live TV beim Öffnen – auf schwachen Geräten bis 1,5 s)
                 if (!LF.counts || LF.counts.sig !== fsg) { try { LiveScreen.countNow(cats, LF, fsg, RecentLive.list(), true); } catch (eC) { /* egal */ } }
@@ -11264,7 +11336,46 @@
         if (this.catIndex === 2) return RecentLive.items(all);
         return Merge.group(all.filter(function (c) { return c.cat === cat || (c.cx && c.cx.indexOf(cat) >= 0); }), false);
     };
+    /**
+     * Sehr große Senderlisten direkt nach dem Start: Namen und Qualitäten sind noch nicht vorberechnet – „Alle“ zusammenzufassen
+     * hielt die App dann auf schwachen Sticks viele Sekunden fest (Test: 130.000 Sender, 15 s). Dann erst kurz „wird vorbereitet“.
+     */
+    LiveScreen.prototype.prepNeeded = function () {
+        var list = Data.channels;
+        if (!list || list.length < 8000 || !Merge.on() || this.prepDone === list || this.catIndex !== 0 || this.query) return false;
+        return !Merge.groupReady(LiveScreen.visAll(), true);
+    };
+    LiveScreen.visAll = function () { return EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels))); };
+    LiveScreen.prototype.renderPrep = function (root) {
+        var self = this, list = Data.channels;
+        root.appendChild(topbar('Live TV', ''));                // normaler Hintergrund (ohne Vorschau-Loch) wie bei Filme/Serien
+        var box = h('div', 'vprep');
+        box.appendChild(h('div', 'vprep-sp'));
+        box.appendChild(h('div', 'vprep-t', Tf("{0} werden vorbereitet …", [T("Sender")])));
+        box.appendChild(h('div', 'vprep-s', Tf("Deine Liste hat {0} Sender. Das dauert nur beim ersten Öffnen nach dem Start etwas.", [fmtNum(list.length)])));
+        root.appendChild(box);
+        if (this.prepping === list) return;
+        this.prepping = list;
+        var here = function () { return Nav.top() === self && self.prepping === list; };
+        // Beim Warten große Stücke (schneller fertig); drückt jemand eine Taste, kleine – die Fernbedienung bleibt sofort bedienbar
+        var slice = function () { return Date.now() - (Nav.userAt || 0) < 1000 ? { budget: 30, pause: 40 } : { budget: 150, pause: 8 }; };
+        setTimeout(function () {
+            // „Alle“ in Stücken zusammenfassen (rechnet dabei auch die Namen) und danach normal zeichnen
+            Merge.groupSoon(LiveScreen.visAll(), true, here, function () {
+                if (!here()) { self.prepping = null; return; }
+                setTimeout(function () {
+                    if (!here()) { self.prepping = null; return; }
+                    try { self.filter(); } catch (eF) { /* zeichnet sonst selbst */ }
+                    self.prepping = null; self.prepDone = list;
+                    Nav.show(self);
+                    var first = $('.col-list .row');
+                    if (first && !self.focusKey) Focus.set(first);
+                }, 30);
+            }, slice);
+        }, 60);
+    };
     LiveScreen.prototype.render = function (root) {
+        if (this.prepNeeded()) { this.renderPrep(root); return; }
         var tm = { t: Date.now(), parts: [] };
         function lap(name) { var n = Date.now(); tm.parts.push(name + ' ' + (n - tm.t) + ' ms'); tm.t = n; }
         try { Health.sync(function () { Health.paint(); }); } catch (eH) { /* egal */ }
@@ -21106,7 +21217,13 @@
         setInterval(function () { try { Metrics.send(); } catch (eM) { /* nur Messung */ } }, 30 * 60000);
         // Live TV vorbereiten (Sender zusammenfassen, zählen), damit das erste Öffnen schnell geht
         whenQuiet(function () {
-            try { if (Data.channels && Data.channels.length && !(Nav.top() instanceof LiveScreen)) { var ls = new LiveScreen(0); ls.filter(); Merge.counts(EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels)))); } } catch (eW) { /* egal */ }
+            // in Stücken (am Stück hielt das schwache Sticks bei großen Listen mehrere Sekunden fest – Tasten kamen dann verspätet an)
+            try {
+                if (Data.channels && Data.channels.length && !(Nav.top() instanceof LiveScreen)) {
+                    var lst = Data.channels, vis = LiveScreen.visAll(), mine = function () { return Data.channels === lst; };
+                    Merge.groupSoon(vis, true, mine, function () { if (Merge.on() && !Merge.countsReady(vis)) Merge.countsSoon(vis, function () { /* gemerkt */ }); });
+                }
+            } catch (eW) { /* egal */ }
         }, 2500, 1200, 15000);
         // Sendernamen vorberechnen, sobald die Liste da ist (Live TV öffnet dann schneller)
         // (die erste Minute lang immer wieder nachsehen: beim Schnellstart wird die gemerkte Liste kurz darauf durch die frische ersetzt)
