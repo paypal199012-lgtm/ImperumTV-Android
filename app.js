@@ -1405,8 +1405,11 @@
      * idle(full) = Stückgröße in Ruhe. Beim Schauen winzige Stücke mit langer Pause: das Bild spielt der Stick selbst ab,
      * nur die Tasten im Player sollen nicht warten. Wird gerade bedient: kleine Stücke, Tasten zuerst.
      */
+    /** Bildschirm, der gerade „wird vorbereitet“ zeigt: solange dort niemand Tasten drückt, rechnet die Vorbereitung in großen Stücken */
+    var PrepWait = { s: null };
     function warmSlice(idle) {
-        var full = Lite.tier() === 'full', since = Date.now() - (Nav.userAt || 0);
+        var full = Lite.tier() === 'full', since = Date.now() - (Nav.userAt || 0), pw = PrepWait.s;
+        if (pw && pw.prepping && Nav.top() === pw && since >= 1000) return { budget: 80, pause: 6 };
         if (watchingNow()) return { budget: full ? 6 : 3, pause: since < 3000 ? 600 : 250 };
         if (since < 1500) return { budget: full ? 12 : 6, pause: since < 1000 ? 150 : 16 };
         return { budget: idle(full), pause: 16 };
@@ -7700,10 +7703,19 @@
         /* Schnelles Scrollen: früher wurden alle vorbeigezogenen Poster der Reihe nach geladen – die zuletzt sichtbaren
            (auf die man schaut) kamen erst ganz am Ende dran und blieben so lange schwarz */
         queue: [], active: 0,
-        max: function () { return Lite.tier() === 'full' ? 6 : 4; },
+        max: function () { return Lite.tier() === 'full' ? 10 : 8; },      // Cover warten meist aufs Netz, nicht aufs Gerät – mehr gleichzeitig = schneller voll
         pump: function () {
+            // Was gerade im Bild ist, zuerst – oben links nach unten rechts; das Vorausladen (knapp außerhalb) danach
+            if (this.active < this.max() && this.queue.length > 1) {
+                var H = window.innerHeight || 1080;
+                for (var qi = 0; qi < this.queue.length; qi++) {
+                    var qn = this.queue[qi], r = qn.isConnected ? qn.getBoundingClientRect() : null;
+                    qn._lazyP = !r ? -1e9 : (r.bottom > 0 && r.top < H ? 0 : -1e6 - Math.abs(r.top < 0 ? r.bottom : r.top - H)) - r.top * 4 - r.left / 100;
+                }
+                this.queue.sort(function (a, b) { return a._lazyP - b._lazyP; });   // höchster Vorrang ans Ende (wird zuerst genommen)
+            }
             while (this.active < this.max() && this.queue.length) {
-                var n = this.queue.pop();                         // zuletzt dazugekommen = gerade im Bild
+                var n = this.queue.pop();
                 n._lazyQ = false;
                 if (!n._lazyUrl || !n._lazyVis || !n.isConnected) continue;
                 this.start(n);
@@ -7718,7 +7730,7 @@
             function fin(ok, src) {
                 if (job.done) return;
                 job.done = true; self.active--; n._lazyLoad = null;
-                if (ok) { n.classList.remove('lazy'); self.show(n, src); try { if (n._lazyIo) n._lazyIo.unobserve(n); } catch (eU) { /* egal */ } }
+                if (ok) { n.classList.remove('lazy'); self.paint(n, src); try { if (n._lazyIo) n._lazyIo.unobserve(n); } catch (eU) { /* egal */ } }
                 self.pump();
             }
             job.im.onload = function () { if (viaT) ThumbStat.ok++; fin(true, url); };
@@ -7761,6 +7773,12 @@
             if (THUMB_HOST && url.indexOf('https://' + THUMB_HOST + '/') === 0) { this.viaThumb(n, url); return; }
             this.show(n, url);
         },
+        /** Bild ist schon geladen: gleich setzen und weich einblenden (nicht noch einmal laden) */
+        paint: function (n, url) {
+            if (n.tagName === 'IMG') { n.src = url; return; }
+            n.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
+            n.classList.remove('pin'); void n.offsetWidth; n.classList.add('pin');
+        },
         show: function (n, url) {
             if (n.tagName === 'IMG') { n.src = url; return; }
             // Bild erst fertig laden, dann weich einblenden (statt dass es Stück für Stück hart erscheint)
@@ -7775,12 +7793,12 @@
         /** Verkleinertes Poster vom Gerät; klappt das nicht, das Original direkt vom Bild-Server laden */
         viaThumb: function (n, url) {
             var self = this, orig = thumbOriginal(url), probe = new Image();
-            probe.onload = function () { ThumbStat.ok++; self.show(n, url); };
+            probe.onload = function () { ThumbStat.ok++; self.paint(n, url); };
             probe.onerror = function () {
                 ThumbStat.failed(orig);
                 if (!orig) return;
                 var direct = new Image();
-                direct.onload = function () { ThumbStat.directOk++; self.show(n, orig); };
+                direct.onload = function () { ThumbStat.directOk++; self.paint(n, orig); };
                 direct.onerror = function () { ThumbStat.directFailed(orig); };
                 direct.src = orig;
             };
@@ -11356,6 +11374,7 @@
         root.appendChild(box);
         if (this.prepping === list) return;
         this.prepping = list;
+        PrepWait.s = this;
         var here = function () { return Nav.top() === self && self.prepping === list; };
         // Beim Warten große Stücke (schneller fertig); drückt jemand eine Taste, kleine – die Fernbedienung bleibt sofort bedienbar
         var slice = function () { return Date.now() - (Nav.userAt || 0) < 1000 ? { budget: 30, pause: 40 } : { budget: 150, pause: 8 }; };
@@ -12945,6 +12964,7 @@
         root.appendChild(box);
         if (this.prepping === all) return;
         this.prepping = all;
+        PrepWait.s = this;
         var fin = function () {
             if (self.prepping !== all) return;
             self.prepping = null;

@@ -2841,6 +2841,6 @@ body.lite .sx.sx-s.sx-go { -webkit-transform: translate3d(0, 0, 0) !important; t
     -webkit-transition: opacity .16s ease-out, -webkit-transform .2s ease-out !important; transition: opacity .16s ease-out, transform .2s ease-out !important; }
 /* Cover blenden weich ein, sobald sie geladen sind (Deckel in Platzhalter-Farbe wird durchsichtig) */
 .poster .img.pin::before, .epc-img.pin::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; background: #20252d;
-    pointer-events: none; -webkit-animation: pinFade .32s ease-out forwards; animation: pinFade .32s ease-out forwards; }
+    pointer-events: none; -webkit-animation: pinFade .22s ease-out forwards; animation: pinFade .22s ease-out forwards; }
 @-webkit-keyframes pinFade { from { opacity: 1; } to { opacity: 0; } }
 @keyframes pinFade { from { opacity: 1; } to { opacity: 0; } }
