@@ -195,6 +195,10 @@
     };
 
     var Storage = {
+        /** Zählt Änderungen an Einstellungen (nicht an ständig mitlaufenden Werten wie Fortschritt, Messungen, Genres) – für aufgehobene Bildschirme */
+        gen: 0,
+        NOISY: /^(seen|syncMeta|syncProbe|stallsToday|resume|met|metSnap|metSent|health\.|chatMsgs|newEps|netq|sessRepAt|seriesEps|people|epgNowCat|mvCells|mvLastCat|ilCh|devCheck|genres\.|actors|recentLive\.|surveyNext|rsTip|heatTip|whatsNewSeen|whatsNewLive|firstUseAt|idChgSent|listFreshAt|listSig|listChunks)/,
+        touch: function (key) { if (!this.NOISY.test(String(key))) this.gen++; },
         get: function (key, fallback) {
             try {
                 var v = localStorage.getItem('imptv.' + profileKey(key));
@@ -202,15 +206,17 @@
             } catch (e) { return fallback; }
         },
         set: function (key, value) {
+            this.touch(key);
             try { localStorage.setItem('imptv.' + profileKey(key), JSON.stringify(value)); } catch (e) { /* voll oder gesperrt */ }
         },
         remove: function (key) {
+            this.touch(key);
             try { localStorage.removeItem('imptv.' + profileKey(key)); } catch (e) { /* egal */ }
         },
         /** Direkt mit festem Schlüssel (ohne Profil) */
         rawGet: function (k, fallback) { try { var v = localStorage.getItem('imptv.' + k); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
-        rawSet: function (k, value) { try { localStorage.setItem('imptv.' + k, JSON.stringify(value)); } catch (e) { /* egal */ } },
-        rawRemove: function (k) { try { localStorage.removeItem('imptv.' + k); } catch (e) { /* egal */ } }
+        rawSet: function (k, value) { this.touch(k); try { localStorage.setItem('imptv.' + k, JSON.stringify(value)); } catch (e) { /* egal */ } },
+        rawRemove: function (k) { this.touch(k); try { localStorage.removeItem('imptv.' + k); } catch (e) { /* egal */ } }
     };
 
     function b64(s) {
@@ -7292,6 +7298,7 @@
             // Kategorien werden stückweise gezeichnet: liegt die gemerkte weiter unten, bis dorthin nachladen
             if (!target && screen.focusKey && (restoring || /^cat-\d+$/.test(screen.focusKey))) target = this.loadUntil(screen.focusKey);
             if (target) Focus.set(target); else Focus.first();
+            if (screen._firstFocus === undefined) screen._firstFocus = Focus.cur ? Focus.cur.getAttribute('data-key') : null;
             if (saved) this.restoreScroll(screen, saved);
             // Für den Bericht „Taste verspätet“: wo ging die Zeit hin?
             try { Busy.detail = 'Aufbau ' + (tR1 - tR0) + ' ms' + (screen._laps ? ' [' + screen._laps + ']' : '') + ' · Fokus/Anordnen ' + (Date.now() - tR1) + ' ms'; } catch (eB) { /* egal */ }
@@ -7339,6 +7346,44 @@
             return Focus.byKey(key);
         },
 
+        /**
+         * Aufgehobene Bildschirme (Einstellungen, Sport): beim Zurück zur Startseite nicht wegwerfen, sondern aufheben – beim
+         * nächsten Öffnen wieder einsetzen statt neu zu bauen, solange sich nichts geändert hat (reopenOk)
+         */
+        kept: {},
+        keepOnBack: function (cur) {
+            var app = $('#app'), frag = document.createDocumentFragment();
+            while (app.firstChild) frag.appendChild(app.firstChild);
+            cur._dom = frag; cur._scrolls = null; cur.focusKey = cur._firstFocus || null; cur._keptAt = Date.now();
+            this.kept[cur.keepKey] = cur;
+        },
+        reopen: function (key, make) {
+            var s = this.kept[key];
+            delete this.kept[key];
+            var ok = false;
+            try { ok = !!(s && s._dom && (!s.reopenOk || s.reopenOk())); } catch (e) { ok = false; }
+            if (!ok) { if (s) s._dom = null; this.push(make()); return; }
+            this.leave(this.top());
+            this.stack.push(s);
+            this.anim = 'in';
+            this.revive(s);
+            try { if (s.reopened) s.reopened(); } catch (e2) { /* egal */ }
+        },
+        /** Aktuellen Bildschirm verlassen (für reopen, wie bei push): Fokus und Scroll-Stand merken, lange Listen aufheben */
+        leave: function (cur) {
+            if (!cur) return;
+            cur.focusKey = Focus.cur ? Focus.cur.getAttribute('data-key') : null;
+            var boxes = this.boxes();
+            cur._scrolls = [];
+            for (var i = 0; i < boxes.length; i++) cur._scrolls.push(boxes[i].scrollTop);
+            if (cur.hide) cur.hide();
+            cur._dom = null;
+            if (cur.keepDom) {
+                var app = $('#app'), frag = document.createDocumentFragment();
+                while (app.firstChild) frag.appendChild(app.firstChild);
+                cur._dom = frag;
+            }
+        },
         push: function (screen) {
             var cur = this.top();
             if (cur) {
@@ -7383,6 +7428,7 @@
         },
 
         replace: function (screen) {
+            this.kept = {};
             var cur = this.stack.pop();
             if (cur && cur.hide) cur.hide();
             this.stack = [];
@@ -7401,6 +7447,7 @@
             cur._backTo = this.top();          // der Bildschirm darunter (für „Sender weiterlaufen lassen“)
             if (cur.hide) cur.hide();
             cur._backTo = null;
+            if (cur.keepKey && this.stack.length === 1) { try { this.keepOnBack(cur); } catch (eK) { cur._dom = null; } }
             var top = this.top();
             this.anim = 'back';
             if (top._dom && (!top.canRevive || top.canRevive())) this.revive(top);
@@ -9541,12 +9588,12 @@
         );                                               // Suche: Lupe oben rechts (keine eigene Kachel mehr)
         if (Rec.available()) tileList.push(['recs', 'rec', T("AUFNAHMEN"), function () { Nav.push(new RecordingsScreen()); }]);
         if (!Profiles.isKids()) tileList.push(           // Kinder-Profil: keine Einstellungen, keine Listen
-            ['football', 'ball', T("SPORT"), function () { Nav.push(new FootballScreen()); }]
+            ['football', 'ball', T("SPORT"), function () { Nav.reopen('sport', function () { return new FootballScreen(); }); }]
         );
         // Multi-View: 4 Sender gleichzeitig (nur Android, nicht im Kinder-Profil)
         if (!Profiles.isKids() && MV.available()) tileList.push(['multiview', 'grid', 'MULTI-VIEW', function () { Nav.push(new MultiViewScreen()); }]);
         // „Gemeinsam schauen“ ist ausgeblendet (Kachel entfernt) – der Code bleibt, falls es wiederkommt
-        if (!Profiles.isKids()) tileList.push(['settings', 'gear', T("EINSTELLUNGEN"), function () { Nav.push(new SettingsScreen()); }]);                                               // Listen: nur noch unter Einstellungen
+        if (!Profiles.isKids()) tileList.push(['settings', 'gear', T("EINSTELLUNGEN"), function () { Nav.reopen('settings', function () { return new SettingsScreen(); }); }]);                                               // Listen: nur noch unter Einstellungen
         tileList.forEach(function (t) {
             var node = h('div', 'tile');
             node.innerHTML = '<div class="icon">' + icon(t[1], 46) + '</div><div class="label">' + t[2] + '</div>';
@@ -15149,6 +15196,7 @@
             this.reload();
         } else this.fill(list, d);
         if (!this.focusKey) this.focusKey = 'fbs-' + this.sport;
+        this._of = Data.channels; this._lang = LANG_IX; this._gen = Storage.gen;
         if (!this.timer) this.timer = setInterval(function () {
             if (Nav.top() !== self || Modal.node) return;
             // Sport-Seite: hier soll immer der richtige Event-Sender stehen – Senderliste beim Öffnen neu holen (höchstens alle 10 Min.).
@@ -15174,6 +15222,19 @@
         });
     };
     FootballScreen.prototype.hide = function () { clearInterval(this.timer); this.timer = null; };
+    FootballScreen.prototype.keepKey = 'sport';
+    /** Aufgehoben höchstens 10 Minuten, gleiche Senderliste und Sprache; Spielstände werden beim Wieder-Öffnen gleich neu geholt */
+    FootballScreen.prototype.reopenOk = function () {
+        return Date.now() - (this._keptAt || 0) < 600000 && this._of === Data.channels && this._lang === LANG_IX && this._gen === Storage.gen;
+    };
+    FootballScreen.prototype.reopened = function () {
+        var self = this;
+        if (!this.timer) this.timer = setInterval(function () {
+            if (Nav.top() !== self || Modal.node) return;
+            if (Date.now() - Football.lastReload >= 600000) self.refreshChannels(false); else self.reload();
+        }, 20000);
+        setTimeout(function () { if (Nav.top() === self) self.reload(); }, 400);
+    };
     FootballScreen.prototype.reload = function () {
         var self = this, key = this.sport;
         if (key === 'live') {
@@ -16777,6 +16838,29 @@
     // =====================================================================
 
     function SettingsScreen() { }
+    SettingsScreen.prototype.keepKey = 'settings';
+    SettingsScreen.sig = function () {
+        var p = [Storage.gen, LANG_IX];
+        try {
+            p.push(Lite.tier(), License.activated() ? 1 : 0, License.free() ? 1 : 0, License.text(), Updater.available() ? Updater.current() : '',
+                Data.expiry ? +Data.expiry : 0, Profiles.count(), (Profiles.cur() || {}).id || '', Favs.set ? Object.keys(Favs.set).length : 0,
+                Parental.hasPin() ? 1 : 0, Device.macText());
+            if (OVpn.native()) { var oi = OVpn.info(); p.push(oi.has ? 1 : 0, oi.state, oi.server || ''); }
+        } catch (e) { p.push(Math.random()); }
+        return p.join('|');
+    };
+    /** Aufgehoben höchstens 15 Minuten und nur, wenn sich keine Einstellung geändert hat */
+    SettingsScreen.prototype.reopenOk = function () { return Date.now() - (this._keptAt || 0) < 900000 && this._sig === SettingsScreen.sig(); };
+    /** Werte, die sich nebenbei ändern, frisch eintragen: Speicher, Genres-Stand */
+    SettingsScreen.prototype.reopened = function () {
+        var m = MemInfo.get(), ms = $('#app [data-key="set-memstat"]');
+        if (m && ms) {
+            var mv = ms.querySelector('.set6-stat-v'); if (mv) mv.textContent = MemInfo.short(m);
+            ms.classList.remove('warn', 'err'); var lv = MemInfo.level(m); if (lv) ms.classList.add(lv);
+        }
+        var gs = $('#app [data-key="set-genrescan"] .set-value');
+        if (gs) gs.textContent = GenreScan.status();
+    };
     SettingsScreen.prototype.render = function (root) {
         var self = this;
         root.appendChild(topbar(T("Einstellungen"), ''));
@@ -17159,6 +17243,7 @@
             setTimeout(function () { later(0); remember(); }, 0);
         }
         if (!this.focusKey) this.focusKey = 'set-format';
+        this._sig = SettingsScreen.sig();
     };
 
     /**
