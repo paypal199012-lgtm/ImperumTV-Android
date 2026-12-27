@@ -5004,7 +5004,8 @@
             if (!list || !list.length) { this.total = 0; return null; }
             if (this.of !== list) { this.of = list; this.pos = list.length - 1; this.countAt = 0; }
             var now = Date.now();
-            if (now - (this.countAt || 0) > 30000) { this.count(list); this.countAt = now; }
+            // Fortschritt zählen: in Stücken und nur alle 5 Minuten (am Stück über 100.000 Filme alle 30 s hielt schwache Sticks spürbar an)
+            if (now - (this.countAt || 0) > 300000) { this.countSoon(list); this.countAt = now; }
             for (var n = 0; n < list.length; n++) {
                 if (this.pos < 0) this.pos = list.length - 1;
                 var it = list[this.pos--];
@@ -5019,6 +5020,22 @@
             var todo = 0;
             for (var i = 0; i < list.length; i++) if (this.need(list[i].id)) todo++;
             this.total = list.length; this.done = list.length - todo;
+        },
+        countSoon: function (list) {
+            var self = this, i = 0, todo = 0;
+            if (this.counting === list) return;
+            this.counting = list;
+            (function step() {
+                if (self.counting !== list) return;
+                var ws = warmSlice(function (full) { return full ? 12 : 6; }), t0 = Date.now();
+                for (; i < list.length; i++) {
+                    if (self.need(list[i].id)) todo++;
+                    if ((i & 511) === 511 && Date.now() - t0 > ws.budget) { i++; break; }
+                }
+                if (i < list.length) { setTimeout(step, ws.pause); return; }
+                self.counting = null;
+                if (Data.movies === list) { self.total = list.length; self.done = list.length - todo; }
+            })();
         },
         nextFull: function () {
             // Nur Filme: Serien bringen Genre und Beschreibung schon in der Liste mit (Serien-Details wären sehr groß)
@@ -5036,7 +5053,7 @@
             return first;
         },
         progress: function () {
-            if (!this.total && Data.moviesLoaded && Data.movies.length) this.count(Data.movies);   // gleich zählen, auch bevor die erste Abfrage lief
+            if (!this.total && Data.moviesLoaded && Data.movies.length) this.countSoon(Data.movies);   // im Hintergrund zählen (nicht beim Öffnen der Einstellungen am Stück)
             if (!this.total) return '';
             var p = Math.floor(this.done * 100 / this.total);
             return p >= 100 ? '' : p + ' %';
@@ -7183,7 +7200,7 @@
         sxClear: function () {
             clearTimeout(this.sxT); this.sxN++;
             var els = this.sxEls; this.sxEls = null;
-            if (els) for (var i = 0; i < els.length; i++) els[i].classList.remove('sx', 'sx-s', 'sx-b', 'sx-go');
+            if (els) for (var i = 0; i < els.length; i++) els[i].classList.remove('sx', 'sxa', 'sx-s', 'sx-b', 'sx-go');
         },
         /**
          * Einfache Animationen (ältere Sticks): die großen Bereiche blenden weich ein und gleiten ein kleines Stück.
@@ -7206,25 +7223,17 @@
                 }
             }
             if (!els.length) return;
+            // Sofort sichtbar (nicht erst unsichtbar auf das fertige Bild warten): der neue Bildschirm steht ab dem ersten Bild da
+            // und setzt sich in 0,14 s weich an seinen Platz – vorher sah man nach dem Drücken kurz nur den Hintergrund
             for (i = 0; i < els.length; i++) {
                 var el = els[i], slide = false;
-                // gleiten nur, was selbst nicht schon verschoben/gedreht ist und kein Hintergrundbild ist
                 try { slide = !/^detail-(bg|shade)$/.test(el.className) && getComputedStyle(el).transform === 'none' && el.offsetHeight > 0; } catch (e) { slide = false; }
-                el.classList.add('sx');
+                el.classList.add('sxa');
                 if (slide) { el.classList.add('sx-s'); if (dir === 'back') el.classList.add('sx-b'); }
             }
             this.sxEls = els;
-            var my = ++this.sxN, started = false;
-            function go() {
-                if (started || my !== self.sxN) return;
-                started = true;
-                for (var k = 0; k < els.length; k++) els[k].classList.add('sx-go');
-                self.sxT = setTimeout(function () { if (my === self.sxN) self.sxClear(); }, 420);
-            }
-            // zwei Bilder abwarten (dann ist der Bildschirm gezeichnet), notfalls nach 150 ms
-            var raf = window.requestAnimationFrame;
-            if (raf) raf(function () { raf(go); });
-            setTimeout(go, 150);
+            var my = ++this.sxN;
+            this.sxT = setTimeout(function () { if (my === self.sxN) self.sxClear(); }, 400);
         },
         /** Kurzer, weicher Übergang beim Bildschirmwechsel (nicht beim Player, nicht bei „Leichte Darstellung“) */
         animate: function (screen) {
@@ -9554,6 +9563,28 @@
             root.appendChild(h('div', 'trial-note', Tf("{0} · danach {1} einmalig unter Einstellungen → Wiedergabelisten aktivieren", [License.text(), REMOTE.price])));
         }
         if (!this.focusKey) this.focusKey = 'home-live';
+        try { StateSync.soon(); } catch (eSy) { /* egal */ }
+        this._setLive = setLive; this._fit = fitTop; this._sig = HomeScreen.sig();
+    };
+    /**
+     * Zurück zur Startseite: nicht jedes Mal neu bauen (schwache Sticks: 0,15–0,25 s pro Zurück), sondern den aufgehobenen
+     * Bildschirm wieder einsetzen – solange alles, was dort steht, noch gleich ist (Sprache, Kacheln, Abzeichen, Infoleiste)
+     */
+    HomeScreen.sig = function () {
+        var p = [];
+        try {
+            p.push(LANG_IX, Lite.tier(), Profiles.count(), Profiles.isKids() ? 1 : 0, (Profiles.cur() || {}).id || '', Resume.all().length ? 1 : 0, Rec.available() ? 1 : 0,
+                MV.available() ? 1 : 0, Data.seriesLoaded ? NewEps.series().length : -1, Fresh.label() || '', Data.expiry ? +Data.expiry : 0,
+                License.known() && !License.activated() && !License.free() ? License.text() : '');
+            if (OVpn.native() && OVpn.info().has) { var vi = OVpn.info(); p.push(vi.state, vi.server || ''); }
+        } catch (e) { p.push(Math.random()); }                 // im Zweifel neu bauen
+        return p.join('|');
+    };
+    HomeScreen.prototype.keepDom = true;
+    HomeScreen.prototype.canRevive = function () { return !!this._sig && this._sig === HomeScreen.sig(); };
+    HomeScreen.prototype.revived = function () {
+        window.__homeFit = this._fit;
+        try { if (this._setLive) this._setLive(); } catch (e) { /* egal */ }
         try { StateSync.soon(); } catch (eSy) { /* egal */ }
     };
     HomeScreen.prototype.onRootBack = function () {
@@ -12856,6 +12887,31 @@
         { id: 'az', name: 'A – Z', note: T("Alphabetisch") }
     ];
     /** Name zum Sortieren: ohne Länderkürzel vorne („DE - “), Umlaute wie ae/oe/ue */
+    /** Absteigend nach Jahr (dann Bewertung) bzw. nach Bewertung; bei Gleichstand bleibt die Reihenfolge der Liste */
+    function sortBuckets(list, id) {
+        var pot = {}, keys = [], i, k, m;
+        for (i = 0; i < list.length; i++) {
+            m = list[i]; k = id === 'year' ? (m.year || 0) : (m.rating || 0);
+            var b = pot[k];
+            if (!b) { b = pot[k] = []; keys.push(k); }
+            b.push(i);
+        }
+        keys.sort(function (a, b) { return b - a; });
+        var out = new Array(list.length), o = 0;
+        for (var ki = 0; ki < keys.length; ki++) {
+            var ix = pot[keys[ki]];
+            if (id === 'year' && ix.length > 1) {
+                // innerhalb des Jahres genauso nach Bewertung in Töpfe (Reihenfolge der Liste bleibt bei Gleichstand)
+                var sub = {}, sk = [], q;
+                for (q = 0; q < ix.length; q++) { var rv = list[ix[q]].rating || 0, sb = sub[rv]; if (!sb) { sb = sub[rv] = []; sk.push(rv); } sb.push(ix[q]); }
+                sk.sort(function (a, b) { return b - a; });
+                for (q = 0; q < sk.length; q++) { var sl = sub[sk[q]]; for (var z = 0; z < sl.length; z++) out[o++] = list[sl[z]]; }
+                continue;
+            }
+            for (var j = 0; j < ix.length; j++) out[o++] = list[ix[j]];
+        }
+        return out;
+    }
     function sortKey(item) {
         if (item._sk === undefined) {
             item._sk = searchNorm(String(item.name || '').replace(/^[\[(|]?\s*(?:[A-Z]{2}|GER|ENG|DEU|4K|3D|UHD|FHD|MULTI)\s*[\])|:-]+\s*/, ''))
@@ -12877,6 +12933,9 @@
     MoviesScreen.prototype.sortList = function (list) {
         var id = this.sortId();
         if (id === 'default' || list.length < 2) return list;
+        // Jahr/Bewertung: erst in Töpfe je Jahr (bzw. Bewertung), dann nur innerhalb der kleinen Töpfe sortieren –
+        // gleiches Ergebnis wie das große Sortieren, aber ein Vielfaches schneller (wenige Jahre, viele Filme)
+        if ((id === 'year' || id === 'rating') && list.length > 500) return sortBuckets(list, id);
         var rows = list.map(function (m, i) { return { m: m, i: i }; });
         function byName(a, b) { var x = sortKey(a.m), y = sortKey(b.m); return x < y ? -1 : x > y ? 1 : a.i - b.i; }
         var cmp = {
@@ -12909,9 +12968,20 @@
     };
     MoviesScreen.prototype.filter = function () {
         var cat0 = this.categories()[this.catIndex];
+        // Feste Kategorien (Alle, Kategorien des Anbieters, Genres, Jahr): fertig sortierte Liste merken – auf dem Fire TV Stick
+        // kostete das Sortieren von „Alle“ (über 100.000 Filme) bei jedem Öffnen 0,8–1,3 s
+        var fixed = !this.query && this.catIndex !== 1 && cat0 !== RESUME_CAT && cat0 !== NEW_CAT && cat0 !== NEWEP_CAT && cat0 !== SEEN_CAT && cat0 !== UNSEEN_CAT && !isGenreCat(cat0);   // Genres lernt die App nach und nach dazu
+        var sh = this.sh(), all = this.allItems(), items = fixed ? this.items() : null, key = null;
+        if (fixed) {
+            key = [cat0, this.catIndex, this.sortId(), items.length, Dups.on() ? Dups.mode() + (Dups.ready(all) ? 'r' : 'n') : 'off'].join('|');
+            var fc = sh.fc;
+            if (fc && fc.all === all && fc.items === items && fc.key === key) return fc.list.slice();
+        }
         var list = this.filterRaw();
         list = !this.query && (cat0 === RESUME_CAT || cat0 === NEWEP_CAT) ? list : this.sortList(list);
-        return Dups.collapse(list);
+        list = Dups.collapse(list);
+        if (fixed) sh.fc = { all: all, items: items, key: key, list: list.slice() };
+        return list;
     };
     MoviesScreen.prototype.filterRaw = function () {
         if (this.query) {
@@ -13208,9 +13278,19 @@
         col.appendChild(scroll);
         root.appendChild(col);
 
-        var live = Favs.sort('live', Parental.visible('live', Data.channels).filter(function (c) { return Favs.has('live', c.id); }));
-        var movies = Favs.sort('movie', Parental.visible('movie', Data.movies).filter(function (m) { return Favs.has('movie', m.id); }));
-        var series = Favs.sort('series', Parental.visible('series', Data.series).filter(function (s) { return Favs.has('series', s.id); }));
+        // Erst die (wenigen) Favoriten-Kennungen sammeln, dann die Listen nur damit vergleichen – vorher wurde für jeden der
+        // über 100.000 Filme ein Text gebaut und nachgeschlagen (schwache Sticks: spürbar beim Öffnen)
+        function pick(type, list) {
+            var pre = type + ':', ids = null, k;
+            for (k in Favs.set) if (Favs.set.hasOwnProperty(k) && k.indexOf(pre) === 0) { if (!ids) ids = {}; ids[k.slice(pre.length)] = 1; }
+            if (!ids || !list) return [];
+            var vis = Parental.visible(type, list), out = [];
+            for (var i = 0; i < vis.length; i++) if (ids[vis[i].id] === 1) out.push(vis[i]);
+            return Favs.sort(type, out);
+        }
+        var live = pick('live', Data.channels);
+        var movies = pick('movie', Data.movies);
+        var series = pick('series', Data.series);
         var all = live.concat(movies, series);
 
         if (!all.length) {
@@ -17057,7 +17137,27 @@
             if (n < 8 && app && /anim-(in|back)/.test(app.className)) { setTimeout(function () { later(n + 1); }, 250); return; }
             fit();
         }
-        fit(); requestAnimationFrame(fit); setTimeout(function () { later(0); }, 0);
+        // Ergebnis vom letzten Öffnen merken: stimmt der Aufbau (gleich viele Zeilen je Karte), gleich so zeichnen und erst nach
+        // dem ersten Bild nachmessen – vorher wurde der ganze Bildschirm vor dem Zeigen zwei- bis dreimal neu vermessen
+        var lists0 = box.querySelectorAll('.set6-list'), fsig = [LANG_IX, window.innerWidth, window.innerHeight];
+        for (var fi = 0; fi < lists0.length; fi++) fsig.push(lists0[fi].children.length);
+        fsig = fsig.join(',');
+        function remember() {
+            var sc = [], ls2 = box.querySelectorAll('.set6-list');
+            for (var r = 0; r < ls2.length; r++) if (ls2[r].classList.contains('set6-scroll')) sc.push(r);
+            SettingsScreen.fitMemo = { sig: fsig, dense: box.classList.contains('dense'), dense2: box.classList.contains('dense2'), sc: sc };
+        }
+        var fm = SettingsScreen.fitMemo;
+        if (fm && fm.sig === fsig) {
+            if (fm.dense) box.classList.add('dense');
+            if (fm.dense2) box.classList.add('dense2');
+            for (var si = 0; si < fm.sc.length; si++) if (lists0[fm.sc[si]]) lists0[fm.sc[si]].classList.add('vscroll', 'set6-scroll');
+            requestAnimationFrame(function () { setTimeout(function () { if (document.body.contains(box)) { fit(); remember(); } }, 60); });
+        } else {
+            fit(); remember();
+            requestAnimationFrame(function () { fit(); remember(); });
+            setTimeout(function () { later(0); remember(); }, 0);
+        }
         if (!this.focusKey) this.focusKey = 'set-format';
     };
 

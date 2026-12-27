@@ -2062,6 +2062,17 @@ body.lowfx:not(.touch) .scroll::-webkit-scrollbar, body.lowfx:not(.touch) .vscro
 .sx.sx-s.sx-go { -webkit-transform: translate3d(0, 0, 0) !important; transform: translate3d(0, 0, 0) !important;
     -webkit-transition: opacity .2s ease-out, -webkit-transform .28s cubic-bezier(.22,1,.36,1) !important; transition: opacity .2s ease-out, transform .28s cubic-bezier(.22,1,.36,1) !important; }
 
+/* Neu: sofort sichtbar, kurz weich an den Platz (kein unsichtbarer Moment mehr nach dem Drücken) */
+.sxa { -webkit-animation: sxIn .14s ease-out both; animation: sxIn .14s ease-out both; }
+.sxa.sx-s { -webkit-animation-name: sxInS; animation-name: sxInS; }
+.sxa.sx-s.sx-b { -webkit-animation-name: sxInB; animation-name: sxInB; }
+@-webkit-keyframes sxIn { from { opacity: .45; } to { opacity: 1; } }
+@keyframes sxIn { from { opacity: .45; } to { opacity: 1; } }
+@-webkit-keyframes sxInS { from { opacity: .45; -webkit-transform: translate3d(0, 10px, 0); } to { opacity: 1; -webkit-transform: translate3d(0, 0, 0); } }
+@keyframes sxInS { from { opacity: .45; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@-webkit-keyframes sxInB { from { opacity: .45; -webkit-transform: translate3d(0, -7px, 0); } to { opacity: 1; -webkit-transform: translate3d(0, 0, 0); } }
+@keyframes sxInB { from { opacity: .45; transform: translate3d(0, -7px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+
 /* ---------- Logo auf der Startseite: Lichtschimmer nur auf dem Logo selbst (vorher lief ein sichtbarer Balken über den Hintergrund) ---------- */
 .home-title { overflow: visible; }
 .home-title::after { top: 0; bottom: auto; left: 50%; width: 321px; height: 125px; margin-left: -160px; opacity: 1;
