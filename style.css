@@ -2855,3 +2855,7 @@ body.lite .sx.sx-s.sx-go { -webkit-transform: translate3d(0, 0, 0) !important; t
     pointer-events: none; -webkit-animation: pinFade .22s ease-out forwards; animation: pinFade .22s ease-out forwards; }
 @-webkit-keyframes pinFade { from { opacity: 1; } to { opacity: 0; } }
 @keyframes pinFade { from { opacity: 1; } to { opacity: 0; } }
+
+/* Ultra-Leicht: Cover ohne Einblenden, keine Bewegung bei Fokus */
+body.ultra .pin::before { -webkit-animation: none !important; animation: none !important; opacity: 0 !important; }
+body.ultra .focusable, body.ultra .poster, body.ultra .row, body.ultra .tile { -webkit-transition: none !important; transition: none !important; }
