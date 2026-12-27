@@ -4162,6 +4162,34 @@
      */
     var Chat = {
         msgs: [], unread: 0, busy: false, timer: null, lastPoll: 0, fastUntil: 0, ws: null, wsTry: 0,
+        wsRef: 1000, extra: [], joined: {},
+        /** Weitere Live-Kanäle über dieselbe Verbindung (z. B. Fernhilfe: Bildschirm direkt an den Support) */
+        joinExtra: function (name) {
+            if (!name) return;
+            if (this.extra.indexOf(name) < 0) this.extra.push(name);
+            if (this.ws && this.ws.readyState === 1 && !this.joined[name]) this.sendJoin(name);
+        },
+        leaveExtra: function (name) {
+            var i = this.extra.indexOf(name);
+            if (i >= 0) this.extra.splice(i, 1);
+            if (this.joined[name] && this.ws && this.ws.readyState === 1) {
+                try { this.ws.send(JSON.stringify({ topic: 'realtime:' + name, event: 'phx_leave', payload: {}, ref: String(this.wsRef++) })); } catch (e) { /* egal */ }
+            }
+            delete this.joined[name];
+        },
+        sendJoin: function (name) {
+            var ref = String(this.wsRef++);
+            this.joined[name] = 'wait:' + ref;
+            try { this.ws.send(JSON.stringify({ topic: 'realtime:' + name, event: 'phx_join', payload: { config: { broadcast: { self: false }, private: false } }, ref: ref })); } catch (e) { delete this.joined[name]; }
+        },
+        /** Nachricht an einen Live-Kanal schicken – false, wenn es gerade nicht geht (dann der langsame Weg) */
+        bcast: function (name, event, payload) {
+            var ws = this.ws;
+            if (!ws || ws.readyState !== 1 || this.joined[name] !== true) return false;
+            if (ws.bufferedAmount > 400000) return false;                   // Leitung kommt nicht hinterher: lieber auslassen
+            try { ws.send(JSON.stringify({ topic: 'realtime:' + name, event: 'broadcast', payload: { type: 'broadcast', event: event, payload: payload }, ref: String(this.wsRef++) })); return true; }
+            catch (e) { return false; }
+        },
         available: function () { return Device.validMac(Device.mac) && Device.validKey(Device.key); },
         start: function () {
             var self = this;
@@ -4206,10 +4234,18 @@
                 self.wsTry = 0;
                 sendMsg({ topic: topic, event: 'phx_join', payload: { config: { broadcast: { self: false }, private: false } }, ref: String(ref++) });
                 beat = setInterval(function () { sendMsg({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(ref++) }); }, 25000);
+                self.joined = {};
+                self.extra.forEach(function (x) { self.sendJoin(x); });
             };
             ws.onmessage = function (e) {
                 var m = null;
                 try { m = JSON.parse(e.data); } catch (x) { return; }
+                // Antwort auf das Betreten eines weiteren Kanals
+                if (m && m.event === 'phx_reply' && m.topic && m.topic.indexOf('realtime:imph-') === 0) {
+                    var nm = m.topic.slice(9);
+                    if (self.joined[nm] === 'wait:' + m.ref) self.joined[nm] = m.payload && m.payload.status === 'ok' ? true : false;
+                    return;
+                }
                 if (m && m.topic === topic && m.event === 'broadcast') {
                     if (m.payload && m.payload.event === 'live') { try { LiveAuto.pull(!!(m.payload.payload && m.payload.payload.now)); } catch (eL) { /* egal */ } return; }
                     if (m.payload && m.payload.event === 'lic') { License.refresh(); try { Remote.recheck(); } catch (eR) { /* egal */ } return; }
@@ -4219,7 +4255,7 @@
                 }
             };
             ws.onclose = function () {
-                clearInterval(beat); self.ws = null;
+                clearInterval(beat); self.ws = null; self.joined = {};
                 var wait = Math.min(300000, 15000 * Math.pow(2, Math.min(self.wsTry++, 5)));
                 setTimeout(function () { self.live(); }, wait);
             };
@@ -9658,6 +9694,7 @@
         },
         stop: function (tell) {
             this.on = false; this.viewer = false;
+            this.setStream(null); this.lastLive = '';
             clearInterval(this.timer); this.timer = null;
             Storage.remove('helpOn');
             if (this.banner && this.banner.parentNode) this.banner.parentNode.removeChild(this.banner);
@@ -9724,13 +9761,27 @@
         },
         tick: function (force) {
             var self = this;
-            if (this.on && this.busy && force) this.again = true;            // läuft gerade eine Meldung: gleich danach noch eine
-            if (!this.on || this.busy) return;
-            var now = Date.now();
+            if (!this.on) return;
+            var now = Date.now(), live = this.live(), snap = null;
+            // Live: Bildschirm sofort schicken, sobald er sich ändert (nicht erst mit der nächsten Datenbank-Meldung)
+            if (live) {
+                try { snap = this.snapshot(); } catch (eS) { snap = ''; }
+                if (snap && snap !== this.lastLive && !this.packing) {
+                    var mine = snap;
+                    this.packing = true;
+                    this.pack(mine, function (packed) {
+                        self.packing = false;
+                        if (Chat.bcast(self.stream, 'snap', { s: packed, t: Date.now() })) self.lastLive = mine;
+                    });
+                }
+                try { var ps = this.pstate(); if (ps && ps.w) this.frame(); } catch (eP) { /* egal */ }
+            }
+            if (this.busy && force) this.again = true;                        // läuft gerade eine Meldung: gleich danach noch eine
+            if (this.busy) return;
             if (!force && !this.viewer && now - (this.lastAt || 0) < 1400) return;
+            if (!force && live && now - (this.lastAt || 0) < 1000) return;    // live: Datenbank nur noch jede Sekunde (Befehle, Stand)
             this.lastAt = now;
-            var snap = '';
-            try { snap = this.snapshot(); } catch (e) { snap = ''; }
+            if (snap === null) { try { snap = this.snapshot(); } catch (e) { snap = ''; } }
             var raw = snap && snap !== this.last ? snap : null;
             this.busy = true;
             if (raw) { this.pack(raw, function (packed) { self.send(raw, packed); }); return; }
@@ -9745,6 +9796,7 @@
                 self.busy = false; self.fails = 0;
                 if (!self.on) return;
                 if (!r || r.active === false) { self.stop(false); return; }
+                if (r.stream) self.setStream(String(r.stream));
                 if (raw) self.last = raw;
                 if (self.again) { self.again = false; setTimeout(function () { self.tick(true); }, 0); }
                 if (!!r.viewer !== self.viewer) { self.viewer = !!r.viewer; self.showBanner(); }
@@ -9762,21 +9814,32 @@
             });
         },
         /** Videobild für den Support (nur Android): etwa alle 1,5 s ein kleines JPEG, solange der Support zuschaut */
-        frameAt: 0, frameBusy: false, noFrame: false,
+        frameAt: 0, frameBusy: false, noFrame: false, stream: null,
+        /** Live-Verbindung zum Support steht und er schaut zu: Bildschirm und Videobild direkt schicken */
+        live: function () { return !!(this.stream && this.viewer && Chat.joined[this.stream] === true); },
+        setStream: function (name) {
+            if (name === this.stream) return;
+            if (this.stream) Chat.leaveExtra(this.stream);
+            this.stream = name || null;
+            if (this.stream) Chat.joinExtra(this.stream);
+        },
         frame: function () {
             if (this.noFrame || this.frameBusy || !AB || typeof AB.videoFrame !== 'function') return;
-            var now = Date.now();
-            if (now - this.frameAt < 1500) return;
+            var now = Date.now(), live = this.live(), weak = Lite.active();
+            // live: starke Geräte 4 Bilder/s in 640 px, schwache 2/s in 480 px (damit der Sender beim Kunden nicht ruckelt)
+            if (now - this.frameAt < (live ? (weak ? 500 : 250) : 1500)) return;
             this.frameAt = now; this.frameBusy = true;
             var self = this;
             window.__helpFrame = function (b64) { self.gotFrame(b64); };
-            try { AB.videoFrame(480, 55); } catch (e) { this.frameBusy = false; }
+            try { if (live) AB.videoFrame(weak ? 480 : 640, 60); else AB.videoFrame(480, 55); } catch (e) { this.frameBusy = false; }
             setTimeout(function () { if (self.frameBusy && Date.now() - self.frameAt > 4000) self.frameBusy = false; }, 4500);
         },
         gotFrame: function (b64) {
             var self = this;
             if (!b64 || !this.on) { this.frameBusy = false; return; }
             var r = Player.curRect || { x: 0, y: 0, w: 1920, h: 1080 };
+            var rect = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) };
+            if (this.live() && Chat.bcast(this.stream, 'frame', { f: b64, r: rect, t: Date.now() })) { this.frameBusy = false; return; }
             Remote.rpc('device_help_frame', { p_mac: Device.mac, p_key: Device.key, p_img: b64,
                 p_rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) } })
                 .then(function () { self.frameBusy = false; }, function (e) {
