@@ -2865,6 +2865,18 @@ body.lite .sx.sx-s.sx-go { -webkit-transform: translate3d(0, 0, 0) !important; t
 @-webkit-keyframes pinFade { from { opacity: 1; } to { opacity: 0; } }
 @keyframes pinFade { from { opacity: 1; } to { opacity: 0; } }
 
+/* Premium (nur bei tatsächlich aktivem Premium – body.prem): Goldrahmen blendet weich über, feiner Goldschein, Tiefe unter dem
+   Cover (in der Lücke, ohne Nachbarn zu verdecken), Lichtreflex goldener und erst bei ruhigem Fokus. Keine zusätzliche Vergrößerung. */
+body.prem .grid.vgrid .poster { -webkit-transition: -webkit-transform .2s cubic-bezier(.22,1,.36,1), box-shadow .18s ease-out; transition: transform .2s cubic-bezier(.22,1,.36,1), box-shadow .18s ease-out; }
+body.prem .grid.vgrid .poster.focused { box-shadow: 0 0 0 4px #f4dc9e, 0 0 14px 3px rgba(244,220,158,.30), 0 12px 20px -12px rgba(0,0,0,.95) !important; }
+body.prem .grid.vgrid .poster.focused::after { background: linear-gradient(100deg, transparent, rgba(255,222,150,.26), transparent); width: 38%;
+    -webkit-animation: shine .6s cubic-bezier(.3,.7,.3,1) .16s; animation: shine .6s cubic-bezier(.3,.7,.3,1) .16s; }
+body.prem .grid.vgrid .poster.focused .img { -webkit-filter: brightness(1.06) contrast(1.03); filter: brightness(1.06) contrast(1.03); }
+/* Premium, Taste gehalten (body.pheld): kein Lichtreflex beim Durchblättern – er kommt nach dem Loslassen */
+body.prem.pheld .grid.vgrid .poster.focused::after { -webkit-animation: none; animation: none; }
+/* Cover, die beim gehaltenen Blättern ankommen: sofort zeigen (keine deckende Ebene, kein Nachblenden) */
+.poster .img.pin.pin0::before { -webkit-animation: none !important; animation: none !important; opacity: 0 !important; }
+
 /* Ultra-Leicht: Cover ohne Einblenden, keine Bewegung bei Fokus */
 body.ultra .pin::before { -webkit-animation: none !important; animation: none !important; opacity: 0 !important; }
 body.ultra .focusable, body.ultra .poster, body.ultra .row, body.ultra .tile { -webkit-transition: none !important; transition: none !important; }
