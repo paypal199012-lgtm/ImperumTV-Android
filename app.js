@@ -20612,6 +20612,18 @@
             if (self.overlay) self.hideOverlay(); else self.showOverlay();
         };
         this.ui.addEventListener('click', this.tapHandler);
+        // Maus (PC/BlueStacks, Tablet mit Maus): Bewegen blendet die Leiste ein bzw. hält sie offen – wie bei Video-Playern am Computer
+        if (this.moveHandler) this.ui.removeEventListener('pointermove', this.moveHandler);
+        this.moveHandler = function (ev) {
+            if (ev.pointerType !== 'mouse' || Nav.top() !== self || Modal.node || self.zapOpen) return;
+            var now = Date.now();
+            if (now - (self.mvAt || 0) < 300) return;
+            self.mvAt = now;
+            if (!self.overlay) { self.showOverlay(); return; }
+            clearTimeout(self.hideTimer);
+            self.hideTimer = setTimeout(function () { self.hideOverlay(); }, 5000);
+        };
+        this.ui.addEventListener('pointermove', this.moveHandler);
         clearInterval(this.watchdog);
         this.watchdog = setInterval(function () { self.checkStall(); }, 2000);
         clearInterval(this.picTimer);
@@ -21645,6 +21657,7 @@
             bar.appendChild(h('span', 'pb-tip', T("◀ ▶ spulen · OK springen")));
             // nur ansteuerbar, wenn man spulen will – sonst landet der Fokus beim Start nie auf der Leiste
             if (this.seekWanted) focusable(bar, 'pl-seek', function () { self.scrubNow(); self.leaveSeek(); }, 'pbseek');
+            this.pointerSeek(bar);                                  // Maus / Finger (Handy, Tablet, PC): auf die Leiste klicken oder ziehen
             info.appendChild(bar);
             var times = h('div', 'pb-next pb-times');
             this.timeLeft = h('span', null, '0:00');
@@ -22062,6 +22075,69 @@
         clearTimeout(this.hideTimer);
         this.hideTimer = setTimeout(function () { if (!self.scrubT) self.hideOverlay(); }, 5000);
     };
+    /**
+     * Spulen mit Maus oder Finger (Handy, Tablet, PC/BlueStacks): auf die Leiste klicken springt an die Stelle, ziehen zeigt das Ziel
+     * (gleiche Anzeige wie beim Spulen mit der Fernbedienung) und springt beim Loslassen. Mit der Maus zeigt schon das
+     * Darüberfahren die Zeit an der Stelle. Fernbedienung bleibt unverändert.
+     */
+    PlayerScreen.prototype.pointerSeek = function (bar) {
+        var self = this, drag = false, tip = h('div', 'pb-hover hidden');
+        bar.appendChild(tip);
+        function frac(ev) {
+            var p = ev.touches && ev.touches[0] ? ev.touches[0] : ev.changedTouches && ev.changedTouches[0] ? ev.changedTouches[0] : ev;
+            var r = bar.getBoundingClientRect();
+            return r.width > 0 ? Math.max(0, Math.min(1, (p.clientX - r.left) / r.width)) : 0;
+        }
+        function dur() { return Player.duration() || self.lastDur || 0; }
+        // Leiste stehen lassen (nicht neu zeichnen – das würde die gegriffene Leiste ersetzen)
+        function keep() { clearTimeout(self.hideTimer); self.hideTimer = setTimeout(function () { if (!drag) self.hideOverlay(); else keep(); }, 5000); }
+        function stop(ev) { if (ev.stopPropagation) ev.stopPropagation(); if (ev.cancelable && ev.preventDefault) ev.preventDefault(); }
+        function move(ev) {
+            var d = dur();
+            if (!(d > 0)) return;
+            var f = frac(ev);
+            if (drag) {
+                self.scrubTo = Math.min(f * d, Math.max(0, d - 3));
+                self.drawScrub();
+                keep();
+                stop(ev);
+            } else if (ev.pointerType === 'mouse' || !ev.pointerType) {
+                tip.textContent = fmtTime(f * d);
+                tip.style.left = (f * 100) + '%';
+                tip.classList.remove('hidden');
+            }
+        }
+        function down(ev) {
+            if (TvCast.on || !(dur() > 0) || (ev.button !== undefined && ev.button > 0)) return;
+            drag = true;
+            clearTimeout(self.scrubT); self.scrubT = setTimeout(function () { }, 600000);   // Leiste zeigt das Ziel, nicht die Spielzeit
+            var held = self.seekHold && Date.now() < self.seekHold.until ? self.seekHold.to : 0;
+            self.scrubFrom = held || Player.current() || self.lastPos || 0;
+            tip.classList.add('hidden');
+            try { if (ev.pointerId !== undefined && bar.setPointerCapture) bar.setPointerCapture(ev.pointerId); } catch (eC) { /* egal */ }
+            move(ev);
+            stop(ev);
+        }
+        function up(ev) {
+            if (!drag) return;
+            move(ev);
+            drag = false;
+            self.scrubNow();                                         // sofort an die Stelle (Gemeinsam schauen zieht mit)
+            stop(ev);
+        }
+        if (window.PointerEvent) {
+            bar.addEventListener('pointerdown', down);
+            bar.addEventListener('pointermove', move);
+            bar.addEventListener('pointerup', up);
+            bar.addEventListener('pointercancel', function () { if (drag) { drag = false; clearTimeout(self.scrubT); self.scrubT = null; if (self.scrubPill) self.scrubPill.classList.add('hidden'); self.updateBar(); } });
+        } else {
+            bar.addEventListener('mousedown', down); bar.addEventListener('mousemove', move); bar.addEventListener('mouseup', up);
+            bar.addEventListener('touchstart', down); bar.addEventListener('touchmove', move); bar.addEventListener('touchend', up);
+        }
+        bar.addEventListener('pointerleave', function () { tip.classList.add('hidden'); });
+        bar.addEventListener('mouseleave', function () { tip.classList.add('hidden'); });
+        bar.addEventListener('click', function (ev) { ev.stopPropagation(); });      // Klick auf die Leiste blendet das Menü nicht aus
+    };
     /** Von der Leiste zurück zum Knopf „Spulen“ */
     PlayerScreen.prototype.leaveSeek = function () {
         this.seekWanted = false;
@@ -22377,6 +22453,7 @@
         Player.aspectKey = null;                           // Vorschau & Co. zeigen immer das ganze Bild
         this.ui.innerHTML = '';
         if (this.tapHandler) { this.ui.removeEventListener('click', this.tapHandler); this.tapHandler = null; }
+        if (this.moveHandler) { this.ui.removeEventListener('pointermove', this.moveHandler); this.moveHandler = null; }
         this.ui.classList.add('hidden');
         this.ui.classList.remove('player-ui-visible');
         $('#subtitle').classList.add('hidden');

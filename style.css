@@ -2353,6 +2353,12 @@ body .mv-cell.press, body .mv-cell.focused.press { -webkit-animation: none !impo
 .pb-scrub.hidden { display: none; }
 /* Leiste ansteuerbar (Filme/Serien): markiert = dicker, Punkt an der Stelle, Hinweis darüber */
 .pb-bar.pb-seek { cursor: pointer; }
+/* Maus/Finger: größere unsichtbare Fläche zum Treffen der dünnen Leiste, Zeit beim Darüberfahren */
+.pb-bar.pb-seek::before { content: ''; position: absolute; left: -6px; right: -6px; top: -16px; bottom: -16px; }
+.pb-bar.pb-seek { touch-action: none; }
+.pb-hover { position: absolute; bottom: 20px; transform: translateX(-50%); white-space: nowrap; background: rgba(20,16,10,.92); color: #f4dc9e;
+    font-size: 22px; font-weight: 700; padding: 6px 14px; border-radius: 10px; border: 1px solid rgba(244,220,158,.45); pointer-events: none; }
+.pb-hover.hidden { display: none; }
 .pb-bar.pb-seek.focused { height: 12px; box-shadow: 0 0 0 3px rgba(244,220,158,.35); }
 .pb-bar.pb-seek.focused .bar { height: 12px; background: #f4dc9e; }
 .pb-bar.pb-seek.focused .bar::after { content: ''; position: absolute; right: -11px; top: 50%; width: 24px; height: 24px; margin-top: -12px; border-radius: 50%;
