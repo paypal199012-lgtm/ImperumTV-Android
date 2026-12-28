@@ -738,7 +738,12 @@
     }
     function exitApp() {
         Player.stop();
-        if (AB) { if (typeof AB.exit === 'function') AB.exit(); return; }
+        if (AB) {
+            // Selbst beendet: gleich festhalten – beim Schließen kommt die Oberfläche oft nicht mehr dazu (sonst später falscher „Absturz“)
+            try { Sess.closing = true; Sess.mark(true); } catch (eS) { /* egal */ }
+            if (typeof AB.exit === 'function') AB.exit();
+            return;
+        }
         if (WEBOS) {
             try {
                 if (window.webOSSystem && webOSSystem.platformBack) { webOSSystem.platformBack(); return; }
@@ -2337,7 +2342,7 @@
         mark: function (clean) {
             try {
                 if (!this.since) return;                                        // erst nach dem Lesen beim Start
-                if (!clean && (window.__imHidden || document.hidden)) clean = true;        // im Hintergrund: Beenden durchs System ist normal
+                if (!clean && (this.closing || window.__imHidden || document.hidden)) clean = true;        // im Hintergrund: Beenden durchs System ist normal
                 var top = null; try { top = Nav.top(); } catch (e0) { top = null; }
                 var hh = this.health();
                 var o = { at: Date.now(), v: this.ver(), clean: clean ? 1 : 0, since: this.since, scr: top && top.constructor ? top.constructor.name : '', ram: hh.ramFree || 0, up: hh.up || 0,
@@ -2391,7 +2396,8 @@
                 Storage.rawSet('sessRepAt', Date.now());
                 var mins = Math.max(0, Math.round((p.at - (p.since || p.at)) / 60000)), days = p.up ? Math.floor(p.up / 86400) : -1;
                 Report.send('absturz', [
-                    'App unerwartet beendet – ohne eigene Absturzmeldung (meist schließt das System die App wegen Speichermangel)',
+                    'App unerwartet beendet – ohne eigene Absturzmeldung (' + (p.ram > 0 && p.ram < 300 ? 'wahrscheinlich hat das System die App wegen Speichermangel geschlossen' :
+                        'Speicher war genug frei – Ursache unbekannt, z. B. App hing oder wurde von Hand geschlossen') + ')',
                     'Bildschirm: ' + (p.scr || '?') + (p.scr === 'LiveScreen' ? ' · Kategorie ' + (p.cat || 0) + (p.key ? ' · ' + p.key : '') : ''),
                     'Letztes Lebenszeichen: ' + new Date(p.at).toLocaleString('de-DE') + ' (App lief da seit ' + mins + ' Min.; wieder geöffnet nach ' + Math.round(gap / 1000) + ' s)',
                     'Freier Arbeitsspeicher da: ' + (p.ram ? p.ram + ' MB' : '?') + ' von ' + (Math.round(Lite.mem()) || '?') + ' MB',
@@ -20967,6 +20973,8 @@
         }
     };
 
+    /** Letzter Lese-Absturz des eingebauten Players je Sender (Zeit) – nur bis zum App-Ende */
+    var ParserCrash = {};
     PlayerScreen.prototype.vlcNow = function () { this.vlcNext = true; Player.fv = true; try { AB.setNextEngine('vlc'); } catch (e) { /* egal */ } };
     /** Ein echter Hänger (Bild stand, Sender neu geöffnet): für Player-Wahl und Puffer zählen */
     PlayerScreen.prototype.countBad = function (forEngine) {
@@ -21721,8 +21729,19 @@
             this.showOverlay();
             return;
         }
-        // Der eingebaute Player stürzt beim Lesen dieses Senders ab (PARSER_CRASH, z. B. bei manchen HEVC-Sendern):
-        // Neu verbinden hilft nicht, also gleich mit VLC weiter – und diesen Sender bis zum App-Neustart immer mit VLC öffnen
+        // Der eingebaute Player stürzt beim Lesen dieses Senders ab (PARSER_CRASH). Oft war es nur ein einzelnes kaputtes Datenpaket
+        // (z. B. Tondaten): beim ersten Mal denselben Sender im eingebauten Player neu öffnen – erst beim zweiten Mal in 10 Minuten VLC.
+        if (this.kind === 'live' && /PARSER_CRASH/.test(msg || '') && this.vlcFor !== this.index) {
+            var pcId = String(((this.altFor === this.index && this.altCur) || it).id), pcAt = ParserCrash[pcId] || 0;
+            ParserCrash[pcId] = Date.now();
+            if (Date.now() - pcAt > 10 * 60000) {
+                Report.stall(it, 'Player-Absturz beim Lesen des Senders (' + msg + ') – Sender neu geöffnet (beim 2. Mal in 10 Minuten: VLC)', this.openedAt);
+                var mp = this, pcIx = this.index, pcGen = this.startGen;
+                setTimeout(function () { if (Nav.top() === mp && mp.index === pcIx && mp.startGen === pcGen) mp.start(); }, 300);
+                return;
+            }
+        }
+        // Stürzt er wieder ab (z. B. bei manchen HEVC-Sendern), hilft neu verbinden nicht: mit VLC weiter – und diesen Sender bis zum App-Neustart immer mit VLC öffnen
         if (this.kind === 'live' && /PARSER_CRASH/.test(msg || '') && this.vlcFor !== this.index &&
             AB && AB.setNextEngine && AB.hasVlc && (function () { try { return AB.hasVlc(); } catch (e) { return false; } })()) {
             this.vlcFor = this.index;
@@ -22894,7 +22913,7 @@
         window.__androidLifecycle = function (state) {
             if (state === 'hidden') { try { Sess.mark(true); Metrics.save(''); Free.run(false); } catch (eF) { /* egal */ } }
             lifecycle(state === 'hidden');
-            if (state !== 'hidden') { try { Sess.mark(false); } catch (eSm) { /* egal */ } }
+            if (state !== 'hidden') { try { Sess.closing = false; Sess.mark(false); } catch (eSm) { /* egal */ } }
             if (state !== 'hidden') { setTimeout(function () { if (!LiveAuto.run('resume')) ListAuto.run('resume'); }, 1500); try { StateSync.soon(); } catch (eSy) { /* egal */ } Updater.recheck(); if (Clock.node && Clock.mode() !== 'off') Clock.tick(); }
         };
 
