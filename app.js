@@ -1998,10 +1998,60 @@
                     var sh = MoviesScreen.shared;
                     for (var k in sh) if (sh.hasOwnProperty(k) && sh[k]) { sh[k].memo = null; sh[k].gcount = null; sh[k].cc = null; }
                     try { VodWarm.done = {}; } catch (e0) { /* egal */ }
+                    // Programm-Zwischenspeicher und Internet-Suchen: werden bei Bedarf neu geholt
+                    Epg.cache = {}; Data.epgCache = {}; Data.epgFullCache = {};
+                    Filmo.mem = {}; Filmo._order = [];
                 }
+                this.dropOld();
+            } catch (e) { /* nur Aufräumen */ }
+        },
+        /**
+         * Verweise auf abgelöste Film-/Serienlisten lösen (neue Liste geladen): sonst bliebe die alte Liste samt Verzeichnissen
+         * im Speicher, bis sie zufällig überschrieben wird. Rechnet nichts neu – nur Vergleiche, kein Durchlauf durch die Liste.
+         */
+        dropOld: function () {
+            try {
+                var mv = Data.movies, se = Data.series;
+                if (Similar.idx && Similar.idx.of !== mv && !(Similar.idx.cbs && Similar.idx.cbs.length)) Similar.idx = null;
+                ['movies', 'series'].forEach(function (k) {
+                    var sh = MoviesScreen.shared[k], cur = k === 'movies' ? mv : se;
+                    if (!sh) return;
+                    if (sh.all && sh.all !== cur && !(Nav.top() instanceof MoviesScreen && Nav.top().kind === k)) MoviesScreen.shared[k] = {};
+                    else if (sh.fc && sh.fc.all !== cur) sh.fc = null;
+                });
+                if (Genre._mapOfm && Genre._mapOfm !== mv) { Genre._mapOfm = null; Genre._mapm = null; }
+                if (Genre._mapOfs && Genre._mapOfs !== se) { Genre._mapOfs = null; Genre._maps = null; }
+                ['movie', 'series'].forEach(function (t) {
+                    var cur = t === 'movie' ? mv : se, sd = Dups._sid[t], c = Dups._c[t];
+                    if (sd && sd.all !== cur) delete Dups._sid[t];
+                    if (c && c.all !== cur && !Dups._jobs[t]) delete Dups._c[t];
+                });
+                // Masken je Kategorie-Name: wächst nur mit neuen Kategorienamen – bei sehr vielen einfach neu anfangen
+                var n = 0;
+                for (var ck in Genre.catCache) if (++n > 3000) { Genre.catCache = {}; break; }
             } catch (e) { /* nur Aufräumen */ }
         }
     };
+
+    /**
+     * Zwischenspeicher mit Zeitstempel (Programm): abgelaufene Einträge höchstens einmal pro Minute entfernen,
+     * zusätzlich nie mehr als max Einträge behalten (die ältesten zuerst raus). Kostet nur einen Durchgang über die Schlüssel.
+     */
+    function pruneTimed(name, c, ttl, max) {
+        var now = Date.now(), st = pruneTimed.at || (pruneTimed.at = {});
+        if (now - (st[name] || 0) < 60000) return;
+        st[name] = now;
+        var keys = [];
+        for (var k in c) {
+            if (!c.hasOwnProperty(k)) continue;
+            var e = c[k];
+            if (!e || now - (e.at || 0) > ttl) delete c[k]; else keys.push(k);
+        }
+        if (keys.length > max) {
+            keys.sort(function (a, b) { return (c[a].at || 0) - (c[b].at || 0); });
+            for (var i = 0; i < keys.length - max; i++) delete c[keys[i]];
+        }
+    }
 
     /**
      * Unerwartetes Ende erkennen: Die App schreibt laufend in eine kleine Datei auf dem Gerät, wo man gerade ist.
@@ -5491,6 +5541,7 @@
             try { list = JSON.parse(raw).map(function (x) { return { start: x[0], end: x[1], title: x[2], desc: x[3] || '' }; }); } catch (e2) { return null; }
             EpgShift.fix(list);
             this.cache[ch.epg] = { at: Date.now(), list: list };
+            pruneTimed('epg', this.cache, 10 * 60 * 1000, 400);
             return list;
         },
         upcoming: function (ch, n) {
@@ -5812,6 +5863,7 @@
             }
             out.sort(function (a, b) { return b.sc - a.sc; });
             out = out.slice(0, 20);
+            if ((this._evN = (this._evN || 0) + 1) > 400) { this._evCache = {}; this._evN = 1; }   // viele verschiedene Spiele: neu anfangen
             this._evCache[ck] = out;
             return out.slice();
         },
@@ -6566,6 +6618,7 @@
                     if (same) return;
                     try { Dups.carry(old, list); } catch (eC) { /* egal */ }
                     self[K] = list;
+                    whenQuiet(function () { Free.dropOld(); }, 3000, 2000, 60000);
                     // neue Titel dazu: gleich im Hintergrund vorbereiten (stückweise), nicht erst beim Öffnen
                     try { if (!VodWarm.busy[K]) { VodWarm.busy[K] = list; VodWarm.early(K, function () { if (VodWarm.busy[K] === list) VodWarm.busy[K] = null; }); } } catch (eW) { /* egal */ }
                 });
@@ -6692,6 +6745,7 @@
                     return { title: b64(e.title), start: start + EpgShift.ms, end: end + EpgShift.ms };
                 }).filter(function (e) { return e.title && (!e.end || e.end > now); });
                 self.epgCache[streamId] = { at: Date.now(), list: list };
+                pruneTimed('short', self.epgCache, 5 * 60 * 1000, 400);
                 return list;
             }, function () { return []; });
         },
@@ -6734,6 +6788,7 @@
                 }).filter(function (e) { return e.title && e.start && e.end && e.end > e.start; });
                 list.sort(function (a, b) { return a.start - b.start; });
                 self.epgFullCache[streamId] = { at: Date.now(), list: list };
+                pruneTimed('full', self.epgFullCache, 10 * 60 * 1000, 200);
                 return list;
             }, function () { return []; });
         },
@@ -9401,7 +9456,11 @@
             if (!list) return list;
             // Ausgeblendete Kategorien (Aufräumen) gelten immer, die Kindersicherung nur solange sie nicht mit PIN geöffnet ist
             var hsig = HiddenCats.sig(), guard = this.enabled() && !this.unlocked();
-            if (!guard && !hsig) return list;
+            if (!guard && !hsig) {
+                // nichts mehr gefiltert: die gemerkte gefilterte Kopie freigeben (bei 20.000 Filmen sonst ~20.000 Verweise doppelt)
+                if (list._pvRes) { try { list._pvRes = null; list._pvSig = null; list._pvLen = -1; } catch (e0) { /* egal */ } }
+                return list;
+            }
             // Schnell: Entscheidung je Kategorie nur einmal treffen (nicht je Film), Ergebnis an der Liste merken.
             // Vorher las jede Prüfung mehrmals den Speicher – bei 20.000 Filmen dauerte das Öffnen Sekunden.
             var sig = kind + '|' + (guard ? this.sig() : '-') + '|' + hsig;
@@ -12727,7 +12786,10 @@
         /** Arbeitsplan für groups(): mehrere Durchgänge, jeder lässt sich nach einem Zeitstück unterbrechen */
         groupJob: function (all) {
             var self = this, type = (all[0] && all[0].type) === 'series' ? 'series' : 'movie';
-            var t0 = Date.now(), byKey = {}, map = {}, num = 0, phase = 0, i = 0, keys = null, moved = {}, withYear = {}, k3 = null, sub = 0;
+            // Schlüssel beim Anlegen merken (Reihenfolge wie bisher) statt dreimal Object.keys über alle Titel-Gruppen –
+            // diese Aufzählungen ließen sich nicht in Zeitstücke teilen. Ergebnis identisch (Gruppen, Nummern, Reihenfolge).
+            var t0 = Date.now(), byKey = Object.create(null), map = {}, num = 0, phase = 0, i = 0, keys = [], moved = {},
+                withYear = Object.create(null), undated = [], hasAlt = false, sub = 0;
             var job = { all: all, len: all.length, fin: false };
             job.step = function (budget) {
                 var tS = Date.now(), n = 0, j;
@@ -12738,17 +12800,22 @@
                         var m = all[i];
                         if (m && m.type === type) {
                             var p = self.parseC(m);
-                            if (p.key) { var k = p.key + '|' + (p.year || ''); (byKey[k] || (byKey[k] = [])).push({ m: m, p: p }); }
+                            if (p.key) {
+                                var k = p.key + '|' + (p.year || ''), bucket = byKey[k];
+                                if (!bucket) { bucket = byKey[k] = []; keys.push(k); if (!p.year) undated.push(k); }
+                                if (p.alt && p.alt.length) hasAlt = true;
+                                bucket.push({ m: m, p: p });
+                            }
                         }
                         if (over()) { i++; return false; }
                     }
-                    phase = 2; keys = Object.keys(byKey); i = 0;
+                    phase = hasAlt ? 2 : 3; i = 0;                        // ohne Doppeltitel nichts zusammenzuführen
                 }
                 // Doppeltitel: „Eiserne Wildnis: Heart of the Beast (2026)“ zu „Heart of the Beast (2026)“ (nur mit gleichem Jahr)
                 if (phase === 2) {
                     for (; i < keys.length; i++) {
                         var ka = keys[i];
-                        if (!byKey.hasOwnProperty(ka) || moved[ka] || /\|$/.test(ka)) { if (over()) { i++; return false; } continue; }
+                        if (!byKey[ka] || moved[ka] || /\|$/.test(ka)) { if (over()) { i++; return false; } continue; }
                         var arrA = byKey[ka], yr = ka.slice(ka.lastIndexOf('|'));
                         for (var a = 0; a < arrA.length; a++) {
                             var alts = arrA[a].p.alt;
@@ -12763,30 +12830,34 @@
                         }
                         if (over()) { i++; return false; }
                     }
-                    phase = 3;
+                    phase = 3; i = 0;
                 }
                 // ohne Jahr („TOP - Film“) zu der einzigen Fassung mit Jahr („4K-TOP - Film (2015)“)
                 // (auch dieser Durchgang lässt sich unterbrechen – am Stück blockierte er bei 100.000 Filmen den Stick sekundenlang)
                 if (phase === 3) {
-                    if (!k3) { k3 = Object.keys(byKey); i = 0; sub = 0; }
+                    // nur nötig, wenn es Titel mit UND ohne Jahr gibt; je Titel genügt „genau ein Jahr“ (zweites Jahr = mehrdeutig)
+                    if (sub === 0 && (!undated.length || undated.length === keys.length)) { sub = 1; i = undated.length; }
                     if (sub === 0) {
-                        for (; i < k3.length; i++) {
-                            var ky = k3[i];
-                            if (byKey.hasOwnProperty(ky) && ky.charAt(ky.length - 1) !== '|') { var tk = ky.slice(0, ky.lastIndexOf('|')); (withYear[tk] || (withYear[tk] = [])).push(ky); }
+                        for (; i < keys.length; i++) {
+                            var ky = keys[i];
+                            if (byKey[ky] && ky.charAt(ky.length - 1) !== '|') {
+                                var tk = ky.slice(0, ky.lastIndexOf('|'));
+                                if (byKey[tk + '|']) withYear[tk] = withYear[tk] === undefined ? ky : null;
+                            }
                             if (over()) { i++; return false; }
                         }
                         sub = 1; i = 0;
                     }
-                    for (; i < k3.length; i++) {
-                        var kn = k3[i];
-                        if (byKey.hasOwnProperty(kn) && kn.charAt(kn.length - 1) === '|') {
+                    for (; i < undated.length; i++) {
+                        var kn = undated[i];
+                        if (byKey[kn]) {
                             var wy = withYear[kn.slice(0, -1)];
-                            if (wy && wy.length === 1) { byKey[wy[0]] = byKey[wy[0]].concat(byKey[kn]); delete byKey[kn]; }
+                            if (wy) { byKey[wy] = byKey[wy].concat(byKey[kn]); delete byKey[kn]; }
                         }
                         if (over()) { i++; return false; }
                     }
-                    k3 = null; withYear = null;
-                    phase = 4; keys = Object.keys(byKey); i = 0;
+                    undated = null; withYear = null;
+                    phase = 4; i = 0;
                     if (Date.now() - tS > budget) return false;
                 }
                 if (phase === 4) {
@@ -13030,6 +13101,13 @@
         if (sh.all !== all) { sh.all = all; sh.gen = (sh.gen || 0) + 1; }
         return sh.gen + '|' + (all ? all.length : 0) + '|' + Parental.sig() + '|' + HiddenCats.sig();
     };
+    /** Gilt für die Zahlen (Kategorien, Genres): Liste, Kindersicherung, ausgeblendete Kategorien und Fassungs-Modus */
+    MoviesScreen.prototype.countKey = function () { return this.memoKey() + '|' + Dups.mode(); };
+    /** Kategorien- und Genre-Zahlen für den jetzigen Stand fertig? */
+    MoviesScreen.prototype.countsReady = function () {
+        var sh = this.sh(), all = this.allItems(), n = this.items().length, ck = this.countKey(), c = sh.cc, g = sh.gcount;
+        return !!(c && c.all === all && c.len === n && c.ck === ck && g && g.items === all && g.len === n && g.ck === ck);
+    };
     MoviesScreen.prototype.favType = function () { return this.kind === 'movies' ? 'movie' : 'series'; };
     MoviesScreen.prototype.yearLabel = function () { return Tf("Filme {0}", [new Date(Date.now()).getFullYear()]); };
     var RESUME_CAT = T("▶ Weiter ansehen");
@@ -13128,7 +13206,7 @@
         var items = this.items(), sh = this.sh(), g = sh.gcount;
         // Genres lernt die App im Hintergrund laufend dazu: dann mit den bisherigen Zahlen öffnen und in einem ruhigen
         // Moment neu zählen (vorher beim Öffnen – bei 100.000 Titeln auf schwachen Sticks sekundenlang)
-        var same = g && g.items === this.allItems() && g.len === items.length && g.dm === Dups.mode();
+        var ck = this.countKey(), same = g && g.items === this.allItems() && g.len === items.length && g.ck === ck;
         if (same && g.at < (Genre.changedAt || 0) && Date.now() - g.at > 60000 && !sh.gLater) {
             var self0 = this; sh.gLater = true;
             whenQuiet(function () {
@@ -13148,7 +13226,7 @@
                 if (!m) continue;
                 for (var b = 0; b < per.length; b++) if (m & (1 << b)) per[b]++;
             }
-            g = sh.gcount = { items: this.allItems(), len: items.length, per: per, at: Date.now(), dm: Dups.mode() };
+            g = sh.gcount = { items: this.allItems(), len: items.length, per: per, at: Date.now(), dm: Dups.mode(), ck: ck };
         }
         return g.per;
     };
@@ -13161,35 +13239,45 @@
     /** Wie viele Filme/Serien in jeder Kategorie stecken (ein Durchlauf über alle Einträge) */
     /** Zahlen der Kategorien im Hintergrund in kurzen Stücken vorrechnen (gleiches Ergebnis wie catCounts) */
     MoviesScreen.prototype.catCountsSoon = function (done) {
-        var self = this, items = this.items(), all = this.allItems(), sh = this.sh(), dm = Dups.mode(), c = sh.cc;
-        if (c && c.all === all && c.len === items.length && c.dm === dm) { if (done) done(); return; }
+        var self = this, items = this.items(), all = this.allItems(), sh = this.sh(), dm = Dups.mode(), cKey = this.countKey();   // (nicht „ck“: so heißt unten der Kategorie-Schlüssel)
+        if (this.countsReady()) { if (done) done(); return; }
+        // Kategorien UND Genres in einem Durchgang (vorher zählte genreCounts danach noch einmal alles am Stück)
         var per = {}, year = 0, ids = {}, uniq = 0, gseen = {}, cseen = {}, thisYear = new Date(Date.now()).getFullYear(), i = 0;
+        var gper = new Array(GENRE_NAMES.length), learned = Genre.load(), gAt = Date.now(), gb, byIdMap = {};
+        for (gb = 0; gb < gper.length; gb++) gper[gb] = 0;
         var gm = Dups.on() ? Dups.groups(all) : null;
         (function step() {
-            if (self.allItems() !== all) { if (done) done(); return; }                 // Liste hat sich geändert
+            // Liste, Kindersicherung, ausgeblendete Kategorien oder Fassungs-Modus geändert: dieses Zählen verwerfen
+            if (self.allItems() !== all || self.countKey() !== cKey) { if (done) done(); return; }
             var ws = warmSlice(function (full) { return full ? 40 : 20; }), t0 = Date.now(), budget = ws.budget;
             for (; i < items.length; i++) {
                 var m = items[i], g = gm ? gm[m.id] : null;
-                ids[m.id] = 1;
+                ids[m.id] = 1; byIdMap[String(m.id)] = m;        // gleich mit: Verzeichnis für „Weiter ansehen“ (sonst danach am Stück)
                 if (g) {
                     if (m.cat) { var ck = g.n + '\u0001' + m.cat; if (!cseen[ck]) { cseen[ck] = 1; per[m.cat] = (per[m.cat] || 0) + 1; } }
                     if (gseen[g.n]) { if ((i & 63) === 63 && Date.now() - t0 > budget) { i++; break; } continue; }
                     gseen[g.n] = 1;
                 } else if (m.cat) per[m.cat] = (per[m.cat] || 0) + 1;
+                // Genres: wie genreCounts – die erste sichtbare Fassung einer Gruppe zählt
+                var gmask = Genre.ofL(m, learned);
+                if (gmask) for (gb = 0; gb < gper.length; gb++) if (gmask & (1 << gb)) gper[gb]++;
                 uniq++;
                 if (m.year === thisYear) year++;
                 if ((i & 63) === 63 && Date.now() - t0 > budget) { i++; break; }
             }
             if (i < items.length) { setTimeout(step, ws.pause); return; }
-            sh.cc = { all: all, len: items.length, per: per, year: year, ids: ids, uniq: uniq, dm: dm };
+            sh.cc = { all: all, len: items.length, per: per, year: year, ids: ids, uniq: uniq, dm: dm, ck: cKey };
+            sh.gcount = { items: all, len: items.length, per: gper, at: gAt, dm: dm, ck: cKey };
+            var mm = sh.memo || (sh.memo = {});
+            mm.byId = { key: self.memoKey(), val: byIdMap };
             if (done) done();
         })();
     };
     MoviesScreen.prototype.catCounts = function () {
         var items = this.items(), all = this.allItems(), fav = this.favType(), sh = this.sh(), c = sh.cc;
         // Zählen nur, wenn sich die Liste geändert hat (bei zehntausenden Filmen spürbar)
-        var dm = Dups.mode();
-        if (!c || c.all !== all || c.len !== items.length || c.dm !== dm) {
+        var dm = Dups.mode(), cKey = this.countKey();   // (nicht „ck“: so heißt unten der Kategorie-Schlüssel)
+        if (!c || c.all !== all || c.len !== items.length || c.ck !== cKey) {
             var per = {}, year = 0, ids = {}, uniq = 0, gseen = {}, cseen = {}, thisYear = new Date(Date.now()).getFullYear();
             // doppelte Filme (zusammengefasst) nur einmal zählen – wie sie in der Liste stehen
             var gm = Dups.on() ? Dups.groups(this.allItems()) : null;
@@ -13204,7 +13292,7 @@
                 uniq++;
                 if (m.year === thisYear) year++;
             }
-            c = sh.cc = { all: all, len: items.length, per: per, year: year, ids: ids, uniq: uniq, dm: dm };
+            c = sh.cc = { all: all, len: items.length, per: per, year: year, ids: ids, uniq: uniq, dm: dm, ck: cKey };
         }
         var favs = 0, pre = fav + ':';
         for (var k in Favs.set) if (Favs.set.hasOwnProperty(k) && k.indexOf(pre) === 0 && c.ids[k.slice(pre.length)]) favs++;
@@ -13587,7 +13675,8 @@
         if (!all || all.length < 15000) return false;
         if (Dups.on() && !Dups.ready(all)) return true;
         var last = all[all.length - 1];
-        return !!last && last._gm === undefined;              // Genres werden der Reihe nach vorbereitet: letzter Titel fehlt noch
+        if (!!last && last._gm === undefined) return true;    // Genres werden der Reihe nach vorbereitet: letzter Titel fehlt noch
+        return !this.countsReady();                           // Zahlen fehlen (z. B. nach Speicher-Aufräumen): in Stücken statt am Stück
     };
     MoviesScreen.prototype.renderPrep = function (root, title) {
         var self = this, all = this.allItems();
@@ -13618,6 +13707,13 @@
                 // auch die Zahlen der Kategorien und die Sortierung noch hier in Stücken – sonst rechnete das erste Bild
                 // danach am Stück (100.000 Filme: im Test bei 20-fach gebremster CPU fast 2 s „Zählen“ ohne Reaktion)
                 var next = function () {
+                    // „Zuletzt hinzugefügt“ als eigener kurzer Schritt (Tasten kommen davor dran), dann Vorsortieren
+                    setTimeout(function () {
+                        if (self.prepping === all && Nav.top() === self) { try { self.newItems(); } catch (eN) { /* egal */ } }
+                        next2();
+                    }, 0);
+                };
+                var next2 = function () {
                     // Vorsortieren nur für die erste Kategorie ohne Suche (listSoon arbeitet genau dafür) – sonst gleich weiter
                     var canList = !self.catIndex && !self.query && ['year', 'rating', 'default'].indexOf(self.sortId()) >= 0;
                     if (canList && self.prepping === all && Nav.top() === self) { try { self.listSoon(fin, self); } catch (eL) { fin(); } } else fin();
@@ -14794,7 +14890,13 @@
      * Titel der Anbieter sehen oft so aus: „4K-TOP - Other Mommy (2026)“, „NF - Law & Order (1999) (US)“.
      */
     var Filmo = {
-        mem: {},
+        mem: {}, _order: [],
+        /** höchstens ~300 gemerkte Internet-Suchen (älteste zuerst raus) – bei vielen verschiedenen Namen wuchs das sonst endlos */
+        keep: function (k) {
+            var o = this._order;
+            o.push(k);
+            if (o.length > 300) { var drop = o.splice(0, o.length - 300); for (var i = 0; i < drop.length; i++) if (o.indexOf(drop[i]) < 0) delete this.mem[drop[i]]; }
+        },
         json: function (url, ms) {
             return new Promise(function (resolve, reject) {
                 var done = false, t = setTimeout(function () { if (!done) { done = true; reject(new Error('Zeit')); } }, ms || 10000);
@@ -14837,6 +14939,7 @@
         search: function (q) {
             var self = this, lang = LANG_UI === 'fr' || LANG_UI === 'en' || LANG_UI === 'it' ? LANG_UI : 'de', k = 'S:' + searchNorm(q);
             if (!this.mem[k]) {
+                this.keep(k);
                 this.mem[k] = this.json('https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&origin=*&type=item&limit=12&language=' + lang +
                     '&uselang=' + lang + '&search=' + encodeURIComponent(q), 8000).then(function (j) {
                     var list = (j && j.search) || [];
@@ -14856,6 +14959,7 @@
             return this.search(q).then(function (pe) {
                 if (!pe) return { person: null, works: [] };
                 if (!self.mem[pe.name]) {
+                    self.keep(pe.name);
                     self.mem[pe.name] = self.works(pe.q).then(function (w) { return { person: { q: pe.q, desc: pe.desc, photo: '' }, works: w }; },
                         function () { delete self.mem[pe.name]; return { person: { q: pe.q, desc: pe.desc, photo: '' }, works: [], failed: true }; });
                 }
@@ -14865,6 +14969,7 @@
         get: function (name) {
             var self = this;
             if (!this.mem[name]) {
+                this.keep(name);
                 this.mem[name] = this.person(name).then(function (pe) {
                     if (!pe) return { person: null, works: [] };
                     return self.works(pe.q).then(function (w) { return { person: pe, works: w }; },
