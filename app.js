@@ -1428,6 +1428,7 @@
     var PrepWait = { s: null };
     function warmSlice(idle) {
         var full = Lite.tier() === 'full', since = Date.now() - (Nav.userAt || 0), pw = PrepWait.s;
+        if (pw && (!pw.prepping || Nav.top() !== pw)) { PrepWait.s = pw = null; }    // fertig oder verlassen: Verweis lösen
         if (pw && pw.prepping && Nav.top() === pw) return prepSlice();
         if (Lite.ultra() && since < 3000) return { budget: 3, pause: 300 };     // Ultra-Leicht: beim Bedienen fast nichts nebenher
         if (watchingNow()) return { budget: full ? 6 : 3, pause: since < 3000 ? 600 : 250 };
@@ -1990,7 +1991,11 @@
         run: function (hard) {
             try {
                 // aufgehobene Bildschirme (fertig gebaute Film-/Serienlisten mit Bildern) – werden bei „Zurück“ neu gebaut
-                for (var i = 0; i < Nav.stack.length - 1; i++) Nav.stack[i]._dom = null;
+                for (var i = 0; i < Nav.stack.length - 1; i++) {
+                    var sc = Nav.stack[i];
+                    sc._dom = null;
+                    if (sc.scrollBox) { try { sc.savedScroll = sc.scrollBox.scrollTop; } catch (eS) { /* egal */ } sc.scrollBox = null; }   // hielt sonst das alte Raster fest
+                }
                 Merge._g = null;
                 Epg.nowFullCache = null; Epg.nowCache = null;
                 if (hard) {
@@ -2001,6 +2006,7 @@
                     // Programm-Zwischenspeicher und Internet-Suchen: werden bei Bedarf neu geholt
                     Epg.cache = {}; Data.epgCache = {}; Data.epgFullCache = {};
                     Filmo.mem = {}; Filmo._order = [];
+                    try { Football._evCache = {}; Football._evN = 0; } catch (eF) { /* egal */ }
                 }
                 this.dropOld();
             } catch (e) { /* nur Aufräumen */ }
@@ -2037,19 +2043,30 @@
      * Zwischenspeicher mit Zeitstempel (Programm): abgelaufene Einträge höchstens einmal pro Minute entfernen,
      * zusätzlich nie mehr als max Einträge behalten (die ältesten zuerst raus). Kostet nur einen Durchgang über die Schlüssel.
      */
-    function pruneTimed(name, c, ttl, max) {
+    function pruneTimed(name, c, ttl, max, key) {
+        // Reihenfolge der Einträge (älteste vorne) unsichtbar am Speicher selbst – wird der Speicher ersetzt, ist sie mit weg
+        var o = c.__ord;
+        if (!o) { o = []; try { Object.defineProperty(c, '__ord', { value: o, enumerable: false, writable: true }); } catch (eD) { c.__ord = o; } }
+        if (key !== undefined) o.push(String(key));
+        // Obergrenze sofort: älteste zuerst raus (ein Schlüssel kann mehrfach in der Reihenfolge stehen – dann zählt der letzte)
+        var n = 0, k;
+        if (o.length > max) {
+            for (k in c) if (c.hasOwnProperty(k)) n++;
+            while (n > max && o.length) {
+                var old = o.shift();
+                if (o.indexOf(old) >= 0 || !c.hasOwnProperty(old)) continue;   // später nochmal eingetragen oder schon weg
+                delete c[old]; n--;
+            }
+            if (o.length > max * 3) { var keep = []; for (k in c) if (c.hasOwnProperty(k)) keep.push(k); keep.sort(function (a, b) { return (c[a].at || 0) - (c[b].at || 0); }); c.__ord = keep; }
+        }
+        // Abgelaufenes höchstens einmal pro Minute entfernen
         var now = Date.now(), st = pruneTimed.at || (pruneTimed.at = {});
         if (now - (st[name] || 0) < 60000) return;
         st[name] = now;
-        var keys = [];
-        for (var k in c) {
+        for (k in c) {
             if (!c.hasOwnProperty(k)) continue;
             var e = c[k];
-            if (!e || now - (e.at || 0) > ttl) delete c[k]; else keys.push(k);
-        }
-        if (keys.length > max) {
-            keys.sort(function (a, b) { return (c[a].at || 0) - (c[b].at || 0); });
-            for (var i = 0; i < keys.length - max; i++) delete c[keys[i]];
+            if (!e || now - (e.at || 0) >= ttl) delete c[k];
         }
     }
 
@@ -5541,7 +5558,7 @@
             try { list = JSON.parse(raw).map(function (x) { return { start: x[0], end: x[1], title: x[2], desc: x[3] || '' }; }); } catch (e2) { return null; }
             EpgShift.fix(list);
             this.cache[ch.epg] = { at: Date.now(), list: list };
-            pruneTimed('epg', this.cache, 10 * 60 * 1000, 400);
+            pruneTimed('epg', this.cache, 10 * 60 * 1000, 400, ch.epg);
             return list;
         },
         upcoming: function (ch, n) {
@@ -5836,7 +5853,7 @@
             if (this._namesOf !== Data.channels) {
                 var me = this;
                 this._names = [];
-                this._evCache = {};             // Ergebnis je Spiel – gilt, bis die Senderliste neu geladen wird
+                this._evCache = {}; this._evN = 0;    // Ergebnis je Spiel – gilt, bis die Senderliste neu geladen wird
                 Data.channels.forEach(function (c) {
                     var n = c.name || '';
                     if (/#{2,}|^\s*[-=*#]|[-=*]{3,}/.test(n)) return;
@@ -6498,7 +6515,7 @@
             this.moviesLoaded = false; this.seriesLoaded = false;
             this.moviesFromCache = false; this.seriesFromCache = false;
             this.gen++; this.moviesPromise = null; this.seriesPromise = null;
-            this.epgCache = {};
+            this.epgCache = {}; this.epgFullCache = {};          // beide: gleiche Sender-Nummer bei anderer Liste ≠ gleiches Programm
             // Start mit frischen Listen: bis die frischen Filme/Serien da sind, die gemerkten vom Gerät benutzen
             var fb = this.vodFallback;
             this.vodFallback = null;
@@ -6525,7 +6542,7 @@
             this.movies = c.movies || []; this.series = c.series || [];
             this.moviesLoaded = !!c.movies; this.seriesLoaded = !!c.series;
             this.gen++; this.moviesPromise = null; this.seriesPromise = null;
-            this.epgCache = {};
+            this.epgCache = {}; this.epgFullCache = {};
             this.vodLater = null; this.vodMv = null; this.vodSe = null; this.vodWant = null;
             if (c.vodLater) {
                 var self = this, gen = this.gen, vl = c.vodLater, rs = {};
@@ -6738,14 +6755,19 @@
             if (stored && stored.length) return Promise.resolve(stored);
             var cached = self.epgCache[streamId];
             if (cached && Date.now() - cached.at < 5 * 60 * 1000) return Promise.resolve(cached.list);
+            // Stand bei der Anfrage merken: kommt die Antwort erst nach einem Listen-/Kontowechsel, gehört sie nicht mehr dazu;
+            // nach bloßem Aufräumen bekommt der Aufrufer sie, der (neue, leere) Speicher bleibt aber leer
+            var target = self.epgCache, gen = self.gen, acc = Epg.accountKey();
             return Api.call('get_short_epg', { stream_id: streamId, limit: 4 }).then(function (json) {
+                if (gen !== self.gen || acc !== Epg.accountKey()) return [];
                 var now = Date.now();
                 var list = ((json && json.epg_listings) || []).map(function (e) {
                     var start = parseFloat(e.start_timestamp) * 1000, end = parseFloat(e.stop_timestamp) * 1000;
                     return { title: b64(e.title), start: start + EpgShift.ms, end: end + EpgShift.ms };
                 }).filter(function (e) { return e.title && (!e.end || e.end > now); });
+                if (target !== self.epgCache) return list;
                 self.epgCache[streamId] = { at: Date.now(), list: list };
-                pruneTimed('short', self.epgCache, 5 * 60 * 1000, 400);
+                pruneTimed('short', self.epgCache, 5 * 60 * 1000, 400, streamId);
                 return list;
             }, function () { return []; });
         },
@@ -6779,7 +6801,9 @@
             self.epgFullCache = self.epgFullCache || {};
             var cached = self.epgFullCache[streamId];
             if (cached && Date.now() - cached.at < 10 * 60 * 1000) return Promise.resolve(cached.list);
+            var target = self.epgFullCache, gen = self.gen, acc = Epg.accountKey();
             return Api.call('get_short_epg', { stream_id: streamId, limit: 60 }).then(function (json) {
+                if (gen !== self.gen || acc !== Epg.accountKey()) return [];
                 var list = ((json && json.epg_listings) || []).map(function (e) {
                     return {
                         title: b64(e.title), desc: b64(e.description || ''),
@@ -6787,8 +6811,9 @@
                     };
                 }).filter(function (e) { return e.title && e.start && e.end && e.end > e.start; });
                 list.sort(function (a, b) { return a.start - b.start; });
+                if (target !== self.epgFullCache) return list;
                 self.epgFullCache[streamId] = { at: Date.now(), list: list };
-                pruneTimed('full', self.epgFullCache, 10 * 60 * 1000, 200);
+                pruneTimed('full', self.epgFullCache, 10 * 60 * 1000, 200, streamId);
                 return list;
             }, function () { return []; });
         },
@@ -11715,6 +11740,7 @@
                     if (!here()) { self.prepping = null; return; }
                     try { self.filter(); } catch (eF) { /* zeichnet sonst selbst */ }
                     self.prepping = null; self.prepDone = list;
+                    if (PrepWait.s === self) PrepWait.s = null;
                     Nav.show(self);
                     var first = $('.col-list .row');
                     if (first && !self.focusKey) Focus.set(first);
@@ -12793,7 +12819,7 @@
             var job = { all: all, len: all.length, fin: false };
             job.step = function (budget) {
                 var tS = Date.now(), n = 0, j;
-                var over = function () { return (++n & 63) === 0 && Date.now() - tS > budget; };
+                var over = function () { return (++n & 15) === 0 && Date.now() - tS > budget; };
                 if (phase === 0) { if (!self.learnStep(all, budget >= 1e9 ? 0 : budget)) return false; phase = 1; i = 0; }
                 if (phase === 1) {
                     for (; i < all.length; i++) {
@@ -13139,17 +13165,28 @@
         if (nDated < items.length / 2) { var last = items.length - 1; return pick(items, function (j) { return last - j; }); }
         // Nur die neuesten K behalten (Bestenliste) statt alle 100.000 zu sortieren. Gleiches Datum: Reihenfolge der Liste,
         // genau wie die bisherige (stabile) Sortierung. Reichen K wegen doppelter Fassungen nicht für 150 verschiedene: mehr nehmen.
+        // „schlechter“ = älter, bei gleichem Datum später in der Liste (genau wie die bisherige stabile Sortierung)
+        function worse(x, y) { var ax = items[x].added, ay = items[y].added; return ax < ay || (ax === ay && x > y); }
         for (var K = 300; ; K *= 4) {
-            var top = [];
+            var heap = [], hp, c2, w, tmp;                       // Halde: an der Spitze der schlechteste der besten K
             for (i = 0; i < items.length; i++) {
-                var m = items[i], a = m.added;
-                if (!(a > 0)) continue;
-                if (top.length >= K && !(a > top[top.length - 1].added)) continue;
-                var lo = 0, hi = top.length;
-                while (lo < hi) { var mid = (lo + hi) >> 1; if (top[mid].added >= a) lo = mid + 1; else hi = mid; }
-                top.splice(lo, 0, m);
-                if (top.length > K) top.pop();
+                if (!(items[i].added > 0)) continue;
+                if (heap.length < K) {
+                    heap.push(i); hp = heap.length - 1;
+                    while (hp > 0) { c2 = (hp - 1) >> 1; if (!worse(heap[hp], heap[c2])) break; tmp = heap[hp]; heap[hp] = heap[c2]; heap[c2] = tmp; hp = c2; }
+                } else if (worse(heap[0], i)) {
+                    heap[0] = i; hp = 0;
+                    for (;;) {
+                        var l = hp * 2 + 1, r = l + 1; w = hp;
+                        if (l < heap.length && worse(heap[l], heap[w])) w = l;
+                        if (r < heap.length && worse(heap[r], heap[w])) w = r;
+                        if (w === hp) break;
+                        tmp = heap[hp]; heap[hp] = heap[w]; heap[w] = tmp; hp = w;
+                    }
+                }
             }
+            heap.sort(function (x, y) { return worse(x, y) ? 1 : worse(y, x) ? -1 : 0; });
+            var top = heap.map(function (x) { return items[x]; });
             var res = pick(top);
             if (res.length >= 150 || top.length < K || K >= nDated) return res;
         }
@@ -13550,7 +13587,13 @@
         var sel = Modal.node && Modal.node.querySelector('.button.primary');
         if (sel) Focus.set(sel);
     };
-    MoviesScreen.prototype.filter = function () {
+    /** ro: nur lesen (Raster beim Zeichnen) – dann die gemerkte Liste selbst statt einer Kopie (100.000 Verweise weniger) */
+    /** Schlüssel der fertig sortierten Liste (sh.fc) – gleich für filter() und listSoon() */
+    MoviesScreen.prototype.fcKey = function (ci) {
+        var all = this.allItems(), items = this.items(), cat0 = this.categories()[ci];
+        return [cat0, ci, this.sortId(), items.length, Dups.on() ? Dups.mode() + (Dups.ready(all) ? 'r' : 'n') : 'off'].join('|');
+    };
+    MoviesScreen.prototype.filter = function (ro) {
         var cat0 = this.categories()[this.catIndex];
         // Feste Kategorien (Alle, Kategorien des Anbieters, Genres, Jahr): fertig sortierte Liste merken – auf dem Fire TV Stick
         // kostete das Sortieren von „Alle“ (über 100.000 Filme) bei jedem Öffnen 0,8–1,3 s
@@ -13559,7 +13602,7 @@
         if (fixed) {
             key = [cat0, this.catIndex, this.sortId(), items.length, Dups.on() ? Dups.mode() + (Dups.ready(all) ? 'r' : 'n') : 'off'].join('|');
             var fc = sh.fc;
-            if (fc && fc.all === all && fc.items === items && fc.key === key) return fc.list.slice();
+            if (fc && fc.all === all && fc.items === items && fc.key === key) return ro ? fc.list : fc.list.slice();
         }
         var list = this.filterRaw();
         list = !this.query && (cat0 === RESUME_CAT || cat0 === NEWEP_CAT) ? list : this.sortList(list);
@@ -13579,17 +13622,52 @@
         var key = [cat0, 0, id, items.length, Dups.on() ? Dups.mode() + (Dups.ready(all) ? 'r' : 'n') : 'off'].join('|');
         var fc = sh.fc;
         if (fc && fc.all === all && fc.items === items && fc.key === key) { done(); return; }
-        if (id !== 'year' && id !== 'rating' && id !== 'default') {
+        var merge = id === 'az' || id === 'new';
+        if (!merge && id !== 'year' && id !== 'rating' && id !== 'default') {
             whenQuiet(function () { if (self.allItems() === all && !(Nav.top() instanceof MoviesScreen)) { try { self.filter(); } catch (e) { /* egal */ } } done(); }, 0, 1500, 60000);
             return;
         }
         var n = items.length, pot = {}, keys = [], i = 0, out = null, o = 0, ki = 0, stage = 0, maps = {}, used = {}, res = [], j = 0, on = Dups.on();
+        // A–Z / Neueste zuerst: Schlüssel einmal je Titel, dann stabiles Mischen in Stücken – gleiche Reihenfolge wie sortList
+        var skey = merge ? new Array(n) : null,   // (nicht „sk“: so heißt unten eine Hilfsliste)
+            src = null, dst = null, width = 32, mlo = 0, mmi = 0, mhi = 0, ma = 0, mb = 0, md = 0, inMerge = false;   // eigene Namen: step() hat eigene a/b/lo
+        function before(x, y) {          // x kommt vor y (bei Gleichstand: frühere Stelle)
+            if (id === 'az') { var p = skey[x], q = skey[y]; return p < q || (p === q && x < y); }
+            return skey[x] > skey[y] || (skey[x] === skey[y] && x < y);
+        }
         (function step() {
             if (self.allItems() !== all || (Nav.top() instanceof MoviesScreen && Nav.top() !== here)) { if (here) done(); return; }   // wird gerade geöffnet: dort am Stück
             var ws = warmSlice(function (full) { return full ? 30 : 15; }), t0 = Date.now(), c = 0;
             var tired = function () { return (++c & 255) === 0 && Date.now() - t0 > ws.budget; };
             try {
-                if (stage === 0) {
+                if (stage === 0 && merge) {
+                    if (!src) { src = new Array(n); for (var s0 = 0; s0 < n; s0++) src[s0] = s0; i = 0; }
+                    for (; i < n; i++) { skey[i] = id === 'az' ? sortKey(items[i]) : (items[i].added || 0); if (tired()) { i++; break; } }
+                    if (i >= n) { stage = 10; mlo = 0; }
+                } else if (stage === 10) {
+                    // kleine Stücke zu je 32 direkt sortieren (Einfügen, stabil)
+                    for (; mlo < n; mlo += 32) {
+                        var e2 = Math.min(n, mlo + 32);
+                        for (var x1 = mlo + 1; x1 < e2; x1++) { var v1 = src[x1], y1 = x1 - 1; while (y1 >= mlo && before(v1, src[y1])) { src[y1 + 1] = src[y1]; y1--; } src[y1 + 1] = v1; }
+                        if (Date.now() - t0 > ws.budget) { mlo += 32; break; }
+                    }
+                    if (mlo >= n) { stage = 11; dst = new Array(n); mlo = 0; inMerge = false; }
+                } else if (stage === 11) {
+                    // Stücke paarweise mischen, Breite verdoppeln – jederzeit unterbrechbar
+                    while (width < n) {
+                        if (!inMerge) {
+                            if (mlo >= n) { var tmpA = src; src = dst; dst = tmpA; width *= 2; mlo = 0; continue; }
+                            mmi = Math.min(n, mlo + width); mhi = Math.min(n, mlo + 2 * width); ma = mlo; mb = mmi; md = mlo; inMerge = true;
+                        }
+                        while (md < mhi) {
+                            if (ma < mmi && (mb >= mhi || !before(src[mb], src[ma]))) dst[md++] = src[ma++]; else dst[md++] = src[mb++];
+                            if ((md & 1023) === 0 && Date.now() - t0 > ws.budget) break;
+                        }
+                        if (md < mhi) break;
+                        inMerge = false; mlo = mhi;
+                    }
+                    if (width >= n) { out = new Array(n); for (var z2 = 0; z2 < n; z2++) out[z2] = items[src[z2]]; skey = null; dst = null; src = null; stage = 2; }
+                } else if (stage === 0) {
                     if (id === 'default') { out = items.slice(); stage = 2; }
                     else {
                         for (; i < n; i++) {
@@ -13627,7 +13705,7 @@
                         if (j >= out.length) stage = 3;
                     }
                 }
-            } catch (e) { return; }
+            } catch (e) { if (here) done(); return; }
             if (stage === 3) {
                 if (self.allItems() === all && self.items() === items) sh.fc = { all: all, items: items, key: key, list: res.slice() };
                 done(); return;
@@ -13676,7 +13754,13 @@
         if (Dups.on() && !Dups.ready(all)) return true;
         var last = all[all.length - 1];
         if (!!last && last._gm === undefined) return true;    // Genres werden der Reihe nach vorbereitet: letzter Titel fehlt noch
-        return !this.countsReady();                           // Zahlen fehlen (z. B. nach Speicher-Aufräumen): in Stücken statt am Stück
+        if (!this.countsReady()) return true;                 // Zahlen fehlen (z. B. nach Speicher-Aufräumen): in Stücken statt am Stück
+        // „Alle“ noch nicht fertig sortiert (A–Z, Neueste zuerst, nach Sortierwechsel): in Stücken statt beim Zeichnen am Stück
+        if (!this.catIndex && !this.query) {
+            var fk = this.fcKey(0), fc = this.sh().fc;
+            if (!(fc && fc.all === all && fc.items === this.items() && fc.key === fk) && this._listTry !== fk) return true;
+        }
+        return false;
     };
     MoviesScreen.prototype.renderPrep = function (root, title) {
         var self = this, all = this.allItems();
@@ -13689,34 +13773,45 @@
         this.prepping = all;
         PrepWait.s = this;
         var fin = function () {
+            if (PrepWait.s === self) PrepWait.s = null;
             if (self.prepping !== all) return;
             self.prepping = null;
             if (self.openAt) self.openAt = Date.now();         // Messung „Öffnen dauerte“ ab jetzt – das Vorbereiten lief ohne Hänger
             if (Nav.top() === self) Nav.show(self);
         };
         var genres = function () {
-            var i = 0, learned = Genre.load();
+            var i = 0, learned = Genre.load(), hk = self.favType(), cKey = self.memoKey();
+            var cHid = HiddenCats.count(hk) ? HiddenCats.map() : null, cSeen = {}, cOut = [];
             (function step() {
                 if (self.allItems() !== all || Nav.top() !== self) { self.prepping = null; return; }   // verlassen: Hintergrund-Vorbereitung macht den Rest
                 var ws = warmSlice(function (full) { return full ? 40 : 20; }), tS = Date.now();
                 for (; i < all.length; i++) {
-                    try { Genre.ofL(all[i], learned); } catch (e) { /* dieser Titel übersprungen */ }
+                    var it = all[i];
+                    try { Genre.ofL(it, learned); } catch (e) { /* dieser Titel übersprungen */ }
+                    // Kategorien des Anbieters gleich mitsammeln (wie categoriesRaw: Reihenfolge der Liste, ausgeblendete nicht)
+                    if (it.cat && !cSeen[it.cat]) { cSeen[it.cat] = true; if (!cHid || !cHid[hk + ':' + it.cat]) cOut.push(it.cat); }
                     if ((i & 63) === 63 && Date.now() - tS > ws.budget) { i++; break; }
                 }
                 if (i < all.length) { setTimeout(step, ws.pause); return; }
+                var mmc = self.sh().memo || (self.sh().memo = {});
+                if (self.memoKey() === cKey) mmc.rawCats = { key: cKey, val: cOut };
                 // auch die Zahlen der Kategorien und die Sortierung noch hier in Stücken – sonst rechnete das erste Bild
                 // danach am Stück (100.000 Filme: im Test bei 20-fach gebremster CPU fast 2 s „Zählen“ ohne Reaktion)
+                var on = function () { return self.prepping === all && Nav.top() === self; };
                 var next = function () {
-                    // „Zuletzt hinzugefügt“ als eigener kurzer Schritt (Tasten kommen davor dran), dann Vorsortieren
+                    // „Zuletzt hinzugefügt“ und die Kategorien-Spalte je als eigener kurzer Schritt (Tasten kommen dazwischen dran)
                     setTimeout(function () {
-                        if (self.prepping === all && Nav.top() === self) { try { self.newItems(); } catch (eN) { /* egal */ } }
-                        next2();
+                        if (on()) { try { self.newItems(); } catch (eN) { /* egal */ } }
+                        setTimeout(function () {
+                            if (on()) { try { self.categories(); } catch (eK) { /* egal */ } }
+                            setTimeout(next2, 0);
+                        }, 0);
                     }, 0);
                 };
                 var next2 = function () {
-                    // Vorsortieren nur für die erste Kategorie ohne Suche (listSoon arbeitet genau dafür) – sonst gleich weiter
-                    var canList = !self.catIndex && !self.query && ['year', 'rating', 'default'].indexOf(self.sortId()) >= 0;
-                    if (canList && self.prepping === all && Nav.top() === self) { try { self.listSoon(fin, self); } catch (eL) { fin(); } } else fin();
+                    // Vorsortieren für die erste Kategorie ohne Suche (listSoon arbeitet genau dafür) – jetzt jede Sortierung
+                    var canList = !self.catIndex && !self.query;
+                    if (canList && on()) { self._listTry = self.fcKey(0); try { self.listSoon(fin, self); } catch (eL) { fin(); } } else fin();
                 };
                 if (self.prepping === all && Nav.top() === self) { try { self.catCountsSoon(next); } catch (eC) { next(); } } else fin();
             })();
@@ -13787,7 +13882,7 @@
         root.appendChild(columns);
 
         Seen.raw(); this._seenVer = Seen.ver; this._seenAcc = Resume.accKey();      // Stand, mit dem diese Liste gebaut wurde
-        var list = this.filter(), fav = this.favType();
+        var list = this.filter(true), fav = this.favType();
         this._shownQ = this.query; this._shownN = list.length;          // für die Treffer-Meldung nach der Suche
         // Schauspieler-Kachel vorne (Suche nach einem Namen)
         if (this.query && this.person) list = [{ type: 'person', id: 'person', name: this.person.name, desc: this.person.desc }].concat(list);
@@ -13831,7 +13926,8 @@
             toast(document.body.classList.contains('touch') ? T("Zum Entfernen lange auf ein Bild tippen") : T("Zum Entfernen OK lange drücken"), 4000);
         }
         // Zurück aus einem Film: genau dort weitermachen, wo man war
-        if (this.focusKey) {
+        // nur suchen, wenn der Fokus überhaupt auf einem Poster lag (nicht z. B. „Sortieren“ oder eine Kategorie)
+        if (this.focusKey && this.focusKey.indexOf(fav + '-') === 0) {
             for (var i = 0; i < list.length; i++) {
                 if (fav + '-' + list[i].id === this.focusKey) { vg.ensure(i); break; }
             }
@@ -16753,6 +16849,7 @@
         return list.filter(function (ch) {
             if (!ch.epg) return false;
             if (map) return !!map[ch.epg];
+            if (self._noEpg && self._noEpg[ch.id]) return false;
             var l = self.epg[ch.id];
             return !l || l.length > 0;
         });
@@ -16891,15 +16988,41 @@
     };
 
     EpgGridScreen.prototype.load = function (ch) {
-        var self = this;
-        if (this.epg[ch.id] || this.loading[ch.id]) return;
-        this.loading[ch.id] = true;
+        var self = this, owner = EpgQueue.generation, id = ch.id;
+        // Lademarke = Durchgang der Warteschlange: nach clear() (Verlassen, neu Zeichnen) darf derselbe Sender wieder geladen
+        // werden – vorher blieb er mit einer alten Marke leer, weil sein Auftrag aus der Warteschlange entfernt war
+        if (this.epg[id] || this.loading[id] === owner) return;
+        this.loading[id] = owner;
         EpgQueue.add(function () {
-            return Data.epgFull(ch.id).then(function (list) {
-                self.epg[ch.id] = cleanEpg(list);
+            return Data.epgFull(id).then(function (list) {
+                if (self.loading[id] !== owner) return;
+                delete self.loading[id];
+                if (EpgQueue.generation !== owner) return;            // veraltet: nicht mehr eintragen
+                var cl = cleanEpg(list);
+                self.epg[id] = cl;
+                if (!cl.length) (self._noEpg || (self._noEpg = {}))[id] = 1;
+                self.trimEpg(id);
                 if (Nav.top() === self && !Modal.node) self.draw();
-            });
+            }, function () { if (self.loading[id] === owner) delete self.loading[id]; });
         });
+    };
+    /**
+     * Geladene Programme der Übersicht begrenzen (vorher blieben alle je geblätterten Sender im Speicher, bei 500 Sendern
+     * ~30.000 Sendungen): höchstens 150, die zuletzt geladenen bleiben; sichtbare Zeilen nie. Kommt man zurück, kommen sie
+     * aus dem zentralen Speicher. „Nur mit Programm“ merkt sich Sender ohne Programm getrennt – die Auswahl bleibt gleich.
+     */
+    EpgGridScreen.prototype.trimEpg = function (id) {
+        var o = this._epgOrd || (this._epgOrd = []);
+        o.push(id);
+        if (o.length <= 150) return;
+        var vis = {}, from = Math.max(0, (this.rowTop || 0) - this.ROWS), to = (this.rowTop || 0) + this.ROWS * 3;
+        for (var i = from; i < to && this.list && i < this.list.length; i++) vis[this.list[i].id] = 1;
+        var keep = [];
+        while (o.length > 120) {
+            var x = o.shift();
+            if (vis[x]) keep.push(x); else if (o.indexOf(x) < 0) delete this.epg[x];
+        }
+        this._epgOrd = keep.concat(o);
     };
 
     EpgGridScreen.prototype.draw = function () {
