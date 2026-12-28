@@ -1432,7 +1432,7 @@
         if (Lite.ultra() && since < 3000) return { budget: 3, pause: 300 };     // Ultra-Leicht: beim Bedienen fast nichts nebenher
         if (watchingNow()) return { budget: full ? 6 : 3, pause: since < 3000 ? 600 : 250 };
         if (since < 1500) return { budget: full ? 12 : 6, pause: since < 1000 ? 150 : 16 };
-        return { budget: idle(full), pause: 16 };
+        return { budget: Lite.ultra() ? Math.min(12, idle(full)) : idle(full), pause: 16 };   // Ultra-Leicht: höchstens 12 ms am Stück
     }
     /**
      * Ein gemeinsames Zeitstück für alle „wird vorbereitet“-Bildschirme (Live TV, Filme, Serien).
@@ -1441,6 +1441,7 @@
      */
     function prepSlice() {
         var full = Lite.tier() === 'full', since = Date.now() - (Nav.userAt || 0);
+        if (Lite.ultra()) return since < 1000 ? { budget: 4, pause: 30 } : { budget: 12, pause: 4 };   // Ultra-Leicht: Fernbedienung immer zuerst
         if (since < 1000) return { budget: full ? 8 : 5, pause: 30 };
         return { budget: PREP_REST, pause: 4 };
     }
@@ -6460,7 +6461,7 @@
                             if (v.movies) Dups.sidFor(v.movies, c.vodLater.sid);
                             if (v.series) Dups.sidFor(v.series, c.vodLater.sid);
                             // kurz Ruhe abwarten (Tasten zuerst); öffnet man vorher einen Film, geschieht es dort sofort
-                            whenQuiet(function () { try { Dups.ready(self.movies); Dups.ready(self.series); } catch (eR) { /* egal */ } }, 30, 800, 8000);
+                            whenQuiet(function () { try { Dups.restoreSoon('movie', self.movies); Dups.restoreSoon('series', self.series); } catch (eR) { /* egal */ } }, 30, 800, 8000);
                         } catch (eD) { /* egal */ }
                     }
                     self.vodLater = null;
@@ -11673,6 +11674,10 @@
         // „Jetzt läuft“ (mit Beginn/Ende) nur für die Sender holen, die gerade gezeichnet werden – in Stücken von 120.
         // Vorher wurde bei jedem Öffnen das Programm ALLER Sender der Liste abgefragt (bei „Alle“ viele Tausend).
         var nowMap = {}, nowBlk = {}, nowList = this.list;
+        // Jeder Aufbau bekommt eine eigene Nummer; Verlassen (hide) oder neuer Aufbau (Kategorie, Suche) macht alle
+        // noch wartenden Programm-Abfragen dieses Aufbaus ungültig – Live TV wird beim Zurückkommen ohnehin neu gezeichnet
+        var nowGen = this.nowGen = (this.nowGen || 0) + 1;
+        function nowStale() { return self.nowGen !== nowGen || self.list !== nowList || Nav.top() !== self; }
         // Schwache Geräte: das Programm („Jetzt läuft“) der ersten Zeilen erst nach dem Zeichnen holen – die Abfrage
         // beim Gerät dauert dort spürbar, Live TV soll aber sofort dastehen. Zeilen merken und gleich danach füllen.
         var nowLater = Lite.tier() !== 'full' ? [] : null;
@@ -11692,13 +11697,13 @@
             nowQ.push([nm, i]);
             if (nowT) return;
             nowQ0 = Date.now();
-            nowT = setTimeout(function flush() {
-                if (self.list !== nowList) { nowT = null; nowQ = []; return; }                  // andere Kategorie/Suche: veraltet
-                if (Date.now() - (Nav.userAt || 0) < 120 && Date.now() - nowQ0 < 600) { nowT = setTimeout(flush, 80); return; }
-                nowT = null;
+            nowT = self._nowT = setTimeout(function flush() {
+                if (nowStale()) { nowT = self._nowT = null; nowQ = []; return; }           // verlassen / andere Kategorie: verwerfen
+                if (Date.now() - (Nav.userAt || 0) < 120 && Date.now() - nowQ0 < 600) { nowT = self._nowT = setTimeout(flush, 80); return; }
+                nowT = self._nowT = null;
                 var todo = nowQ; nowQ = [];
                 for (var q = 0; q < todo.length; q++) {
-                    if (!todo[q][0].isConnected && Nav.top() === self) continue;                  // schon wieder weggeblättert
+                    if (!todo[q][0].isConnected) continue;                                      // schon wieder weggeblättert
                     try { addNow(todo[q][0], nowOf(todo[q][1])); } catch (eQ) { /* ohne Programm */ }
                 }
             }, 40);
@@ -11787,9 +11792,10 @@
         this.listBatch = batch; this.listAnchor = winFrom > 0 ? anchor : -1;
         if (nowLater) {
             // nach dem ersten Bild: Programm für die schon gezeichneten Zeilen holen, ab dann beim Blättern wie gewohnt sofort
-            setTimeout(function () {
+            self._nowLaterT = setTimeout(function () {
+                self._nowLaterT = null;
                 var todo = nowLater; nowLater = null;
-                if (self.list !== nowList) return;                // auch wenn schon weiter: beim Zurückkommen stehen die Zeilen fertig da
+                if (nowStale()) return;                           // schon verlassen: Live TV wird beim Zurückkommen neu gezeichnet
                 for (var q = 0; q < todo.length; q++) { try { addNow(todo[q][0], nowOf(todo[q][1])); } catch (eQ) { /* ohne Programm */ } }
             }, 250);
         }
@@ -12241,6 +12247,9 @@
         return false;
     };
     LiveScreen.prototype.hide = function () {
+        // wartende Programm-Abfragen („Jetzt läuft“) beenden – nach dem Verlassen nichts mehr beim Gerät abfragen
+        this.nowGen = (this.nowGen || 0) + 1;
+        clearTimeout(this._nowT); clearTimeout(this._nowLaterT); this._nowT = this._nowLaterT = null;
         if (this.moving) { this.moving = null; document.body.classList.remove('fav-moving'); }
         Player.on({});
         if (this.handoff) this.handoff = false;        // Vollbild übernimmt den laufenden Sender
@@ -12481,10 +12490,10 @@
         _c: {},     // je Art (movie/series): { all, len, map }
         _jobs: {},
         /** Sind die Gruppen für diese Liste schon fertig? (dann kostet groups() nichts mehr) */
-        ready: function (all) {
+        ready: function (all, noRestore) {
             if (!all || !all.length) return true;
             var type = (all[0] && all[0].type) === 'series' ? 'series' : 'movie', c = this._c[type];
-            if (!(c && c.all === all && c.len === all.length)) this.tryRestore(type, all);
+            if (!noRestore && !(c && c.all === all && c.len === all.length)) this.tryRestore(type, all);
             c = this._c[type];
             return !!(c && c.all === all && c.len === all.length);
         },
@@ -12493,7 +12502,7 @@
          * sind die Fassungen sofort da – „Mehr davon“ und die Fassungsauswahl kommen dann ohne Warten und ohne Hänger.
          * Gültig nur für genau die Liste, mit der sie gebildet wurden (Speicher-Nummer sid + Länge + App-Version).
          */
-        DV: 1, _sid: {},
+        DV: 2, _sid: {},                      // 2: Gruppen als eine Zeichenkette – das Einlesen lässt sich so in Stücke teilen
         verTag: function () { var lv = 0; try { lv = AB && AB.liveVersion ? AB.liveVersion() || 0 : 0; } catch (e) { /* egal */ } return Report.version() + '/' + lv + '/' + this.DV; },
         /** Diese Liste steht so im Gerätespeicher (Speicher-Nummer sid) */
         sidFor: function (all, sid) {
@@ -12502,31 +12511,67 @@
             this._sid[type] = { all: all, len: all.length, sid: String(sid), tried: false };
             this.persistSoon(type);
         },
+        _rj: {},
         tryRestore: function (type, all) {
+            var rj = this._rj[type];
+            if (rj && rj.all === all) { this.restoreRun(rj, 0); return this.ready(all, true); }   // läuft schon in Stücken: Rest jetzt am Stück
             var s = this._sid[type];
             if (!s || s.all !== all || s.len !== all.length || s.tried) return false;
             s.tried = true;
             return this.restore(type, all, s.sid);
         },
         restore: function (type, all, sid) {
+            var rj = this.restoreStart(type, all, sid);
+            if (!rj) return false;
+            this.restoreRun(rj, 0);
+            return this.ready(all, true);
+        },
+        /** Im Hintergrund: Datei lesen, dann die Gruppen in kurzen Stücken aufbauen (Tasten kommen dazwischen dran) */
+        restoreSoon: function (type, all) {
+            var s = this._sid[type], self = this;
+            if (!all || !all.length || this.ready(all, true) || !s || s.all !== all || s.tried || this._rj[type]) return;
+            s.tried = true;
+            var rj = this.restoreStart(type, all, s.sid);
+            if (!rj) return;
+            this._rj[type] = rj;
+            (function go() {
+                if (self._rj[type] !== rj) return;
+                var ws = warmSlice(function (full) { return full ? 30 : 15; });
+                if (!self.restoreRun(rj, ws.budget) && self._rj[type] === rj) setTimeout(go, ws.pause);
+            })();
+        },
+        restoreStart: function (type, all, sid) {
             try {
-                if (!this.on() || !all || !all.length || !(AB && AB.cacheLoad)) return false;
-                var c = this._c[type];
-                if (c && c.all === all && c.len === all.length) return true;
+                if (!this.on() || !all || !all.length || !(AB && AB.cacheLoad)) return null;
                 var raw = AB.cacheLoad(type === 'series' ? 'dups-s' : 'dups-m');
-                if (!raw) return false;
+                if (!raw) return null;
                 var o = JSON.parse(raw); raw = null;
-                if (!o || o.sid !== String(sid) || o.len !== all.length || o.ver !== this.verTag() || !o.g) return false;
-                var map = {}, gs = o.g;
-                for (var i = 0; i < gs.length; i++) {
-                    var ix = gs[i], g = { n: type.charAt(0) + 'r' + i, items: [] };
+                if (!o || o.sid !== String(sid) || o.len !== all.length || o.ver !== this.verTag() || typeof o.g !== 'string') return null;
+                return { type: type, all: all, sid: String(sid), o: o, i: 0, pos: 0, map: {} };
+            } catch (e) { return null; }
+        },
+        /** true = fertig übernommen (oder unbrauchbar und verworfen – dann wird wie früher neu gebildet) */
+        restoreRun: function (rj, budget) {
+            var type = rj.type, all = rj.all, c = this._c[type];
+            if (c && c.all === all && c.len === all.length) { if (this._rj[type] === rj) this._rj[type] = null; return true; }
+            try {
+                var map = rj.map, gs = rj.o.g, t0 = budget > 0 ? Date.now() : 0, n = 0;
+                while (rj.pos < gs.length) {
+                    var end = gs.indexOf(';', rj.pos);
+                    if (end < 0) end = gs.length;
+                    var ix = gs.slice(rj.pos, end).split(','), g = { n: type.charAt(0) + 'r' + (rj.i++), items: [] };
+                    rj.pos = end + 1;
                     for (var j = 0; j < ix.length; j++) {
-                        var m = all[ix[j]];
-                        if (!m || m.type !== type) return false;                 // passt nicht (mehr): neu bilden
+                        var m = all[+ix[j]];
+                        if (!m || m.type !== type) { if (this._rj[type] === rj) this._rj[type] = null; return true; }   // passt nicht: neu bilden
                         g.items.push(m); map[m.id] = g;
                     }
                     this.lazyP(g);
+                    if (budget > 0 && (++n & 63) === 0 && Date.now() - t0 > budget) return false;
                 }
+                if (this._rj[type] === rj) this._rj[type] = null;
+                if (all.length !== rj.o.len) return true;
+                var o = rj.o, sid = rj.sid;
                 var found = {}, l = o.l || [];
                 for (var k = 0; k < l.length; k++) found[l[k]] = 1;
                 this.learned = found; this._tc = {}; this._tn = 0;
@@ -12535,7 +12580,7 @@
                 if (this._jobs[type]) this._jobs[type] = null;                   // laufendes Gruppieren ist damit erledigt
                 Storage.rawSet('dupsSid-' + type, String(sid));
                 return true;
-            } catch (e) { return false; }
+            } catch (e) { if (this._rj[type] === rj) this._rj[type] = null; return true; }
         },
         /** Zerlegte Namen der Fassungen erst, wenn sie gebraucht werden (Fassungsauswahl) – das Wiederherstellen bleibt so schnell */
         lazyP: function (g) {
@@ -12556,30 +12601,46 @@
             if (!(AB && AB.cacheSave) || this._pT) return;
             this._pT = setTimeout(function () {
                 self._pT = null;
-                whenQuiet(function () { ['movie', 'series'].forEach(function (t) { try { self.persist(t); } catch (e) { /* egal */ } }); }, 0, 2000, 120000);
+                whenQuiet(function () { self.persist('movie', function () { self.persist('series'); }); }, 0, 2000, 120000);
             }, 1500);
         },
-        persist: function (type) {
-            var c = this._c[type], s = this._sid[type], L = this._L[type];
-            if (!this.on() || !c || !s || c.all !== s.all || c.len !== s.len || s.all.length !== s.len) return;
-            if (Storage.rawGet('dupsSid-' + type, '') === s.sid && Storage.rawGet('dupsVer-' + type, '') === this.verTag()) return;   // schon gemerkt
-            var all = c.all, pos = typeof Map === 'function' ? new Map() : null, seen = [], out = [], i, j;
-            if (!pos) return;
-            for (i = 0; i < all.length; i++) if (all[i] && !pos.has(all[i])) pos.set(all[i], i);
-            for (var id in c.map) {
-                if (!c.map.hasOwnProperty(id)) continue;
-                var g = c.map[id];
-                if (g._pv) continue;
-                g._pv = 1; seen.push(g);
-                var ix = [];
-                for (j = 0; j < g.items.length; j++) { var q = pos.get(g.items[j]); if (q === undefined) { ix = null; break; } ix.push(q); }
-                if (ix && ix.length >= 2) out.push(ix);
-            }
-            for (i = 0; i < seen.length; i++) delete seen[i]._pv;
-            var o = { v: this.DV, ver: this.verTag(), sid: s.sid, len: all.length, l: L && L.all === all ? Object.keys(L.found) : Object.keys(this.learned || {}), g: out };
-            if (AB.cacheSave(type === 'series' ? 'dups-s' : 'dups-m', JSON.stringify(o))) {
-                Storage.rawSet('dupsSid-' + type, s.sid); Storage.rawSet('dupsVer-' + type, this.verTag());
-            }
+        /** Merken in kurzen Stücken (Liste durchnummerieren, Gruppen einsammeln); nur das Schreiben selbst geschieht am Stück */
+        persist: function (type, cb) {
+            var self = this, c = this._c[type], s = this._sid[type], L = this._L[type];
+            var fin = function () { if (cb) cb(); };
+            if (!this.on() || !c || !s || c.all !== s.all || c.len !== s.len || s.all.length !== s.len || typeof Map !== 'function') { fin(); return; }
+            if (Storage.rawGet('dupsSid-' + type, '') === s.sid && Storage.rawGet('dupsVer-' + type, '') === this.verTag()) { fin(); return; }   // schon gemerkt
+            var all = c.all, pos = new Map(), ids = null, seen = [], out = [], i = 0, phase = 0;
+            (function step() {
+                try {
+                    if (self._c[type] !== c) { for (var z = 0; z < seen.length; z++) delete seen[z]._pv; fin(); return; }   // inzwischen andere Liste
+                    var ws = warmSlice(function (full) { return full ? 30 : 15; }), t0 = Date.now();
+                    if (phase === 0) {
+                        for (; i < all.length; i++) {
+                            if (all[i] && !pos.has(all[i])) pos.set(all[i], i);
+                            if ((i & 1023) === 1023 && Date.now() - t0 > ws.budget) { i++; setTimeout(step, ws.pause); return; }
+                        }
+                        phase = 1; ids = Object.keys(c.map); i = 0;
+                    }
+                    for (; i < ids.length; i++) {
+                        var g = c.map[ids[i]];
+                        if (g && !g._pv) {
+                            g._pv = 1; seen.push(g);
+                            var ix = [];
+                            for (var j = 0; j < g.items.length; j++) { var q = pos.get(g.items[j]); if (q === undefined) { ix = null; break; } ix.push(q); }
+                            if (ix && ix.length >= 2) out.push(ix.join(','));
+                        }
+                        if ((i & 511) === 511 && Date.now() - t0 > ws.budget) { i++; setTimeout(step, ws.pause); return; }
+                    }
+                    for (i = 0; i < seen.length; i++) delete seen[i]._pv;
+                    pos = null; seen = null;
+                    var o = { v: self.DV, ver: self.verTag(), sid: s.sid, len: all.length, l: L && L.all === all ? Object.keys(L.found) : Object.keys(self.learned || {}), g: out.join(';') };
+                    if (AB.cacheSave(type === 'series' ? 'dups-s' : 'dups-m', JSON.stringify(o))) {
+                        Storage.rawSet('dupsSid-' + type, s.sid); Storage.rawSet('dupsVer-' + type, self.verTag());
+                    }
+                } catch (e) { /* nur ein Vorteil – beim nächsten Start wird sonst neu gebildet */ }
+                fin();
+            })();
         },
         groups: function (all) {
             if (!all || !all.length) return {};
@@ -12825,13 +12886,50 @@
         },
         /** Schilder und sauberen Titel an eine fertige Kachel hängen */
         mark: function (node, item, g) {
-            g = g || this.of(item);
+            if (!g) {
+                if (!this.on() || !item || (item.type !== 'movie' && item.type !== 'series')) return;
+                var dl = this.listOf(item.type);
+                // noch nicht gruppiert: nicht hier am Stück (über of() → groups() – bei großen Listen Sekunden),
+                // die Kennzeichnung kommt nach, sobald das Gruppieren im Hintergrund fertig ist
+                if (dl && !this.ready(dl)) { this.markLater(node, item, dl); return; }
+                g = this.of(item);
+            }
             var img = g && node.querySelector('.img');
             if (!img) return;
             img.appendChild(this.badge(g));
             node.classList.add('has-fass');
             var t = node.querySelector('.title');
             if (t) t.textContent = this.title(g);
+        },
+        /** Vorläufig (nur für wenige Treffer): gleiche Titel + Jahr unter diesen Einträgen zu einer Kachel – ohne ganze Liste */
+        collapseLocal: function (list) {
+            if (!this.on() || !list || list.length < 2) return list;
+            var seen = {}, out = [];
+            for (var i = 0; i < list.length; i++) {
+                var m = list[i], k = null;
+                if (m && (m.type === 'movie' || m.type === 'series')) { try { var p = this.parseC(m); if (p && p.key && p.year) k = m.type + '|' + p.key + '|' + p.year; } catch (e) { k = null; } }
+                if (k) { if (seen[k]) continue; seen[k] = 1; }
+                out.push(m);
+            }
+            return out;
+        },
+        markLater: function (node, item, dl) {
+            var self = this, t = item.type, q = this._mq || (this._mq = {}), e = q[t];
+            if (!e || e.all !== dl) {
+                e = q[t] = { all: dl, list: [] };
+                this.groupsSoon(dl, function () {
+                    setTimeout(function () {                                   // nie mitten im Zeichnen der Kacheln
+                        if (q[t] !== e) return;
+                        q[t] = null;
+                        if (!self.ready(dl)) return;
+                        for (var i = 0; i < e.list.length; i++) {
+                            var x = e.list[i];
+                            if (x[0].isConnected && !x[0].classList.contains('has-fass')) { try { self.mark(x[0], x[1]); } catch (eM) { /* egal */ } }
+                        }
+                    }, 0);
+                });
+            }
+            e.list.push([node, item]);
         },
         settingsMenu: function (after) {
             var cur = this.mode();
@@ -13307,7 +13405,8 @@
      * „Alle“ schon im Hintergrund fertig sortieren und zusammenfassen (in kurzen Stücken, Tasten gehen vor) – dann ist auch
      * das erste Öffnen nach dem Start schnell. Ergebnis genau wie filter() für „Alle“ (gleicher Merkplatz sh.fc).
      */
-    MoviesScreen.prototype.listSoon = function (done) {
+    /** here: dieser Bildschirm bereitet sich gerade selbst vor („wird vorbereitet“) – dann hier weiterarbeiten statt abzubrechen */
+    MoviesScreen.prototype.listSoon = function (done, here) {
         var self = this, sh = this.sh(), all = this.allItems();
         this.catIndex = 0; this.query = '';
         var cat0 = this.categories()[0], items = this.items(), id = this.sortId();
@@ -13320,7 +13419,7 @@
         }
         var n = items.length, pot = {}, keys = [], i = 0, out = null, o = 0, ki = 0, stage = 0, maps = {}, used = {}, res = [], j = 0, on = Dups.on();
         (function step() {
-            if (self.allItems() !== all || Nav.top() instanceof MoviesScreen) return;      // wird gerade geöffnet: dort am Stück
+            if (self.allItems() !== all || (Nav.top() instanceof MoviesScreen && Nav.top() !== here)) { if (here) done(); return; }   // wird gerade geöffnet: dort am Stück
             var ws = warmSlice(function (full) { return full ? 30 : 15; }), t0 = Date.now(), c = 0;
             var tired = function () { return (++c & 255) === 0 && Date.now() - t0 > ws.budget; };
             try {
@@ -13438,7 +13537,14 @@
                     if ((i & 63) === 63 && Date.now() - tS > ws.budget) { i++; break; }
                 }
                 if (i < all.length) { setTimeout(step, ws.pause); return; }
-                fin();
+                // auch die Zahlen der Kategorien und die Sortierung noch hier in Stücken – sonst rechnete das erste Bild
+                // danach am Stück (100.000 Filme: im Test bei 20-fach gebremster CPU fast 2 s „Zählen“ ohne Reaktion)
+                var next = function () {
+                    // Vorsortieren nur für die erste Kategorie ohne Suche (listSoon arbeitet genau dafür) – sonst gleich weiter
+                    var canList = !self.catIndex && !self.query && ['year', 'rating', 'default'].indexOf(self.sortId()) >= 0;
+                    if (canList && self.prepping === all && Nav.top() === self) { try { self.listSoon(fin, self); } catch (eL) { fin(); } } else fin();
+                };
+                if (self.prepping === all && Nav.top() === self) { try { self.catCountsSoon(next); } catch (eC) { next(); } } else fin();
             })();
         };
         setTimeout(function () { if (Dups.on()) Dups.groupsSoon(all, genres); else genres(); }, 50);
@@ -17151,14 +17257,18 @@
         }
         function section(title, items, type) {
             if (type === 'movie' || type === 'series') {
-                // Fassungen noch nicht gruppiert (kurz nach dem Start): erst so zeigen, in Stücken gruppieren, dann neu zeichnen
+                // Fassungen noch nicht gruppiert (kurz nach dem Start): die wenigen Treffer schon einmal unter sich zusammenfassen
+                // (gleicher Titel + Jahr → eine Kachel), im Hintergrund fertig gruppieren, dann genau neu zeichnen
                 var dl = Dups.on() ? Dups.listOf(type) : null;
                 if (dl && !Dups.ready(dl)) {
-                    if (!self.dupWait) { self.dupWait = true; Dups.groupsSoon(dl, function () {
+                    items = Dups.collapseLocal(items);
+                    // Rückruf kann sofort (noch während dieses Zeichnens) kommen – darum immer erst danach neu zeichnen,
+                    // sonst entstand die Trefferliste doppelt (3 Filme → 6 Kacheln)
+                    if (!self.dupWait) { self.dupWait = true; Dups.groupsSoon(dl, function () { setTimeout(function () {
                         self.dupWait = false;
                         // neu zeichnen nur, solange man noch tippt – blättert man schon in den Treffern, bleibt der Fokus, wo er ist
                         if (Nav.top() === self && !(Focus.cur && box.contains(Focus.cur))) self.renderResults();
-                    }); }
+                    }, 0); }); }
                 } else items = Dups.collapse(items);
             }
             if (!items.length) return;
