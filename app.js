@@ -6635,6 +6635,7 @@
             }
             try { Merge.carry(old, list); } catch (eC) { /* nur Beschleunigung */ }
             this.channels = list;
+            try { AltCh.drop(); } catch (eA) { /* egal */ }
             return true;
         },
 
@@ -6672,6 +6673,7 @@
         applyLive: function (r) {
             this.status = r.status; this.expiry = r.expiry;
             this.channels = r.list;
+            try { AltCh.drop(); } catch (eA) { /* egal */ }
             this.movies = []; this.series = [];
             this.moviesLoaded = false; this.seriesLoaded = false;
             this.moviesFromCache = false; this.seriesFromCache = false;
@@ -6700,6 +6702,7 @@
             this.status = c.status || 'Active';
             this.expiry = c.expiry ? new Date(c.expiry) : null;
             this.channels = c.live;
+            try { AltCh.drop(); } catch (eA) { /* egal */ }
             this.movies = c.movies || []; this.series = c.series || [];
             this.moviesLoaded = !!c.movies; this.seriesLoaded = !!c.series;
             this.gen++; this.moviesPromise = null; this.seriesPromise = null;
@@ -8159,7 +8162,7 @@
             job.im.onerror = function () {
                 if (!viaT) { fin(false); return; }
                 ThumbStat.failed(thumbOriginal(url));
-                var orig = thumbOriginal(url);
+                var orig = ThumbStat.direct(thumbOriginal(url));
                 if (!orig) { fin(false); return; }
                 // Original direkt vom Bild-Server (zählt weiter als dieselbe Ladung)
                 var d = job.im = new Image();
@@ -8229,6 +8232,7 @@
             probe.onload = function () { ThumbStat.ok++; self.paint(n, url); };
             probe.onerror = function () {
                 ThumbStat.failed(orig);
+                orig = ThumbStat.direct(orig);
                 if (!orig) return;
                 var direct = new Image();
                 direct.onload = function () { ThumbStat.directOk++; self.paint(n, orig); };
@@ -8402,7 +8406,7 @@
         free: function (hard) {
             clearTimeout(this.t); DetailPre.clear(); HiRes.stop();
             if (this.held) { clearTimeout(this.ht); this.held = false; document.body.classList.remove('pheld'); }
-            if (hard) SearchCache.block(); else if (!Lite.fast()) SearchCache.clear();
+            if (hard) { SearchCache.block(); try { AltCh.drop(); } catch (eA) { /* baut sich bei Bedarf neu */ } } else if (!Lite.fast()) SearchCache.clear();
         }
     };
 
@@ -8414,7 +8418,22 @@
     var THUMB_HOST = (function () { try { return AB && AB.thumbHost ? String(AB.thumbHost() || '') : ''; } catch (e) { return ''; } })();
     /** Klappt das Verkleinern auf dem Gerät nicht, Poster direkt laden und den Fehler einmal melden */
     var ThumbStat = {
-        ok: 0, fail: 0, off: false, directOk: 0, directFail: 0, reported: {},
+        ok: 0, fail: 0, off: false, directOk: 0, directFail: 0, reported: {}, _weak: null,
+        /** bekannte kleine Fassung (TMDB) oder '' */
+        small: function (u) { var m = /^(https?:\/\/image\.tmdb\.org\/t\/p\/)[^\/]+(\/.+)$/i.exec(u || ''); return m ? m[1] + 'w342' + m[2] : ''; },
+        weak: function () {
+            try { var pf = Lite.prof(); if (pf === 'lite' || pf === 'ultra') return true; } catch (e) { /* egal */ }
+            if (this._weak === null) { var mb = 0; try { mb = AB && AB.totalMemMb ? AB.totalMemMb() : 0; } catch (e2) { mb = 0; } this._weak = mb > 0 && mb < 2000; }
+            return this._weak;
+        },
+        /** Adresse für den Direktabruf nach einem Fehler im Bilddienst – '' = lieber Platzhalter lassen.
+         *  Schwache Geräte laden kein großes Originalbild (der Bilddienst hat es meist gerade wegen der Größe abgelehnt);
+         *  nur wenn der Bilddienst ganz ausfällt, kommt das Original, damit überhaupt Cover erscheinen. */
+        direct: function (orig) {
+            if (!orig) return '';
+            var sm = this.small(orig); if (sm) return sm;
+            return this.off || !this.weak() ? orig : '';
+        },
         host: function (u) { var m = /^https?:\/\/([^\/?#]+)/i.exec(u || ''); return m ? m[1] : '?'; },
         failed: function (orig) {
             this.fail++;
@@ -8450,6 +8469,7 @@
         var m = /^(https?:\/\/image\.tmdb\.org\/t\/p\/)[^\/]+(\/.+)$/i.exec(url);
         if (m && (!w || opt.tmdb)) url = m[1] + (opt.tmdb || 'w342') + m[2];
         // Android-App: Bild einmal laden, klein rechnen und auf dem Gerät aufheben (für alle Bild-Server)
+        if (THUMB_HOST && ThumbStat.off && ThumbStat.weak()) { var sm0 = ThumbStat.small(url); if (sm0) return sm0; }   // Bilddienst aus: wenigstens die kleine TMDB-Fassung
         if (THUMB_HOST && !ThumbStat.off && /^https?:\/\//i.test(url)) return 'https://' + THUMB_HOST + '/p?w=' + (w || 260) + (opt.png ? '&f=png' : '') + '&u=' + encodeURIComponent(url);
         return url;
     }
@@ -10980,6 +11000,8 @@
             t = t.replace(/[()\[\]]/g, ' ').replace(this.VAR, ' ').replace(this.VAR, ' ');
             return t.replace(/[^a-z0-9+]+/g, ' ').trim();
         },
+        /** Liste getauscht oder Speicher knapp: Verzeichnis loslassen (sonst bliebe die alte Senderliste im Speicher) */
+        drop: function () { this.index = null; this.of = null; },
         build: function () {
             if (this.of === Data.channels && this.index) return;
             var idx = {}, self = this;
@@ -20830,12 +20852,17 @@
         apply: function () {
             if (!this.ok()) return;
             var st = this.st(), now = Date.now();
+            // Umstellung läuft noch (das Gerät baut den Player gerade um): nichts Neues beauftragen, später prüfen
+            if (st.check && now - (st.checkAt || 0) < 8000) return;
             if (st.on && !st.pending && now - (st.last || 0) > 86400000) { st.on = false; st.pending = 'normal'; }
             // Letzte Umstellung wirklich angekommen? (Das Gerät baut den Player danach erst um – klappt das nicht, meldet es den alten Puffer)
             if (!st.pending && st.check) {
-                if (Buffer.get() !== st.check) { st.tries = (st.tries || 0) + 1; if (st.tries < 3) st.pending = st.check; else { st.tries = 0; if (st.check === 'large') st.on = false; } }
-                else st.tries = 0;
+                if (Buffer.get() !== st.check) { st.tries = (st.tries || 0) + 1; if (st.tries < 3) st.pending = st.check; else { st.tries = 0; if (st.check === 'large') { st.on = false; st.late = true; } } }
+                else { st.tries = 0; if (st.check === 'large') st.on = true; }
                 st.check = ''; Storage.set('autoBuf', st);
+            } else if (!st.pending && st.late) {
+                // aufgegeben, aber das Gerät hat doch noch umgestellt: dann gilt „Groß“ wieder als automatisch (geht nach einem Tag zurück)
+                st.late = false; if (Buffer.get() === 'large') { st.on = true; st.last = now; } Storage.set('autoBuf', st);
             }
             if (!st.pending) return;
             var to = st.pending;
@@ -20847,7 +20874,7 @@
                 Storage.set('autoBuf', st);
                 return;
             }
-            st.pending = ''; st.check = to;
+            st.pending = ''; st.check = to; st.checkAt = now;
             Storage.set('autoBuf', st);
             toast(to === 'large' ? T("Mehrere Hänger: Puffer automatisch auf „Groß“ gestellt – weniger Ruckler, Start etwas langsamer.")
                 : T("Läuft seit einem Tag stabil: Puffer wieder auf „Normal“ (schnellerer Start)."), 5000);
@@ -20926,7 +20953,10 @@
         Player.on({
             buffer: onBuffer,
             hiccup: function () { if (self.rdy) self.noteShort(); },
-            frozen: function () { if (self.rdy) self.tryAlt('Bild stand'); },
+            frozen: function () {
+                if (self.rdy) { self.tryAlt('Bild stand'); return; }
+                self.earlyFrozen = self.startGen;          // noch in der Startfrist: gleich danach nachprüfen (sonst ginge es verloren)
+            },
             time: function (t) {
                 if (Math.abs(t - self.lastTime) > 0.2) { self.lastTime = t; self.lastProgress = Date.now(); var dd = Player.duration(); if (dd > 0) self.lastDur = dd; }
                 if (self.overlay) { self.updateBar(); self.updateBehind(); }
@@ -20949,7 +20979,12 @@
                 setTimeout(function () { if (self.index === at60 && self.started) self.altCycle = 0; }, 60000);
                 // Hängt er schon direkt nach dem Start beim Laden: jetzt zählen (vorher ging dieser Hänger verloren)
                 var atR = self.index, gR = self.startGen;
-                setTimeout(function () { if (self.index !== atR || self.startGen !== gR) return; self.rdy = true; self.bufAt = 0; if (self.buffering && Nav.top() === self) onBuffer(true); }, 3000);
+                setTimeout(function () {
+                    if (self.index !== atR || self.startGen !== gR) return;
+                    self.rdy = true; self.bufAt = 0;
+                    if (self.buffering && Nav.top() === self) onBuffer(true);
+                    else if (self.earlyFrozen === gR) { self.earlyFrozen = 0; self.confirmFrozen(gR); }
+                }, 3000);
                 try { var wi = self.item(); Watch.set(Watch.of(self.kind, wi && wi.name)); } catch (e) { /* egal */ }                             // läuft wieder: nächste Ablehnung zählt neu
                 if (self.seekPending) {
                     var target = self.seekPending;
@@ -21084,12 +21119,30 @@
         if (this.kind !== 'live' || !PicProbe.usable()) return;
         if (Nav.top() !== this || !this.started || this.buffering || !Player.isPlaying() || Net.off) { this.pic = null; return; }
         var self = this, at = this.index, fresh = !this.pic || this.pic.at !== at;
-        if (fresh) this.pic = { at: at, seen: false, motion: false, darkSince: 0, stillSince: 0 };
-        PicProbe.run(fresh, function (r) { self.onPicture(at, r); });
+        var gen = this.startGen, fresh = !this.pic || this.pic.at !== at || this.pic.gen !== gen;   // jeder Start (auch derselbe Platz) misst neu
+        if (fresh) this.pic = { at: at, gen: gen, seen: false, motion: false, darkSince: 0, stillSince: 0 };
+        PicProbe.run(fresh, function (r) { self.onPicture(at, r, gen); });
     };
-    PlayerScreen.prototype.onPicture = function (at, r) {
+    /** Das Gerät meldete „Bild steht“ schon während der Startfrist: jetzt mit zwei Bildproben bestätigen (steht es noch → Ersatzsender) */
+    PlayerScreen.prototype.confirmFrozen = function (gen) {
+        var self = this;
+        if (!PicProbe.usable() || !PicProbe.sees()) return;      // ohne verlässliche Bildprüfung: das Gerät öffnet nach 8 s selbst neu
+        function still() { return Nav.top() === self && self.startGen === gen && self.started && !self.buffering; }
+        if (!still()) return;
+        PicProbe.run(true, function () {
+            setTimeout(function () {
+                if (!still()) return;
+                PicProbe.run(false, function (r) {
+                    if (!still() || !r) return;
+                    var dark = r.mean < 10 && r.sd < 4;
+                    if (!dark && r.diff >= 0 && r.diff < 0.3) self.tryAlt('Bild stand');
+                });
+            }, 1200);
+        });
+    };
+    PlayerScreen.prototype.onPicture = function (at, r, gen) {
         var p = this.pic;
-        if (!p || p.at !== at || this.index !== at || Nav.top() !== this || !this.started || this.buffering) return;
+        if (!p || p.at !== at || (gen !== undefined && (p.gen !== gen || this.startGen !== gen)) || this.index !== at || Nav.top() !== this || !this.started || this.buffering) return;
         var now = Date.now();
         var dark = r.mean < 10 && r.sd < 4;
         if (!dark && (r.mean > 20 || r.sd > 8)) { p.seen = true; this._seenOk = true; PicProbe.saw = true; }
