@@ -2657,7 +2657,7 @@
                 var all = Seen.raw();
                 for (k in all) if (all.hasOwnProperty(k) && k.indexOf(pre) === 0) delete all[k];
                 for (k in M.seen) if (M.seen.hasOwnProperty(k)) all[pre + k] = M.seen[k];
-                Seen.cache = all; Storage.set('seen', all);
+                Seen.cache = all; Seen.ver++; Storage.set('seen', all);
                 var m = this.meta();
                 ['rdel', 'sdel'].forEach(function (d) {
                     for (k in m[d]) if (m[d].hasOwnProperty(k) && k.indexOf(pre) === 0) delete m[d][k];
@@ -2719,10 +2719,13 @@
     var Seen = {
         MAX: 4000,
         cache: null,
+        /** Änderungsstand: jede Änderung (Schauen, Markieren, Abgleich, Neuladen) zählt hoch – „Gesehen“/„Nicht gesehen“ wiederverwenden */
+        ver: 0,
         raw: function () {
             if (!this.cache) {
                 var o = Storage.get('seen', {});
                 this.cache = (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+                this.ver++;
             }
             return this.cache;
         },
@@ -2738,7 +2741,7 @@
                 keys.sort(function (a, b) { return (all[a].at || 0) - (all[b].at || 0); });
                 keys.slice(0, keys.length - this.MAX).forEach(function (x) { delete all[x]; });
             }
-            this.cache = all;
+            this.cache = all; this.ver++;
             Storage.set('seen', all);
             try { StateSync.later(); } catch (eS) { /* egal */ }
         },
@@ -2750,7 +2753,7 @@
             if (done) { this.mark(this.movieId(id), 1, true); return; }
             var all = this.raw();
             delete all[this.key(this.movieId(id))];
-            this.cache = all;
+            this.cache = all; this.ver++;
             Storage.set('seen', all);
             try { StateSync.drop('sdel', this.movieId(id)); } catch (eS) { /* egal */ }
         },
@@ -2759,7 +2762,7 @@
             if (done) { this.mark(id, 1, true); return; }
             var all = this.raw();
             delete all[this.key(id)];
-            this.cache = all;
+            this.cache = all; this.ver++;
             Storage.set('seen', all);
             try { StateSync.drop('sdel', id); } catch (eS) { /* egal */ }
         },
@@ -6153,28 +6156,55 @@
          * Filme und Serien aus den kleinen Dateien nachladen – je Datei ein kurzer Schritt mit Pause dazwischen,
          * damit die Fernbedienung nach dem Start sofort reagiert. Ergebnis: { movies, series } oder null (dann vom Anbieter).
          */
-        loadVod: function (info) {
+        /**
+         * onPart(art, liste): sobald alle Dateien EINER Art gelesen sind (Filme bzw. Serien) – die Art, die gerade geöffnet
+         * werden soll (Data.vodWant), kommt zuerst dran und wird nicht künstlich gebremst. Eine kaputte Datei betrifft nur ihre
+         * Art (die kommt dann wie bisher vom Anbieter), die andere Art bleibt aus dem Gerätespeicher.
+         */
+        loadVod: function (info, onPart) {
             var self = this;
             return new Promise(function (resolve) {
-                var files = [], out = { movies: info.mv >= 0 ? [] : null, series: info.se >= 0 ? [] : null }, fi = 0;
+                var files = [], out = { movies: info.mv >= 0 ? [] : null, series: info.se >= 0 ? [] : null };
                 for (var a = 0; a < Math.max(0, info.mv); a++) files.push(['m', a]);
                 for (var b = 0; b < Math.max(0, info.se); b++) files.push(['s', b]);
+                function left(t) { for (var q = 0; q < files.length; q++) if (files[q][0] === t) return true; return false; }
+                function part(t) { var k = t === 'm' ? 'movies' : 'series'; if (onPart && out[k]) { try { onPart(k, out[k]); } catch (eP) { /* egal */ } } }
+                if (info.mv === 0) part('m');
+                if (info.se === 0) part('s');
                 (function step() {
+                    var f = null;
                     try {
-                        if (fi >= files.length) { resolve(out); return; }
-                        var f = files[fi++], t0 = Date.now();
+                        if (!files.length) { resolve(out); return; }
+                        var want = Data.vodWant, k = 0;
+                        if (want) for (var q = 0; q < files.length; q++) if (files[q][0] === want) { k = q; break; }
+                        f = files.splice(k, 1)[0];
+                        var t0 = Date.now(), wanted = want === f[0];
                         var text = AB.cacheLoad('lists-' + f[0] + f[1]);
                         var v = text ? JSON.parse(text) : null;
                         text = null;
-                        if (!v || v.id !== info.sid || !v.r) { resolve(null); return; }      // Datei fehlt oder gehört zu einem anderen Speichern
+                        if (!v || v.id !== info.sid || !v.r) throw new Error('Datei fehlt');     // fehlt oder gehört zu einem anderen Speichern
                         var rows = self.unpack(f[0] === 'm' ? 'movie' : 'series', v.r);
                         var arr = f[0] === 'm' ? out.movies : out.series;
                         for (var i = 0; i < rows.length; i++) arr.push(rows[i]);
-                        // schwacher Stick: längere Pause, damit dazwischen Tasten drankommen; gerade bedient → etwas warten
+                        if (!left(f[0])) { part(f[0]); if (Data.vodWant === f[0]) Data.vodWant = null; }
+                        // schwacher Stick: längere Pause, damit dazwischen Tasten drankommen; gerade bedient → etwas warten –
+                        // außer man wartet gerade genau auf diese Art (Filme/Serien geöffnet)
                         var pause = Math.min(400, Math.max(30, Date.now() - t0));
-                        if (Date.now() - (Nav.userAt || 0) < 800) pause = Math.max(pause, 600);
+                        var nextWanted = Data.vodWant && left(Data.vodWant);
+                        if (!nextWanted && Date.now() - (Nav.userAt || 0) < 800) pause = Math.max(pause, 600);
+                        if (wanted || nextWanted) pause = 30;
                         setTimeout(step, pause);
-                    } catch (e) { resolve(null); }
+                    } catch (e) {
+                        // nur diese Art verwerfen (kommt dann vom Anbieter), mit der anderen weitermachen
+                        if (f) {
+                            var t = f[0];
+                            if (t === 'm') out.movies = null; else out.series = null;
+                            files = files.filter(function (x) { return x[0] !== t; });
+                            if (Data.vodWant === t) Data.vodWant = null;
+                            if (onPart) { try { onPart(t === 'm' ? 'movies' : 'series', null); } catch (eP2) { /* egal */ } }
+                            setTimeout(step, 30);
+                        } else resolve(out);
+                    }
                 })();
             });
         },
@@ -6444,29 +6474,44 @@
             this.moviesLoaded = !!c.movies; this.seriesLoaded = !!c.series;
             this.gen++; this.moviesPromise = null; this.seriesPromise = null;
             this.epgCache = {};
-            this.vodLater = null;
+            this.vodLater = null; this.vodMv = null; this.vodSe = null; this.vodWant = null;
             if (c.vodLater) {
-                var self = this, gen = this.gen;
-                // Filme/Serien kurz nach dem Start aus dem Gerätespeicher nachladen (in kleinen Stücken)
-                this.vodLater = new Promise(function (res) { setTimeout(res, 1200); }).then(function () {
-                    return gen === self.gen ? ListCache.loadVod(c.vodLater) : null;
-                }).then(function (v) {
+                var self = this, gen = this.gen, vl = c.vodLater, rs = {};
+                // je Art ein eigenes Versprechen: Filme sind frei, sobald IHRE Dateien gelesen sind (nicht erst nach den Serien)
+                if (vl.mv >= 0) this.vodMv = new Promise(function (r) { rs.movies = r; });
+                if (vl.se >= 0) this.vodSe = new Promise(function (r) { rs.series = r; });
+                var apply = function (k, arr) {
                     if (gen !== self.gen) return;
-                    if (v) {
-                        if (v.movies) { self.movies = v.movies; self.moviesLoaded = true; }
-                        if (v.series) { self.series = v.series; self.seriesLoaded = true; }
+                    if (arr) {
+                        if (k === 'movies') { self.movies = arr; self.moviesLoaded = true; } else { self.series = arr; self.seriesLoaded = true; }
                         // gemerkte Fassungen dieser Liste gleich übernehmen (sonst müssten sie neu gebildet werden)
                         try {
-                            ListCache.lastSid = c.vodLater.sid;
-                            if (v.movies) Dups.sidFor(v.movies, c.vodLater.sid);
-                            if (v.series) Dups.sidFor(v.series, c.vodLater.sid);
+                            ListCache.lastSid = vl.sid;
+                            Dups.sidFor(arr, vl.sid);
                             // kurz Ruhe abwarten (Tasten zuerst); öffnet man vorher einen Film, geschieht es dort sofort
-                            whenQuiet(function () { try { Dups.restoreSoon('movie', self.movies); Dups.restoreSoon('series', self.series); } catch (eR) { /* egal */ } }, 30, 800, 8000);
+                            whenQuiet(function () { try { Dups.restoreSoon(k === 'movies' ? 'movie' : 'series', self[k]); } catch (eR) { /* egal */ } }, 30, 800, 8000);
                         } catch (eD) { /* egal */ }
                     }
+                    if (k === 'movies') self.vodMv = null; else self.vodSe = null;
+                    if (rs[k]) { var r0 = rs[k]; rs[k] = null; r0(); }
+                };
+                // Filme/Serien kurz nach dem Start aus dem Gerätespeicher nachladen (in kleinen Stücken)
+                // (öffnet man Filme/Serien schon vorher, geht es sofort los)
+                this.vodLater = new Promise(function (res) { self._vodGo = res; setTimeout(res, 1200); }).then(function () {
+                    self._vodGo = null;
+                    return gen === self.gen ? ListCache.loadVod(vl, apply) : null;
+                }).then(function (v) {
+                    if (gen !== self.gen) return;
+                    if (rs.movies) apply('movies', v && v.movies);       // (nur falls noch nicht gemeldet)
+                    if (rs.series) apply('series', v && v.series);
                     self.vodLater = null;
                     try { var top = Nav.top(); if (top && top.onVodReady) top.onVodReady(); } catch (eT) { /* egal */ }
-                }, function () { if (gen === self.gen) self.vodLater = null; });
+                }, function () {
+                    if (gen !== self.gen) return;
+                    self.vodLater = null;
+                    if (rs.movies) apply('movies', null);
+                    if (rs.series) apply('series', null);
+                });
             }
         },
 
@@ -6552,7 +6597,7 @@
 
         loadMovies: function () {
             var self = this, gen = this.gen;
-            if (self.vodLater) return self.vodLater.then(function () { return self.loadMovies(); });   // kommen gleich aus dem Gerätespeicher
+            if (self.vodMv) { self.vodWant = 'm'; if (self._vodGo) self._vodGo(); return self.vodMv.then(function () { return self.loadMovies(); }); }   // kommen gleich aus dem Gerätespeicher – zuerst
             if (self.moviesLoaded && !self.moviesFromCache) return Promise.resolve();   // aus dem Gerätespeicher: trotzdem frisch holen
             if (self.moviesPromise) return self.moviesPromise;       // lädt schon (z. B. im Hintergrund beim Start)
             self.moviesPromise = Api.list('get_vod_streams', 'movie', Api.call('get_vod_categories')).then(function (list) {
@@ -6567,7 +6612,7 @@
 
         loadSeries: function () {
             var self = this, gen = this.gen;
-            if (self.vodLater) return self.vodLater.then(function () { return self.loadSeries(); });
+            if (self.vodSe) { self.vodWant = 's'; if (self._vodGo) self._vodGo(); return self.vodSe.then(function () { return self.loadSeries(); }); }
             if (self.seriesLoaded && !self.seriesFromCache) return Promise.resolve();   // aus dem Gerätespeicher: trotzdem frisch holen
             if (self.seriesPromise) return self.seriesPromise;
             self.seriesPromise = Api.list('get_series', 'series', Api.call('get_series_categories')).then(function (list) {
@@ -10631,12 +10676,19 @@
      */
     var Health = {
         map: {}, mapFor: '', queue: [], flushT: null, saveT: null, syncedAt: 0, missing: false,
-        on: function () { return Storage.get('healthOn', true) !== false; },
+        // Beides wird beim Blättern für jede neue Zeile gefragt: Einstellung nur nach einer Änderung im Speicher neu lesen,
+        // Kontoschlüssel (drei Prüfwerte) nur für ein anderes Konto neu rechnen
+        on: function () {
+            if (this._onG !== Storage.gen) { this._onG = Storage.gen; this._on = Storage.get('healthOn', true) !== false; }
+            return this._on;
+        },
         acc: function () {
             var a = Api.acc;
             if (!a || a.demo) return '';
+            if (this._kA === a && this._kS === a.server && this._kU === a.username) return this._kK;
             var k = String(a.server).replace(/\/+$/, '').toLowerCase() + '|' + a.username;
-            return hash32(k, 11).toString(36) + hash32(k, 29).toString(36) + hash32(k, 47).toString(36);
+            this._kA = a; this._kS = a.server; this._kU = a.username;
+            return (this._kK = hash32(k, 11).toString(36) + hash32(k, 29).toString(36) + hash32(k, 47).toString(36));
         },
         load: function () {
             var k = this.acc();
@@ -11322,11 +11374,13 @@
         this.query = q;
         this.focusKey = null;
         this.savedScroll = 0;
+        this._shownQ = null;
         Nav.show(this);
         var first = q ? $(firstSelector) : null;
         var target = first || Focus.byKey('cat-search');
         if (target) Focus.set(target);
-        if (q) toast(Tf("{0} Treffer für „{1}“", [this.filter().length, q]));
+        // Zahl der eben gezeichneten Liste nehmen (vorher lief dieselbe Suche für die Meldung ein zweites Mal durch alle Titel)
+        if (q) toast(Tf("{0} Treffer für „{1}“", [this._shownQ === q ? this._shownN : this.filter().length, q]));
     }
     LiveScreen.prototype.applySearch = applySearch;
     LiveScreen.prototype.categories = function () {
@@ -11342,6 +11396,7 @@
         var lc = lkey ? LF.lists[lkey] : null;
         if (lc && lc.applied && lc.applied === (Merge.on() ? Merge.applied : 'off')) return { list: lc.list, heads: lc.heads };
         var raw = this.filter(), curHead = '';
+        this._shownQ = this.query; this._shownN = raw.length;           // für die Treffer-Meldung nach der Suche
         for (var ri = 0; ri < raw.length; ri++) {
             if (NameTidy.isSep(raw[ri].name)) { curHead = NameTidy.sepTitle(raw[ri].name); continue; }
             if (curHead) { heads[list.length] = curHead; curHead = ''; }
@@ -11722,11 +11777,17 @@
             scroll.appendChild(h('div', 'empty-note', this.query ? Tf("Kein Sender gefunden für „{0}“.", [this.query]) : this.catIndex === 1 ? T("Noch keine Favoriten. Drücke bei einem Sender die gelbe Taste.") : this.catIndex === 2 ? T("Hier erscheinen die Sender, die du zuletzt geschaut hast.") : T("Keine Sender in dieser Kategorie. Dein Anbieter hat hier gerade keine Sender – bei PPV- und Event-Kategorien kommen sie meist erst kurz vor dem Spiel.")));
         }
         // Gemerkter Sender (Fokus oder laufende Vorschau) tief in der Liste: nur ein Fenster drumherum aufbauen
+        // ohne gemerkten Sender gar nicht suchen; sonst Fokus und laufende Vorschau in EINEM Durchgang (vorher bis zu zwei
+        // Durchläufe über alle Sender – bei 130.000 Sendern spürbar beim Zurückgehen)
         var anchor = -1, selAt = -1, fkId = this.focusKey && /^ch-/.test(this.focusKey) ? this.focusKey.slice(3) : null;
-        for (var ai = 0; ai < this.list.length; ai++) {
-            var aid = this.list[ai].id;
-            if (fkId !== null && String(aid) === fkId) { anchor = ai; break; }
-            if (selAt < 0 && this.selected && aid === this.selected.id) selAt = ai;
+        var selId = this.selected ? this.selected.id : undefined, wantSel = !!this.selected;
+        if (fkId !== null || wantSel) {
+            for (var ai = 0; ai < this.list.length; ai++) {
+                var aid = this.list[ai].id;
+                if (anchor < 0 && fkId !== null && String(aid) === fkId) anchor = ai;
+                if (selAt < 0 && wantSel && aid === selId) selAt = ai;
+                if ((fkId === null || anchor >= 0) && (!wantSel || selAt >= 0)) break;
+            }
         }
         if (anchor < 0) anchor = selAt;
         var winFrom = anchor > 80 ? anchor - 30 : 0;
@@ -11801,9 +11862,7 @@
         }
 
         // Gemerkten Sender wieder sichtbar machen (nur wenn er in der Nähe des Fensters liegt – sonst würden wieder Hunderte Zeilen gebaut)
-        if (this.selected) {
-            for (var i = 0; i < this.list.length; i++) if (this.list[i].id === this.selected.id) { batch.ensure(i, 200); break; }
-        }
+        if (this.selected && selAt >= 0) batch.ensure(selAt, 200);
         lap(T("Zeilen"));
 
         var info = h('div', 'col col-info');
@@ -12985,18 +13044,37 @@
         return this.memo('newItems', this.memoKey() + '|' + Dups.mode(), this.newItemsRaw);
     };
     MoviesScreen.prototype.newItemsRaw = function () {
-        var items = this.items();
-        var dated = items.filter(function (m) { return m.added > 0; });
-        var src = dated.length < items.length / 2 ? items.slice().reverse() : dated.slice().sort(function (a, b) { return b.added - a.added; });
-        if (!Dups.on()) return src.slice(0, 150);
+        var items = this.items(), nDated = 0, i;
+        for (i = 0; i < items.length; i++) if (items[i].added > 0) nDated++;
+        var map = Dups.on() ? Dups.groups(this.allItems()) : null;
         // doppelte Filme/Serien zählen einmal: trotzdem immer 150 verschiedene
-        var map = Dups.groups(this.allItems()), used = {}, out = [];
-        for (var i = 0; i < src.length && out.length < 150; i++) {
-            var g = map[src[i].id];
-            if (g) { if (used[g.n]) continue; used[g.n] = 1; }
-            out.push(src[i]);
+        function pick(src, at) {
+            var used = {}, out = [];
+            for (var j = 0; j < src.length && out.length < 150; j++) {
+                var x = at ? src[at(j)] : src[j], g = map && map[x.id];
+                if (g) { if (used[g.n]) continue; used[g.n] = 1; }
+                out.push(x);
+            }
+            return out;
         }
-        return out;
+        // wenige Daten: Reihenfolge des Anbieters rückwärts – ohne die ganze Liste umzukopieren
+        if (nDated < items.length / 2) { var last = items.length - 1; return pick(items, function (j) { return last - j; }); }
+        // Nur die neuesten K behalten (Bestenliste) statt alle 100.000 zu sortieren. Gleiches Datum: Reihenfolge der Liste,
+        // genau wie die bisherige (stabile) Sortierung. Reichen K wegen doppelter Fassungen nicht für 150 verschiedene: mehr nehmen.
+        for (var K = 300; ; K *= 4) {
+            var top = [];
+            for (i = 0; i < items.length; i++) {
+                var m = items[i], a = m.added;
+                if (!(a > 0)) continue;
+                if (top.length >= K && !(a > top[top.length - 1].added)) continue;
+                var lo = 0, hi = top.length;
+                while (lo < hi) { var mid = (lo + hi) >> 1; if (top[mid].added >= a) lo = mid + 1; else hi = mid; }
+                top.splice(lo, 0, m);
+                if (top.length > K) top.pop();
+            }
+            var res = pick(top);
+            if (res.length >= 150 || top.length < K || K >= nDated) return res;
+        }
     };
     /** Angefangene Filme bzw. Serien, zuletzt geschaute zuerst */
     MoviesScreen.prototype.resumeItems = function () {
@@ -13552,7 +13630,8 @@
     MoviesScreen.prototype.render = function (root) {
         var tm = { t: Date.now(), parts: [] };                  // Zeiten für den Fehlerbericht (ab der ersten Zeile)
         function lap(name) { var n = Date.now(); tm.parts.push(name + ' ' + (n - tm.t) + ' ms'); tm.t = n; }
-        if (this.kind === 'movies') setTimeout(function () { try { Similar.build(); } catch (eS) { /* egal */ } }, 1500);   // Verzeichnis für „Mehr davon“ (nur Filme) schon vorbereiten
+        // Verzeichnis für „Mehr davon“ (nur Filme) schon vorbereiten – nur wenn die Liste noch dieselbe ist und gerade nichts läuft
+        if (this.kind === 'movies') { var simL = Data.movies; setTimeout(function () { try { if (Data.movies === simL && !watchingNow()) Similar.build(); } catch (eS) { /* egal */ } }, 1500); }
         var self = this;
         var title = this.kind === 'movies' ? T("Filme") : T("Serien");
         var loaded = this.kind === 'movies' ? Data.moviesLoaded : Data.seriesLoaded;
@@ -13611,7 +13690,9 @@
         columns.appendChild(gridCol);
         root.appendChild(columns);
 
+        Seen.raw(); this._seenVer = Seen.ver; this._seenAcc = Resume.accKey();      // Stand, mit dem diese Liste gebaut wurde
         var list = this.filter(), fav = this.favType();
+        this._shownQ = this.query; this._shownN = list.length;          // für die Treffer-Meldung nach der Suche
         // Schauspieler-Kachel vorne (Suche nach einem Namen)
         if (this.query && this.person) list = [{ type: 'person', id: 'person', name: this.person.name, desc: this.person.desc }].concat(list);
         lap(Tf("Liste ({0})", [list.length]));
@@ -13625,10 +13706,12 @@
             grid.appendChild(h('div', 'empty-note', note));
         }
         if (this.savedScroll) scroll.scrollTop = this.savedScroll;
+        // aktuelle Kategorie einmal für dieses Raster (vorher je Poster neu ermittelt – beim Blättern jedes Mal Speicherzugriffe)
+        var catCur = catsNow[this.catIndex];
         var vg = virtualGrid(scroll, grid, list, function (item) {
             if (item.type === 'person') return personTile(item, fav + '-person');
             // Film mehrfach vorhanden (andere Qualität/Sprache): eine Kachel, Fassung beim Öffnen wählen
-            var dg = Dups.of(item), cnow = self.categories()[self.catIndex];
+            var dg = Dups.of(item), cnow = catCur;
             var node = posterNode(item, fav + '-', dg ? Dups.anyFav(dg) : Favs.has(fav, item.id), function () {
                 self.opened = item;
                 if (dg && cnow !== RESUME_CAT && cnow !== NEWEP_CAT) {
@@ -13639,7 +13722,7 @@
             });
             if (dg) Dups.mark(node, item, dg);
             node._item = item;
-            if (self.kind !== 'movies' && self.categories()[self.catIndex] === NEWEP_CAT) {
+            if (self.kind !== 'movies' && cnow === NEWEP_CAT) {
                 node._onLong = function () { self.newEpMenu(item); };
             }
             // „Weiter ansehen“: OK lang / lange tippen / Rechtsklick → aus der Liste entfernen
@@ -13684,7 +13767,9 @@
     MoviesScreen.prototype.canRevive = function () {
         if (this.query) return true;
         var cat = this.categories()[this.catIndex];
-        return this.catIndex !== 1 && !liveCat(cat);     // Favoriten/Weiterschauen/Gesehen ändern sich, die sind kurz
+        // „Gesehen“/„Nicht gesehen“: unverändert (nichts geschaut oder markiert, gleiches Profil) → aufgehobenes Raster wieder einsetzen
+        if (cat === SEEN_CAT || cat === UNSEEN_CAT) { Seen.raw(); return this._seenVer === Seen.ver && this._seenAcc === Resume.accKey(); }
+        return this.catIndex !== 1 && !liveCat(cat);     // Favoriten/Weiterschauen/Neue Folgen ändern sich, die sind kurz
     };
     /** Nur das geöffnete Poster auffrischen (Favorit-Stern, Fortschritt) */
     MoviesScreen.prototype.favCount = function () {
@@ -15040,23 +15125,26 @@
          */
         idx: null,
         ready: function () { var l = Data.movies || []; return !!(this.idx && this.idx.of === l && this.idx.done); },
-        build: function (cb) {
+        build: function (cb, owner) {
             var self = this, list = Data.movies || [];
+            if (cb && owner) { var f0 = cb; cb = function () { f0(); }; cb.owner = owner; }
             if (this.idx && this.idx.of === list) { if (this.idx.done) { if (cb) cb(); } else if (cb) this.idx.cbs.push(cb); return; }
             var ix = this.idx = { of: list, words: {}, cats: {}, done: false, cbs: cb ? [cb] : [] }, i = 0;
             function step() {
                 if (self.idx !== ix) return;
-                // kurze Zeitstücke (Tasten kommen dazwischen sofort dran); wer gerade bedient, bekommt längere Pausen –
-                // es sei denn, jemand wartet auf das Ergebnis (Filmseite offen)
-                var idleNow = Date.now() - (Nav.userAt || 0) >= 1500;
-                var t0 = Date.now(), budget = ix.cbs.length ? 30 : idleNow ? (Lite.tier() === 'full' ? 40 : 20) : (Lite.tier() === 'full' ? 10 : 6);
+                // kurze Zeitstücke (Tasten kommen dazwischen sofort dran). Wartet die geöffnete Filmseite noch auf das Ergebnis:
+                // größere Stücke; ist sie schon verlassen, wie jede andere Hintergrundarbeit (warmSlice – beim Schauen ganz wenig)
+                var waiting = false;
+                for (var q = 0; q < ix.cbs.length; q++) if (!ix.cbs[q].owner || ix.cbs[q].owner === Nav.top()) { waiting = true; break; }
+                var ws = waiting ? null : warmSlice(function (full) { return full ? 40 : 20; });
+                var t0 = Date.now(), budget = waiting ? (Lite.ultra() ? 12 : 30) : ws.budget;
                 while (i < list.length) {
                     var x = list[i++], w = self.words(x.name);
                     for (var k in w) (ix.words[k] || (ix.words[k] = [])).push(i - 1);
                     if (x.cat) (ix.cats[x.cat] || (ix.cats[x.cat] = [])).push(i - 1);
                     if ((i & 15) === 0 && Date.now() - t0 > budget) break;
                 }
-                if (i < list.length) { setTimeout(step, !ix.cbs.length && Date.now() - (Nav.userAt || 0) < 1000 ? 250 : 16); return; }
+                if (i < list.length) { setTimeout(step, waiting ? 16 : ws.pause); return; }
                 ix.done = true;
                 var c = ix.cbs; ix.cbs = [];
                 c.forEach(function (f) { try { f(); } catch (e) { /* egal */ } });
@@ -15198,7 +15286,7 @@
         var simFirst = Similar.find(m, 15);
         lap('Ähnliche suchen');
         if (simFirst) addSimilar(simFirst);
-        else Similar.build(function () { if (Nav.top() !== self) return; var s2 = Similar.find(m, 15); if (s2) addSimilar(s2); });
+        else Similar.build(function () { if (Nav.top() !== self) return; var s2 = Similar.find(m, 15); if (s2) addSimilar(s2); }, self);
         lap('Ähnliche zeigen');
         function addSimilar(similar) {
         var mg = Dups.of(m);
