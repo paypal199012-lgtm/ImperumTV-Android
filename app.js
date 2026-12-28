@@ -1494,7 +1494,21 @@
         weak: function () { return this.autoOn(); },
         active: function () { var md = this.mode(); return md === 'on' || md === 'ultra' || (md === 'auto' && this.autoOn()); },
         /** „Ultra-Leicht“: wie Leichte Darstellung, dazu ohne Übergänge, weniger Cover gleichzeitig, Hintergrundarbeit erst bei Ruhe */
-        ultra: function () { return this.mode() === 'ultra'; },
+        ultra: function () { var md = this.mode(); return md === 'ultra' || (md === 'auto' && this.autoOn() && !!this.ax().ul); },
+        /**
+         * Gedächtnis von „Automatisch“ für die beiden äußeren Stufen:
+         * up = Premium freigegeben (nach sechs ganz ruhigen Messfenstern bei Performance) · upNo = bis dahin kein neuer Versuch
+         * ul = Ultra-Leicht (Leicht ruckelte noch anhaltend) · at = seit wann so · n = wie oft schon gewechselt (längere Pausen, kein Hin und Her)
+         */
+        PREM_MB: 1900, DAY: 86400000,
+        ax: function () { return this._ax || (this._ax = Storage.rawGet('liteAx', null) || {}); },
+        axSave: function () { Storage.rawSet('liteAx', this.ax()); },
+        /** „Automatisch“ beginnt von vorn (neu gewählt oder vom Support gestellt) */
+        fresh: function () {
+            this._ax = {}; this.axSave(); this.uBad = this.uGood = this.pGood = this.gBad = this.gGood = 0;
+            this._cut = 0; Storage.rawSet('liteCut', 0); Storage.rawSet('liteAuto', null);
+        },
+        wait: function (days) { return days * this.DAY * Math.pow(2, Math.min(3, this.ax().n || 0)); },
         /** 'lite' (keine Bewegung) · 'simple' (wenige, günstige Animationen – ältere Sticks) · 'full' */
         tier: function () {
             if (this.active()) return 'lite';
@@ -1506,19 +1520,20 @@
         /**
          * Darstellungsprofil. Wunsch (liteMode): auto · ultra · on (Leicht) · off (Standard) · perf (Performance) · prem (Premium).
          * Aktiv (prof): 'ultra' · 'lite' · 'std' · 'perf' · 'prem'. Extras (perf/prem) nur bei voller Stufe (genug RAM UND flüssig gemessen);
-         * Automatisch geht höchstens bis Performance und nur, wenn die Messung „volle Animationen laufen flüssig“ ergab.
+         * Automatisch wählt selbst zwischen allen Stufen: Performance, wenn „volle Animationen laufen flüssig“ gemessen wurde, Premium nach
+         * weiteren ruhigen Messungen (siehe ax), Leicht bei Rucklern und Ultra-Leicht, wenn auch Leicht noch ruckelt.
          * liteCut: wie viele Stufen der Wächter wegen Aussetzern zurückgenommen hat (0–2).
          */
         top: function () {
             var md = this.mode();
             if (md === 'ultra' || this.active() || this.tier() !== 'full') return 0;
-            return md === 'prem' ? 2 : md === 'perf' ? 1 : md === 'auto' && this.auto() === 'off' ? 1 : 0;
+            return md === 'prem' ? 2 : md === 'perf' ? 1 : md === 'auto' && this.auto() === 'off' ? (this.ax().up && this.mem() >= this.PREM_MB ? 2 : 1) : 0;
         },
         cut: function () { if (this._cut === undefined) this._cut = Math.max(0, Math.min(2, +Storage.rawGet('liteCut', 0) || 0)); return this._cut; },
         prof: function () {
             if (this._pg === Storage.gen && this._p) return this._p;
             var md = this.mode(), p;
-            if (md === 'ultra') p = 'ultra';
+            if (this.ultra()) p = 'ultra';
             else if (this.active()) p = 'lite';
             else {
                 var lv = Math.max(0, this.top() - this.cut());
@@ -1551,14 +1566,14 @@
         },
         label: function () {
             var md = this.mode(), p = this.prof();
-            if (md === 'auto') return T("Automatisch · ") + (this.autoOn() ? T("Leicht") : p === 'std' && this.tier() === 'simple' ? T("Standard (einfache Animationen)") : this.name(p));
+            if (md === 'auto') return T("Automatisch · ") + (this.autoOn() ? this.name(p) : p === 'std' && this.tier() === 'simple' ? T("Standard (einfache Animationen)") : this.name(p));
             var want = md === 'off' ? 'std' : md;
             if (want === p || (md === 'on' && p === 'lite')) return this.name(want);
             return Tf("{0} · aktiv: {1}", [this.name(want), this.name(p)]);
         },
         set: function (nx) {
             Storage.set('liteMode', nx);
-            if (nx === 'auto') { Storage.rawSet('liteAuto', null); this.watch(); }     // neu messen
+            if (nx === 'auto') { this.fresh(); this.watch(); }     // neu messen
             if (nx !== this._lastSet) { this._cut = 0; Storage.rawSet('liteCut', 0); this._lastSet = nx; }   // neue Wahl: Wächter fängt neu an
             this.apply();
         },
@@ -1582,7 +1597,7 @@
         },
         say: function () {
             var md = this.mode(), p = this.prof();
-            toast(this.ultra() ? T("Ultra-Leicht: ohne Übergänge, Cover nacheinander, Arbeit im Hintergrund erst in Ruhepausen – für sehr schwache Geräte.")
+            toast(md === 'ultra' ? T("Ultra-Leicht: ohne Übergänge, Cover nacheinander, Arbeit im Hintergrund erst in Ruhepausen – für sehr schwache Geräte.")
                 : this.active() && md !== 'auto' ? T("Leichte Darstellung an: ohne Schatten und Übergänge – weniger Arbeit für den Stick.")
                 : md === 'auto' ? T("Automatisch: Die App probiert Animationen und nimmt selbst die Stufe, die auf diesem Gerät flüssig läuft.")
                 : (md === 'perf' || md === 'prem') && (p === 'std' || p === 'lite') ? T("Dieses Gerät ist dafür zu schwach – die App bleibt bei Standard, damit nichts ruckelt.")
@@ -1596,7 +1611,7 @@
          */
         gOn: false, gBad: 0, gGood: 0, gNext: 0,
         guard: function () {
-            var need = this.top() > 0 && typeof requestAnimationFrame === 'function';
+            var need = (this.top() > 0 || (this.mode() === 'auto' && !!this.auto() && this.auto() !== 'simple')) && typeof requestAnimationFrame === 'function';
             if (need === this.gOn) return;
             this.gOn = need;
             if (!need) { if (this._gk) document.removeEventListener('keydown', this._gk, true); this._gk = null; return; }
@@ -1615,14 +1630,20 @@
                 w.last = t;
                 var n2 = Date.now();
                 if (n2 < w.until && n2 < w.end && self.gOn) requestAnimationFrame(tick);
-                else { self.gWin = null; self.gNext = n2 + 4000; self.gDone(w); }
+                else { self.gWin = null; self.gNext = n2 + (self.top() > 0 ? 4000 : 8000);   // schwächere Geräte seltener messen
+                     self.gDone(w); }
             }
             requestAnimationFrame(tick);
         },
         gDone: function (w) {
             if (w.frames < 8) return;                                     // zu kurz zum Beurteilen
             var r = w.slow / w.frames;
-            if (r > 0.2 || w.worst > 300) this.gStep(-1, w.slow + ' von ' + w.frames + ', längstes ' + Math.round(w.worst) + ' ms');
+            if (this.mode() === 'auto') {
+                if (this.autoOn()) { this.low(r > 0.25 ? -1 : r < 0.05 ? 1 : 0); return; }
+                if (this.prof() === 'std' && Date.now() >= (this.trimUntil || 0)) this.mid(r > 0.25 ? -1 : r < 0.05 ? 1 : 0);
+                this.high(w.frames >= 30 && w.slow === 0 && w.worst < 50, r > 0.05 || w.worst > 120);
+            }
+            if (r > 0.2 || w.worst > 300) this.gStep(-1, w.slow + ' von ' + w.frames + ' Bildern zu langsam, längster Aussetzer ' + Math.round(w.worst) + ' ms');
             else if (w.frames >= 30 && r < 0.05 && w.worst < 120) this.gStep(1);
         },
         /** dir -1: Aussetzer gemessen · +1: ruhiges Fenster */
@@ -1632,10 +1653,11 @@
                 this.gGood = 0;
                 if (++this.gBad < 2 || c >= top) return;
                 this.gBad = 0;
+                if (this.mode() === 'auto' && this.ax().up) { this.dropPrem(info); return; }
                 var from = this.prof();
                 this._cut = c + 1; Storage.rawSet('liteCut', this._cut); this.redo();
                 this.perf(from, this.prof(), 0, 0, 0);
-                if (!this.gRep) try { this.gRep = true; Report.send('verzögerung', 'Profil-Extras zurückgenommen: ' + from + ' → ' + this.prof() + (info ? ' (' + info + ')' : '')); } catch (e) { /* egal */ }
+                if (!this.gRep) try { this.gRep = true; Report.send('verzögerung', this.note(from, info)); } catch (e) { /* egal */ }
             } else {
                 this.gBad = 0;
                 if (c <= 0 || ++this.gGood < 4) return;
@@ -1643,9 +1665,65 @@
                 this._cut = c - 1; Storage.rawSet('liteCut', this._cut); this.redo();
             }
         },
+        /** Meldung für den Admin – verständlich: von welcher auf welche Stufe und warum */
+        note: function (from, info) {
+            return 'Leistung automatisch angepasst: ' + this.name(from) + ' → ' + this.name(this.prof()) + (info ? ' (Grund: ' + info + ')' : '');
+        },
+        pGood: 0, uBad: 0, uGood: 0,
+        /** Automatisch: sechs ganz ruhige Fenster bei Performance (ein ruckeliges fängt neu an) → Premium */
+        high: function (calm, rough) {
+            var a = this.ax();
+            if (rough) { this.pGood = 0; return; }
+            if (!calm || a.up || this.cut() > 0 || this.top() !== 1 || this.prof() !== 'perf' || this.mem() < this.PREM_MB || Date.now() < (a.upNo || 0)) return;
+            if (++this.pGood < 6) return;
+            this.pGood = 0; a.up = 1; a.at = Date.now(); this.axSave(); this.redo();
+            this.perf('perf', 'prem', 0, 0, 0);
+        },
+        /** Premium (von Automatisch) war zu viel: zurück auf Performance, nächster Versuch frühestens nach 3, 6, 12, 24 Tagen */
+        dropPrem: function (info) {
+            var a = this.ax();
+            if (!a.up) return;
+            a.up = 0; a.upNo = Date.now() + this.wait(3); a.n = (a.n || 0) + 1; this.pGood = 0; this.axSave(); this.redo();
+            this.perf('prem', this.prof(), 0, 0, 0);
+            if (!this.gRep) try { this.gRep = true; Report.send('verzögerung', this.note('prem', info)); } catch (e) { /* egal */ }
+        },
+        /** Automatisch auf „Standard“: ruckelt es anhaltend (fünf schlechte Fenster) → erst einfache Animationen, dann Leicht */
+        mid: function (dir) {
+            if (dir > 0) { this.uBad = Math.max(0, this.uBad - 1); return; }
+            if (!dir || ++this.uBad < 5) return;
+            var was = this.tier();
+            this.uBad = this.uGood = 0; this.ax().at = Date.now(); this.axSave();
+            Storage.rawSet('liteAuto', was === 'full' ? 'simpleok' : 'on'); this.redo();
+            this.perf(was, this.tier(), 0, 0, 0);
+            if (was !== 'full') try { Report.send('verzögerung', this.note('std')); } catch (e) { /* egal */ }
+        },
+        /**
+         * Automatisch auf „Leicht“: ruckelt es weiter anhaltend (fünf schlechte Fenster, ruhige zählen dagegen) → Ultra-Leicht.
+         * Läuft es zwölfmal ruhig, geht es nach einigen Tagen wieder eine Stufe hoch (Ultra-Leicht → Leicht → neue Messung).
+         */
+        low: function (dir) {
+            var a = this.ax(), now = Date.now();
+            if (!a.at) { a.at = now; this.axSave(); }
+            if (dir < 0) {
+                this.uGood = 0;
+                if (a.ul || ++this.uBad < 5) return;
+                this.uBad = 0; a.ul = 1; a.at = now; this.axSave(); this.redo();
+                this.perf('lite', 'ultra', 0, 0, 0);
+                try { Report.send('verzögerung', this.note('lite')); } catch (e) { /* egal */ }
+            } else if (dir > 0) {
+                this.uBad = Math.max(0, this.uBad - 1);
+                if (++this.uGood < 12 || now - a.at < this.wait(a.ul ? 3 : 7)) return;
+                this.uGood = 0; a.n = (a.n || 0) + 1; a.at = now;
+                var from = this.prof();
+                if (a.ul) { a.ul = 0; this.axSave(); }
+                else { this.axSave(); Storage.rawSet('liteAuto', this.mem() >= 1700 ? null : 'simple'); this.watching = false; this.watch(); }
+                this.redo(); this.perf(from, this.prof(), 0, 0, 0);
+            }
+        },
         /** Android meldet kritischen Speicher: Extras sofort leeren und zwei Minuten ohne Extras */
         trim: function () {
             var self = this;
+            if (this.mode() === 'auto') this.dropPrem('Speicher knapp');   // Premium braucht mehr Speicher, als gerade da ist
             this.trimUntil = Date.now() + 120000; Extra.free(true); this.redo();
             clearTimeout(this._trimT); this._trimT = setTimeout(function () { self.redo(); }, 120500);
         },
@@ -1668,7 +1746,12 @@
          */
         watching: false, onKey: null,
         watch: function () {
-            var self = this, a = this.auto();
+            var self = this, a = this.auto(), x = this.ax();
+            // Genug Arbeitsspeicher, aber nur „einfache Animationen“: nach zwei Wochen (später seltener) noch einmal messen
+            if (this.mode() === 'auto' && a === 'simpleok' && this.mem() >= 1700) {
+                if (!x.at) { x.at = Date.now(); this.axSave(); }
+                else if (Date.now() - x.at > this.wait(14)) { x.at = Date.now(); x.n = (x.n || 0) + 1; this.axSave(); Storage.rawSet('liteAuto', null); a = null; }
+            }
             if (this.watching || this.mode() !== 'auto' || a === 'on' || a === 'off' || a === 'simpleok') return;
             if (typeof requestAnimationFrame !== 'function') return;
             this.watching = true;
@@ -1696,9 +1779,10 @@
                         return;
                     }
                     stop();
+                    self.ax().at = Date.now(); self.axSave();
                     Storage.rawSet('liteAuto', 'on'); self.apply();
                     self.perf(was, 'lite', slow, frames, worst);
-                    try { toast(T("Dieses Gerät ist für Animationen zu langsam – „Leichte Darstellung“ ist jetzt an. Ändern: Einstellungen."), 6000); } catch (e) { /* egal */ }
+                    if (!self.ax().n) try { toast(T("Dieses Gerät ist für Animationen zu langsam – „Leichte Darstellung“ ist jetzt an. Ändern: Einstellungen."), 6000); } catch (e) { /* egal */ }
                     try { Report.send('verzögerung', 'Leichte Darstellung automatisch an: ' + info); } catch (e2) { /* egal */ }
                 } else if (frames >= 600) {
                     stop();
@@ -1722,7 +1806,8 @@
         lagN: 0, lagSlow: 0, lagWorst: 0,
         lag: function (ms) {
             try {
-                if (this.gOn && ms > 700 && this.fast() && !(Nav.top() instanceof PlayerScreen) && $('#loader').classList.contains('hidden')) this.gStep(-1, 'Taste ' + Math.round(ms) + ' ms verspätet');
+                if (this.gOn && ms > 700 && this.fast() && !this.autoOn() && !(Nav.top() instanceof PlayerScreen) && $('#loader').classList.contains('hidden')) this.gStep(-1, 'Taste ' + Math.round(ms) + ' ms verspätet');
+                if (this.gOn && ms > 900 && this.mode() === 'auto' && this.autoOn() && !(Nav.top() instanceof PlayerScreen) && $('#loader').classList.contains('hidden')) this.low(-1);
                 if (this.mode() !== 'auto' || this.autoOn()) return;
                 if (Nav.top() instanceof PlayerScreen || !$('#loader').classList.contains('hidden')) return;
                 this.lagN++;
@@ -1732,10 +1817,11 @@
                     var was = this.tier(), info = this.lagSlow + ' von ' + this.lagN + ' Tasten über 0,9 s verspätet (längste ' + Math.round(this.lagWorst) + ' ms)';
                     this.watching = false;
                     if (this.onKey) { document.removeEventListener('keydown', this.onKey, true); this.onKey = null; }
+                    this.ax().at = Date.now(); this.axSave();
                     Storage.rawSet('liteAuto', 'on'); this.apply();
                     this.perf(was, 'lite', this.lagSlow, this.lagN, this.lagWorst);
                     this.lagN = 0; this.lagSlow = 0; this.lagWorst = 0;
-                    try { toast(T("Dieses Gerät reagiert langsam – „Leichte Darstellung“ ist jetzt an. Ändern: Einstellungen."), 6000); } catch (e) { /* egal */ }
+                    if (!this.ax().n) try { toast(T("Dieses Gerät reagiert langsam – „Leichte Darstellung“ ist jetzt an. Ändern: Einstellungen."), 6000); } catch (e) { /* egal */ }
                     try { Report.send('verzögerung', 'Leichte Darstellung automatisch an: ' + info); } catch (e2) { /* egal */ }
                     return;
                 }
@@ -10276,7 +10362,7 @@
             Storage.rawSet('modelRule', sig);
             try {
                 if (m.lite === 'on' || m.lite === 'ultra') { Storage.set('liteMode', m.lite); Lite.apply(); }
-                else if (m.lite === 'auto') { Storage.set('liteMode', 'auto'); Storage.rawSet('liteAuto', null); Lite.watch(); Lite.apply(); }
+                else if (m.lite === 'auto') { Storage.set('liteMode', 'auto'); Lite.fresh(); Lite.watch(); Lite.apply(); }
             } catch (eL) { /* egal */ }
             try { if (m.engine && AB && AB.setLiveEngine) AB.setLiveEngine(m.engine === 'vlc' ? 'vlc' : 'exo'); } catch (eE) { /* egal */ }
             try { if (m.tunnel && AB && AB.setTunnel) AB.setTunnel(m.tunnel === 'off' ? 'off' : 'auto'); } catch (eT) { /* egal */ }
@@ -10296,7 +10382,7 @@
                 try {
                     if (cmd === 'lite:on') Storage.set('liteMode', 'on');
                     else if (cmd === 'lite:ultra') Storage.set('liteMode', 'ultra');
-                    else { Storage.set('liteMode', 'auto'); Storage.rawSet('liteAuto', null); Lite.watch(); }
+                    else { Storage.set('liteMode', 'auto'); Lite.fresh(); Lite.watch(); }
                     Lite.apply();
                     toast(cmd === 'lite:on' ? T("Leichte Darstellung: an (vom Support eingestellt)") : cmd === 'lite:ultra' ? T("Leichte Darstellung: Ultra-Leicht (vom Support eingestellt)") : T("Leichte Darstellung: automatisch (vom Support eingestellt)"), 5000);
                 } catch (eL) { /* egal */ }
@@ -17993,7 +18079,7 @@
     SettingsScreen.sig = function () {
         var p = [Storage.gen, LANG_IX];
         try {
-            p.push(Lite.tier(), License.activated() ? 1 : 0, License.free() ? 1 : 0, License.text(), Updater.available() ? Updater.current() : '',
+            p.push(Lite.tier(), Lite.prof(), License.activated() ? 1 : 0, License.free() ? 1 : 0, License.text(), Updater.available() ? Updater.current() : '',
                 Data.expiry ? +Data.expiry : 0, Profiles.count(), (Profiles.cur() || {}).id || '', Favs.set ? Object.keys(Favs.set).length : 0,
                 Parental.hasPin() ? 1 : 0, Device.macText());
             if (OVpn.native()) { var oi = OVpn.info(); p.push(oi.has ? 1 : 0, oi.state, oi.server || ''); }
