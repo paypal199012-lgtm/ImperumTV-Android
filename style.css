@@ -2043,6 +2043,9 @@ body.oldstick #app.anim-in .episode, body.oldstick #app.anim-in .pl-card { -webk
 #app { overflow: visible; }
 /* Alte Sticks: Bildschirmwechsel sofort (fühlt sich schneller an) */
 body.oldstick #app.anim-in *, body.oldstick #app.anim-back *, body.oldstick #app.anim-in > *, body.oldstick #app.anim-back > * { -webkit-animation: none !important; animation: none !important; }
+/* Profil „Performance“: dieselben Bewegungen, nur kürzer (Inhalte stehen schneller still); Fokus und Gold unverändert */
+body.perf #app.anim-in *, body.perf #app.anim-back *, body.perf #app.anim-in > *, body.perf #app.anim-back > * { -webkit-animation-duration: .2s !important; animation-duration: .2s !important; }
+body.perf #modal.anim-in, body.perf #modal.anim-in .modal-box { -webkit-animation-duration: .16s !important; animation-duration: .16s !important; }
 
 /* ---------- Android / Fire TV: Listen als eigene Ebene ----------
    Der Grafikchip schiebt die fertig gezeichnete Liste weiter, statt sie bei jedem Schritt neu zu zeichnen
