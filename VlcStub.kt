@@ -31,4 +31,10 @@ class VlcEngine(private val ctx: Context, @Suppress("UNUSED_PARAMETER") emit: (S
     fun nextAudio(): String = ""
     fun nextSubtitle(): String = ""
     fun release() {}
+    // Standbild-Erkennung (gibt es ohne VLC nicht)
+    fun frozenMs(): Long = 0L
+    fun reopenFrozen() {}
+    fun session(): Int = 0
+    fun isLive(): Boolean = false
+    fun stableMs(): Long = 0L
 }

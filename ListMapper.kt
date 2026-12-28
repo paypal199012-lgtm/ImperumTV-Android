@@ -41,8 +41,14 @@ object ListMapper {
     private val INT_FLOAT = Regex("^-?\\d+\\.0+$")
     private val FLOAT_START = Regex("^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?")
 
-    /** Liest die Anbieter-Antwort und liefert die kleine Liste als UTF-8-Bytes. */
-    fun map(raw: InputStream, encoding: String, kind: String): ByteArray {
+    /** Ausgabepuffer, der seinen Inhalt ohne zweite Kopie zum Lesen hergibt (toByteArray() würde alles noch einmal kopieren) */
+    private class OutBuf(size: Int) : ByteArrayOutputStream(size) {
+        fun view(): java.io.ByteArrayInputStream = java.io.ByteArrayInputStream(buf, 0, count)
+    }
+
+    /** Liest die Anbieter-Antwort und liefert die kleine Liste als UTF-8 zum Lesen – ohne zweite Kopie im Speicher.
+     *  Der Puffer wird danach nicht mehr verändert; er wird frei, sobald die Oberfläche fertig gelesen hat. */
+    fun map(raw: InputStream, encoding: String, kind: String): java.io.ByteArrayInputStream {
         val cs = try { java.nio.charset.Charset.forName(encoding) } catch (e: Throwable) { Charsets.UTF_8 }
         val input = BufferedInputStream(raw, 64 * 1024)
         // Byte-Order-Mark am Anfang überspringen (manche Server schicken eins)
@@ -53,7 +59,7 @@ object ListMapper {
         if (got == 3 && bom[0] == 0xEF.toByte() && bom[1] == 0xBB.toByte() && bom[2] == 0xBF.toByte()) input.skip(3)
 
         val keys = when (kind) { "movie" -> MOVIE_KEYS; "series" -> SERIES_KEYS; else -> LIVE_KEYS }
-        val bytes = ByteArrayOutputStream(256 * 1024)
+        val bytes = OutBuf(256 * 1024)
         val out = OutputStreamWriter(bytes, Charsets.UTF_8).buffered(64 * 1024)
         val reader = JsonReader(InputStreamReader(input, cs))
         reader.isLenient = true
@@ -87,7 +93,7 @@ object ListMapper {
             }
             if (inLine > 0) out.write("]\n")
             out.flush()
-            return bytes.toByteArray()
+            return bytes.view()
         } finally {
             try { reader.close() } catch (e: Throwable) { }
         }

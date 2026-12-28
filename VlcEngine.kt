@@ -38,6 +38,10 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
     // Standbild-Erkennung wie beim eingebauten Player: gezeigte Bilder zählen
     private var shownLast = -1
     private var shownSince = 0L
+    /** Seit wann das Bild ohne Unterbrechung nachweislich weiterläuft (Pause, Laden, Standbild setzen zurück) */
+    private var stableFrom = 0L
+    /** Zählt echte Senderwechsel (open), nicht das eigene Neuöffnen nach Standbild/Abbruch */
+    private var session = 0
     private var scale = "fit"
     /** Film ab dieser Stelle starten (Sekunden), z. B. nach dem Wechsel vom eingebauten Player */
     private var startAt = 0.0
@@ -114,13 +118,19 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
 
     /** Bild steht (kein Ersatzsender gefunden): denselben Sender neu öffnen – wie beim eingebauten Player nach 8 s */
     fun reopenFrozen() {
-        if (!active || url.isEmpty()) return
+        if (!active || !live || url.isEmpty()) return
         emit("stall", "VLC: Bild stand still – Sender automatisch neu geöffnet")
         shownLast = -1
         shownSince = System.currentTimeMillis()
+        stableFrom = shownSince
         setBuffering(true)
-        handler.post { if (active) play(url) }
+        val s = session; val u = url
+        handler.post { if (active && s == session && u == url) play(u) }   // inzwischen anderer Sender/gestoppt: nichts tun
     }
+
+    fun session(): Int = session
+    fun isLive(): Boolean = active && live
+    fun stableMs(): Long = if (stableFrom == 0L) 0L else System.currentTimeMillis() - stableFrom
 
     /** Live-Sender bricht ab (Server schließt die Verbindung): ohne Rückfrage neu verbinden */
     private fun reconnect() {
@@ -130,7 +140,8 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
         reconnects++
         emit("stall", "VLC: Verbindung abgebrochen – neu verbunden")
         setBuffering(true)
-        handler.postDelayed({ if (active) play(url) }, 800)
+        val s = session; val u = url
+        handler.postDelayed({ if (active && s == session && u == url) play(u) }, 800)
     }
 
     private fun play(u: String) {
@@ -154,6 +165,7 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
     fun open(u: String, isLive: Boolean, bufferMode: String, startSec: Double = 0.0) {
         url = u
         live = isLive
+        session++
         startAt = if (isLive) 0.0 else startSec
         cacheMs = when (bufferMode) { "small" -> 1000; "large" -> 5000; else -> 2500 }
         readySent = false
@@ -161,6 +173,7 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
         reconnects = 0
         shownLast = -1
         shownSince = System.currentTimeMillis()
+        stableFrom = shownSince
         active = true
         try { wifiLock?.acquire() } catch (e: Throwable) { }
         layout?.visibility = View.VISIBLE
@@ -205,12 +218,16 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
      *  (lädt, pausiert, oder die Zahl der gezeigten Bilder ist auf diesem Gerät unbekannt) */
     fun frozenMs(): Long {
         val now = System.currentTimeMillis()
-        if (!active || buffering || mp?.isPlaying != true) { shownSince = now; return 0L }
-        val p = mp ?: return 0L
-        val m = p.media ?: return 0L
+        if (!active || buffering || mp?.isPlaying != true) { shownSince = now; stableFrom = now; return 0L }
+        val p = mp ?: run { stableFrom = now; return 0L }
+        val m = p.media ?: run { stableFrom = now; return 0L }
         val n = try { m.stats?.displayedPictures ?: -1 } catch (e: Throwable) { -1 } finally { m.release() }
-        if (n <= 0) { shownSince = now; return 0L }              // Zähler (noch) nicht da: nicht raten
-        if (n != shownLast) { shownLast = n; shownSince = now; return 0L }
+        if (n <= 0) { shownSince = now; stableFrom = now; return 0L }   // Zähler (noch) nicht da: nicht raten
+        if (n != shownLast) {
+            if (now - shownSince > 2_000) stableFrom = now                // nach einer Lücke beginnt „stabil“ von vorn
+            shownLast = n; shownSince = now; return 0L
+        }
+        if (now - shownSince > 2_000) stableFrom = now
         return now - shownSince
     }
 

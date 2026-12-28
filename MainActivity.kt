@@ -170,7 +170,8 @@ class MainActivity : Activity() {
         } catch (e: Throwable) { }
         try {
             val dm = getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
-            dm.registerDisplayListener(object : android.hardware.display.DisplayManager.DisplayListener {
+            displayListener?.let { try { dm.unregisterDisplayListener(it) } catch (e: Throwable) { } }
+            val dl = object : android.hardware.display.DisplayManager.DisplayListener {
                 override fun onDisplayAdded(id: Int) { }
                 override fun onDisplayRemoved(id: Int) { }
                 override fun onDisplayChanged(id: Int) {
@@ -179,9 +180,13 @@ class MainActivity : Activity() {
                     val off = st == android.view.Display.STATE_OFF
                     if (off != displayOff) { displayOff = off; tvSignalChanged() }
                 }
-            }, handler)
+            }
+            dm.registerDisplayListener(dl, handler)
+            displayListener = dl
         } catch (e: Throwable) { }
     }
+    /** Gemerkt, damit er beim Beenden wieder abgemeldet wird (sonst hält das System die alte Activity fest) */
+    private var displayListener: android.hardware.display.DisplayManager.DisplayListener? = null
 
     private fun watchNetwork() {
         try {
@@ -367,15 +372,20 @@ class MainActivity : Activity() {
     /** VLC: Standbild genauso schnell melden wie beim eingebauten Player (gleiche Wartezeit „Hänger erkennen“) */
     private var vlcFrozenSent = false
     private var vlcFreezeFixes = 0
-    private var vlcFixAt = 0L
+    private var vlcSession = -1
     private fun checkFrozenVlc() {
         if (!::vlc.isInitialized) return
+        // Reparaturen zählen je Sender: ein anderer Sender beginnt wieder bei null (eigenes Neuöffnen zählt nicht als neuer Sender)
+        val ses = vlc.session()
+        if (ses != vlcSession) { vlcSession = ses; vlcFreezeFixes = 0; vlcFrozenSent = false }
         val ms = vlc.frozenMs()
+        // 90 s nachweislich laufendes Bild (Pause/Laden/unbekannter Zähler zählen nicht): wieder volle 4 Versuche
+        if (vlcFreezeFixes > 0 && vlc.stableMs() > 90_000) vlcFreezeFixes = 0
         if (ms == 0L) { vlcFrozenSent = false; return }
         if (ms > stallMs && !vlcFrozenSent) { vlcFrozenSent = true; emit("frozen", null) }
-        // Kein Ersatzsender hat übernommen: nach 8 s denselben Sender neu öffnen (höchstens 4× wie beim eingebauten Player)
-        if (ms > 8_000 && vlcFreezeFixes < 4) { vlcFreezeFixes++; vlcFixAt = System.currentTimeMillis(); vlcFrozenSent = false; vlc.reopenFrozen() }
-        if (ms == 0L && vlcFreezeFixes > 0 && System.currentTimeMillis() - vlcFixAt > 90_000) vlcFreezeFixes = 0
+        // Kein Ersatzsender hat übernommen: nach 8 s denselben Sender neu öffnen (höchstens 4× wie beim eingebauten Player).
+        // Nur bei Live TV – ein Film würde sonst von vorne starten.
+        if (ms > 8_000 && vlcFreezeFixes < 4 && vlc.isLive()) { vlcFreezeFixes++; vlcFrozenSent = false; vlc.reopenFrozen() }
     }
 
     private fun checkFrozen() {
@@ -559,7 +569,7 @@ class MainActivity : Activity() {
         if (SyncTap.active && currentIsLive && ptsProbe) MediaItem.fromUri(SyncTap.uri()) else MediaItem.fromUri(currentUrl)
 
     /** Player bauen (beim Start und wenn der Puffer in den Einstellungen geändert wird) */
-    private fun createPlayer(http: DefaultHttpDataSource.Factory): ExoPlayer {
+    private fun createPlayer(http: DefaultHttpDataSource.Factory, bufferMode: String? = null): ExoPlayer {
         // Ton, den das Gerät selbst nicht kann (MP2 vieler TV-Sender, Dolby, DTS …): FFmpeg springt ein, falls eingebaut.
         // Bild: klappt der eingebaute Decoder nicht, nimmt der Player den nächsten.
         // Ton immer selbst entschlüsseln und als PCM ausgeben: kein „Durchreichen“ von Dolby an den Fernseher
@@ -610,7 +620,7 @@ class MainActivity : Activity() {
             prefs.edit().putString("buffer", "normal").putBoolean("catchup", false).remove("afr").putBoolean("xcDefaults1", true).apply()
         }
         // Normal = Standardwerte des Players (wie XCIPTV): 2,5 s vor dem Start, 5 s nach einem Hänger
-        val (startMs, rebufferMs) = when (prefs.getString("buffer", "normal")) {
+        val (startMs, rebufferMs) = when (bufferMode ?: prefs.getString("buffer", "normal")) {
             "small" -> Pair(1_000, 2_000)
             "large" -> Pair(5_000, 10_000)
             else -> Pair(2_500, 5_000)
@@ -872,11 +882,12 @@ class MainActivity : Activity() {
         watchTv()
 
         // OpenVPN mit eigener .ovpn-Datei: nur verbinden, wenn man „beim Start verbinden“ gewählt hat
-        ImperumOVpn.listener = { s, e ->
+        ovpnListener = { s, e ->
             handler.post {
                 if (uiReady) webView.evaluateJavascript("window.__androidOvpn && window.__androidOvpn(${JSONObject.quote(s)}, ${JSONObject.quote(e)})", null)
             }
         }
+        ImperumOVpn.listener = ovpnListener
         try { ImperumOVpn.startIfWanted(this) } catch (e: Throwable) { }
 
         // Geplante Aufnahmen: Wecker neu stellen, verpasste Starts nachholen
@@ -1115,15 +1126,17 @@ class MainActivity : Activity() {
     }
 
     /** XMLTV-Zeit "20261030170000 +0100" in Millisekunden */
-    private fun xmltvTime(v: String?): Long {
+    private val XMLTV_OFF = Regex("([+-])(\\d{2}):?(\\d{2})")
+    /** cal: wiederverwendbarer UTC-Kalender (pro Download-Thread einer – Calendar ist nicht threadsicher) */
+    private fun xmltvTime(v: String?, reuse: java.util.Calendar? = null): Long {
         if (v == null || v.length < 14) return 0L
         return try {
-            val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
+            val cal = reuse ?: java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
             cal.clear()
             cal.set(v.substring(0, 4).toInt(), v.substring(4, 6).toInt() - 1, v.substring(6, 8).toInt(),
                 v.substring(8, 10).toInt(), v.substring(10, 12).toInt(), v.substring(12, 14).toInt())
             var ms = cal.timeInMillis
-            val m = Regex("([+-])(\\d{2}):?(\\d{2})").find(v.substring(14))
+            val m = XMLTV_OFF.find(v.substring(14))
             if (m != null) {
                 val sign = if (m.groupValues[1] == "-") -1 else 1
                 val off = (m.groupValues[2].toInt() * 60 + m.groupValues[3].toInt()) * 60_000L
@@ -1159,6 +1172,7 @@ class MainActivity : Activity() {
                     break
                 }
                 val progs = HashMap<String, ArrayList<Prog>>()
+                val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
                 var count = 0
                 val counter = object : java.io.FilterInputStream(conn.inputStream) {
                     var bytes = 0L
@@ -1190,10 +1204,13 @@ class MainActivity : Activity() {
                             when (parser.name) {
                                 "programme" -> {
                                     chan = parser.getAttributeValue(null, "channel")
-                                    start = xmltvTime(parser.getAttributeValue(null, "start"))
-                                    stop = xmltvTime(parser.getAttributeValue(null, "stop"))
                                     title = ""; desc = ""
-                                    keep = chan != null && (wanted.isEmpty() || wanted.contains(chan)) && stop > from && start < until && start > 0
+                                    // Erst den Sender prüfen: Zeiten nur für Sender umrechnen, die gebraucht werden
+                                    if (chan != null && (wanted.isEmpty() || wanted.contains(chan))) {
+                                        start = xmltvTime(parser.getAttributeValue(null, "start"), cal)
+                                        stop = xmltvTime(parser.getAttributeValue(null, "stop"), cal)
+                                        keep = stop > from && start < until && start > 0
+                                    } else keep = false
                                 }
                                 "title" -> if (keep && title.isEmpty()) title = parser.nextText().trim()
                                 "desc" -> if (keep && desc.isEmpty()) desc = parser.nextText().trim().take(400)
@@ -1211,11 +1228,15 @@ class MainActivity : Activity() {
                 conn.disconnect()
                 if (count == 0) throw Exception("Anbieter liefert kein Programm")
                 val map = HashMap<String, String>()
-                for ((id, list) in progs) {
-                    list.sortBy { it.start }
+                // Sender für Sender umwandeln und die fertigen Rohdaten gleich freigeben (nicht beides zugleich im Speicher)
+                val iter = progs.entries.iterator()
+                while (iter.hasNext()) {
+                    val (id, list) = iter.next()
+                    list.sortBy { p -> p.start }
                     val arr = JSONArray()
                     for (p in list) arr.put(JSONArray().put(p.start).put(p.stop).put(p.title).put(p.desc))
                     map[id] = arr.toString()
+                    iter.remove()
                 }
                 val meta = JSONObject().put("at", now).put("account", account).put("channels", map.size).put("count", count).toString()
                 val tmp = File(filesDir, "epg.tmp")
@@ -1385,8 +1406,16 @@ class MainActivity : Activity() {
         } catch (e: Throwable) { then() }
     }
 
+    /** Eigener Rückruf für OpenVPN – beim Beenden nur diesen entfernen (eine neue Activity setzt ihren eigenen) */
+    private var ovpnListener: ((String, String) -> Unit)? = null
+
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        try { if (ImperumOVpn.listener === ovpnListener) ImperumOVpn.listener = null } catch (e: Throwable) { }
+        ovpnListener = null
+        try { displayListener?.let { (getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager).unregisterDisplayListener(it) } } catch (e: Throwable) { }
+        displayListener = null
+        try { SyncTap.stop() } catch (e: Throwable) { }   // „Gemeinsam schauen“: Lesethread und Vorrat freigeben
         try { mediaSession?.release() } catch (e: Throwable) { }
         try { unregisterReceiver(hdmiReceiver) } catch (e: Throwable) { }
         try { netCb?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(it) } } catch (e: Throwable) { }
@@ -1566,12 +1595,13 @@ class MainActivity : Activity() {
         val body = res.data ?: return plainResponse(599, "")
         if (res.statusCode !in 200..299) return res
         return try {
-            val bytes = ListMapper.map(body, res.encoding ?: "utf-8", kind)
+            val data = ListMapper.map(body, res.encoding ?: "utf-8", kind)
             WebResourceResponse("application/x-ndjson", "utf-8", 200, "OK",
-                mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store"),
-                java.io.ByteArrayInputStream(bytes))
+                mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store"), data)
         } catch (e: OutOfMemoryError) {
-            plainResponse(599, "")
+            // Zu wenig Speicher: eigene Meldung (507). Die Oberfläche behält dann die bisherige Liste und holt NICHT
+            // die noch größere Originalliste (599 = „bitte auf den alten Weg ausweichen“ nur bei Formatfehlern)
+            plainResponse(507, "")
         } catch (e: Throwable) {
             plainResponse(599, "")
         } finally {
@@ -1692,6 +1722,18 @@ class MainActivity : Activity() {
         } catch (e: Throwable) { null }
     }
 
+    // Gleiche Bilder nur einmal gleichzeitig laden (zwei Poster mit demselben Bild → ein Download)
+    private val thumbLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    // Dekodieren braucht kurz viel Speicher: auf schwachen Geräten höchstens 2 gleichzeitig (Laden bleibt parallel)
+    private val thumbDecode: java.util.concurrent.Semaphore by lazy {
+        val weak = try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
+            am.isLowRamDevice || mi.totalMem < 2_000L * 1024 * 1024
+        } catch (e: Throwable) { true }
+        java.util.concurrent.Semaphore(if (weak) 2 else 4)
+    }
+
     private fun thumbResponse(uri: Uri): WebResourceResponse {
         val src = uri.getQueryParameter("u")
         val width = (uri.getQueryParameter("w")?.toIntOrNull() ?: 260).coerceIn(80, 1280)
@@ -1702,27 +1744,14 @@ class MainActivity : Activity() {
         val file = File(thumbDir, name)
         try {
             if (!file.exists() || file.length() == 0L) {
-                val bytes = downloadBytes(src) ?: return notFound()
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                if (bounds.outWidth <= 0) return notFound()
-                var sample = 1
-                while (bounds.outWidth / (sample * 2) >= width) sample *= 2
-                val opts = BitmapFactory.Options().apply {
-                    inSampleSize = sample
-                    inPreferredConfig = if (png) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
-                }
-                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return notFound()
-                val scaled = if (decoded.width > width * 5 / 4) {
-                    Bitmap.createScaledBitmap(decoded, width, (decoded.height.toLong() * width / decoded.width).toInt().coerceAtLeast(1), true)
-                } else decoded
-                val tmp = File(thumbDir, "$name.tmp${Thread.currentThread().id}")
-                FileOutputStream(tmp).use { if (png) scaled.compress(Bitmap.CompressFormat.PNG, 100, it) else scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
-                if (scaled !== decoded) scaled.recycle()
-                decoded.recycle()
-                if (!tmp.renameTo(file)) tmp.delete()
+                val lock = thumbLocks.getOrPut(name) { Any() }
+                try {
+                    synchronized(lock) {
+                        if (!file.exists() || file.length() == 0L) makeThumb(src, width, png, file)
+                    }
+                } finally { thumbLocks.remove(name, lock) }
             }
-            if (!file.exists()) return notFound()
+            if (!file.exists() || file.length() == 0L) return notFound()
             val headers = mapOf("Cache-Control" to "max-age=2592000", "Access-Control-Allow-Origin" to "*")
             return WebResourceResponse(if (png) "image/png" else "image/jpeg", null, 200, "OK", headers, file.inputStream())
         } catch (e: Throwable) {
@@ -1730,11 +1759,49 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Bild laden (in eine Datei, nicht in den Arbeitsspeicher), klein rechnen und als kleines Bild ablegen */
+    private fun makeThumb(src: String, width: Int, png: Boolean, file: File) {
+        val tag = Thread.currentThread().id
+        val raw = File(thumbDir, file.name + ".dl" + tag)
+        val tmp = File(thumbDir, file.name + ".tmp" + tag)
+        try {
+            if (!downloadTo(src, raw)) return
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(raw.path, bounds)
+            val w = bounds.outWidth; val h = bounds.outHeight
+            if (w <= 0 || h <= 0 || w > 20_000 || h > 20_000) return
+            var sample = 1
+            while (w / (sample * 2) >= width) sample *= 2
+            // Auch die Höhe zählt (sehr hohe Bilder): dekodiert höchstens ~4 Millionen Pixel
+            while ((w.toLong() / sample) * (h.toLong() / sample) > 4_000_000L) sample *= 2
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = if (png) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+            }
+            thumbDecode.acquire()
+            try {
+                val decoded = BitmapFactory.decodeFile(raw.path, opts) ?: return
+                val scaled = if (decoded.width > width * 5 / 4) {
+                    Bitmap.createScaledBitmap(decoded, width, (decoded.height.toLong() * width / decoded.width).toInt().coerceAtLeast(1), true)
+                } else decoded
+                FileOutputStream(tmp).use { if (png) scaled.compress(Bitmap.CompressFormat.PNG, 100, it) else scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+                if (scaled !== decoded) scaled.recycle()
+                decoded.recycle()
+            } finally { thumbDecode.release() }
+            if (!tmp.renameTo(file)) tmp.delete()
+        } finally {
+            raw.delete()
+            if (tmp.exists()) tmp.delete()
+        }
+    }
+
     private fun notFound(): WebResourceResponse =
         WebResourceResponse("text/plain", "utf-8", 404, "Not Found", mapOf("Access-Control-Allow-Origin" to "*"), java.io.ByteArrayInputStream(ByteArray(0)))
 
-    /** Bild laden, Weiterleitungen (auch http↔https) selbst folgen */
-    private fun downloadBytes(start: String): ByteArray? {
+    /** Bild in eine Datei laden, Weiterleitungen (auch http↔https) selbst folgen. Höchstens 15 MB –
+     *  auch wenn der Server keine Größe nennt (dann wird beim Lesen mitgezählt und abgebrochen). */
+    private fun downloadTo(start: String, dest: File): Boolean {
+        val limit = 15_000_000L
         var url = start
         repeat(5) {
             val conn = URL(url).openConnection() as HttpURLConnection
@@ -1745,26 +1812,45 @@ class MainActivity : Activity() {
             try {
                 val code = conn.responseCode
                 if (code in 300..399) {
-                    val next = conn.getHeaderField("Location") ?: return null
+                    val next = conn.getHeaderField("Location") ?: return false
                     url = URL(URL(url), next).toString()
                     return@repeat
                 }
-                if (code !in 200..299) return null
-                val len = conn.contentLength
-                if (len > 15_000_000) return null
-                return conn.inputStream.use { it.readBytes() }
+                if (code !in 200..299) return false
+                if ((conn.getHeaderField("Content-Length")?.trim()?.toLongOrNull() ?: -1L) > limit) return false
+                var total = 0L
+                conn.inputStream.use { inp ->
+                    FileOutputStream(dest).use { out ->
+                        val buf = ByteArray(32 * 1024)
+                        while (true) {
+                            val n = inp.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > limit) return false
+                            out.write(buf, 0, n)
+                        }
+                    }
+                }
+                return total > 0
             } finally {
                 conn.disconnect()
             }
         }
-        return null
+        return false
     }
 
     /** Zwischenspeicher klein halten (älteste Bilder zuerst weg) */
     private fun trimThumbs() {
         Thread {
             try {
-                val files = thumbDir.listFiles() ?: return@Thread
+                val all = thumbDir.listFiles() ?: return@Thread
+                // Reste abgebrochener Downloads (App wurde mittendrin beendet) wegräumen
+                val now = System.currentTimeMillis()
+                val files = all.filter { f ->
+                    val part = f.name.contains(".dl") || f.name.contains(".tmp")
+                    if (part && now - f.lastModified() > 600_000) f.delete()   // laufende Downloads nicht anfassen
+                    !part
+                }
                 var total = files.sumOf { it.length() }
                 val limit = 120L * 1024 * 1024
                 if (total <= limit) return@Thread
@@ -2261,16 +2347,25 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun setBuffer(mode: String) {
             val m = if (mode == "small" || mode == "large") mode else "normal"
-            getSharedPreferences("imptv_native", Context.MODE_PRIVATE).edit().putString("buffer", m).apply()
             handler.post {
+                // Neuen Player erst fertig bauen; nur wenn das klappt, übernehmen und die Einstellung speichern.
+                // Klappt es nicht, bleibt der alte Player (und getBuffer meldet weiter den tatsächlich aktiven Puffer).
+                val old = player
+                var fresh: ExoPlayer? = null
                 try {
-                    val http = httpFactory
-                    val old = player
-                    player = createPlayer(http)
-                    player.trackSelectionParameters = old.trackSelectionParameters   // Sprache/Untertitel behalten
-                    playerView.player = player
-                    old.release()
-                } catch (e: Throwable) { }
+                    val p = createPlayer(httpFactory, m)
+                    fresh = p
+                    p.trackSelectionParameters = old.trackSelectionParameters   // Sprache/Untertitel behalten
+                    playerView.player = p
+                    player = p
+                    getSharedPreferences("imptv_native", Context.MODE_PRIVATE).edit().putString("buffer", m).apply()
+                } catch (e: Throwable) {
+                    player = old
+                    try { playerView.player = old } catch (e2: Throwable) { }
+                    if (fresh != null && fresh !== old) try { fresh.release() } catch (e3: Throwable) { }
+                    return@post
+                }
+                try { old.release() } catch (e: Throwable) { }
             }
         }
 
