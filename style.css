@@ -2044,7 +2044,11 @@ body.oldstick #app.anim-in .episode, body.oldstick #app.anim-in .pl-card { -webk
 /* Alte Sticks: Bildschirmwechsel sofort (fühlt sich schneller an) */
 body.oldstick #app.anim-in *, body.oldstick #app.anim-back *, body.oldstick #app.anim-in > *, body.oldstick #app.anim-back > * { -webkit-animation: none !important; animation: none !important; }
 /* Profil „Performance“: dieselben Bewegungen, nur kürzer (Inhalte stehen schneller still); Fokus und Gold unverändert */
-body.perf #app.anim-in *, body.perf #app.anim-back *, body.perf #app.anim-in > *, body.perf #app.anim-back > * { -webkit-animation-duration: .2s !important; animation-duration: .2s !important; }
+body.perf #app.anim-in > *:not(.home-sparks), body.perf #app.anim-back > *:not(.home-sparks),
+body.perf #app.anim-in .row, body.perf #app.anim-in .cat, body.perf #app.anim-in .poster, body.perf #app.anim-in .set-row, body.perf #app.anim-in .episode, body.perf #app.anim-in .pl-card,
+body.perf #app.anim-in .col-cats, body.perf #app.anim-in .col-list, body.perf #app.anim-in .col-grid, body.perf #app.anim-in .col-info, body.perf #app.anim-in .detail .cover, body.perf #app.anim-in .detail .body,
+body.perf #app.anim-in .screen-title, body.perf #app.anim-in .hint, body.perf #app.anim-in .cat-group { -webkit-animation-duration: .2s !important; animation-duration: .2s !important; }
+/* (nicht die schwebenden Lichtpunkte der Startseite – die liefen sonst nach jedem Bildschirmwechsel kurz im Zeitraffer) */
 body.perf #modal.anim-in, body.perf #modal.anim-in .modal-box { -webkit-animation-duration: .16s !important; animation-duration: .16s !important; }
 
 /* ---------- Android / Fire TV: Listen als eigene Ebene ----------
