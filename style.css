@@ -2933,3 +2933,7 @@ body.ultra .focusable, body.ultra .poster, body.ultra .row, body.ultra .tile { -
 .pick-foot .pick-sum { margin-left: auto; }
 .pick-note { margin-top: 20px; font-size: 21px; color: #a7a39a; }
 .tile .label.long { font-size: 18px; letter-spacing: 0; white-space: nowrap; margin-top: 11px; }
+.sym-svg { color: #f4dc9e; }
+.sym-svg svg { display: block; margin: 0 auto; }
+.gd-ic.sym-svg svg { margin-top: 5px; width: 46px; height: 46px; }
+.wn-ic.sym-svg svg { width: 30px; height: 30px; margin: 0; }

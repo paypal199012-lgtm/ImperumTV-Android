@@ -578,6 +578,7 @@
         shift: '<path d="M12 4l7.5 8H15v7H9v-7H4.5z"/>',
         bksp: '<path d="M8.5 5H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8.5L3 12z"/><path d="M11.5 9.5l5 5M16.5 9.5l-5 5"/>',
         msg: '<path d="M4 5h16v11H9l-5 4z"/>',
+        buoy: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.8"/><path d="M5.6 5.6l3.7 3.7M14.7 14.7l3.7 3.7M18.4 5.6l-3.7 3.7M9.3 14.7l-3.7 3.7"/>',
         help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1.9-1.1 1.8M12 17h.01"/>',
         globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
         eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.9 9.9 0 0 1 12 5c5.5 0 9 7 9 7a15.6 15.6 0 0 1-2.9 3.9M6.3 6.3C3.9 8 2.9 12 2.9 12s3.6 7 9.1 7a9 9 0 0 0 4.4-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
@@ -613,6 +614,12 @@
         users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><circle cx="17" cy="8.5" r="2.8"/><path d="M17 14c2.8.2 4.8 2.3 4.8 5.5"/>',
         epg: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/><circle cx="5.2" cy="9" r=".4"/><circle cx="5.2" cy="13" r=".4"/><circle cx="5.2" cy="17" r=".4"/>'
     };
+    /** Symbol-Kästchen: Emoji oder „@name“ = gezeichnetes Symbol (für Zeichen, die ältere Fire-TV-Sticks nicht kennen, z. B. Rettungsring) */
+    function symNode(cls, s) {
+        var n = h('div', cls);
+        if (String(s).charAt(0) === '@') { n.innerHTML = icon(s.slice(1), 44); n.classList.add('sym-svg'); } else n.textContent = s;
+        return n;
+    }
     function icon(name, size) {
         return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" ' +
             'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>';
@@ -2204,7 +2211,7 @@
             [['🔌', T("HDMI-Verlängerung benutzen"), T("Das kurze Kabel, das beim Fire TV Stick dabei war, bringt den Stick weg von der Wärme des Fernsehers.")],
              ['🌬', T("Luft lassen"), T("Den Stick nicht einklemmen oder abdecken.")]].forEach(function (x) {
                 var li = h('li');
-                li.appendChild(h('div', 'wn-ic', x[0]));
+                li.appendChild(symNode('wn-ic', x[0]));
                 var t = h('div');
                 t.appendChild(h('div', 'wn-t', x[1]));
                 t.appendChild(h('div', 'wn-d', x[2]));
@@ -4316,7 +4323,7 @@
                 ['📄', T("Auch einfache M3U-Listen"), T("Neben dem Link vom Anbieter kannst du auf der Website jetzt auch einfache M3U/M3U8-Listen eintragen. Sie zeigen Live TV mit Kategorien und Logos, Filme-Einträge landen unter Filme.")]
             ] },
             { v: 329, items: [
-                ['🧠', T("Speicher auf einen Blick"), T("In den Einstellungen siehst du jetzt oben, wie viel Speicher dein Gerät frei hat. Wird es knapp, färbt sich das Feld gelb oder rot – antippen zeigt, was hilft.")]
+                ['@mem', T("Speicher auf einen Blick"), T("In den Einstellungen siehst du jetzt oben, wie viel Speicher dein Gerät frei hat. Wird es knapp, färbt sich das Feld gelb oder rot – antippen zeigt, was hilft.")]
             ] },
             { v: 324, items: [
                 ['🔄', T("Weiterschauen auf allen Geräten"), T("Film am Fernseher angefangen? Am Handy geht es an derselben Stelle weiter. Weiterschauen, „Gesehen“ und Favoriten sind auf allen Geräten mit denselben Zugangsdaten gleich.")]
@@ -4337,7 +4344,7 @@
         /** Neuigkeiten aus Live-Updates (ohne neue APK): lv = Nummer des Live-Updates */
         LIVE: [
             { lv: 116, items: [
-                ['🌍', T("Länder wählen"), T("Zeig nur die Länder, die du schaust – für Live TV, Filme und Serien. Zu finden unter Einstellungen → Länder.")],
+                ['🚩', T("Länder wählen"), T("Zeig nur die Länder, die du schaust – für Live TV, Filme und Serien. Zu finden unter Einstellungen → Länder.")],
                 ['🏠', T("Startseite selbst einrichten"), T("Drück auf der Startseite lange OK auf eine kleine Kachel und wähle, welche du sehen möchtest.")]
             ] },
             { lv: 95, items: [
@@ -4413,7 +4420,7 @@
             var ul = h('ul', 'wn-list');
             items.forEach(function (x) {
                 var li = h('li');
-                li.appendChild(h('div', 'wn-ic', x[0]));
+                li.appendChild(symNode('wn-ic', x[0]));
                 var t = h('div');
                 t.appendChild(h('div', 'wn-t', x[1]));
                 t.appendChild(h('div', 'wn-d', x[2]));
@@ -19088,7 +19095,7 @@
                 ['🔍', T("Suche"), T("Sender, Filme, Serien und Schauspieler auf einmal finden."), T("Startseite → Suche")],
                 ['🌍', T("Sprache"), T("ImperumTV gibt es auf Deutsch, Englisch, Französisch und Italienisch."), T("Einstellungen → Sprache")],
                 ['🏠', T("Startseite selbst einrichten"), T("Drück auf der Startseite lange OK auf eine kleine Kachel und wähle, welche du sehen möchtest."), T("Startseite → OK lang")],
-                ['🗺', T("Länder wählen"), T("Zeig nur die Länder, die du schaust – für Live TV, Filme und Serien."), T("Einstellungen → Länder")],
+                ['🚩', T("Länder wählen"), T("Zeig nur die Länder, die du schaust – für Live TV, Filme und Serien."), T("Einstellungen → Länder")],
                 ['🎨', T("Farbthema"), T("Gold, Roségold, Saphir und weitere edle Farben für die ganze App."), T("Einstellungen → Farbthema")],
                 ['💤', T("Schlaf-Timer"), T("Die Wiedergabe stoppt nach der gewählten Zeit – praktisch zum Einschlafen."), T("Einstellungen → Schlaf-Timer")],
                 ['👀', T("Schaust du noch?"), T("Läuft lange etwas ohne Tastendruck, fragt die App nach und stoppt sonst."), T("Einstellungen → Schaust du noch?")]
@@ -19101,9 +19108,9 @@
             ]],
             [T("Hilfe"), 'shield', [].concat(
                 on(Chat.available(), ['💬', T("Support-Chat"), T("Schreib uns direkt aus der App – die Antwort kommt hier an."), T("Einstellungen → Support-Chat")]),
-                on(Help.available(), ['🛟', T("Fernhilfe"), T("Kommst du nicht weiter, sieht der Support ImperumTV auf deinem Bildschirm und hilft dir."), T("Einstellungen → Fernhilfe")]),
+                on(Help.available(), ['@buoy', T("Fernhilfe"), T("Kommst du nicht weiter, sieht der Support ImperumTV auf deinem Bildschirm und hilft dir."), T("Einstellungen → Fernhilfe")]),
                 [['📶', T("Verbindungstest"), T("Prüft Internet, Geschwindigkeit und den Server deines Anbieters."), T("Einstellungen → Verbindungstest")],
-                 ['🧠', T("Speicher"), T("Oben in den Einstellungen siehst du, wie viel Speicher dein Gerät frei hat."), T("Einstellungen")]])]
+                 ['@mem', T("Speicher"), T("Oben in den Einstellungen siehst du, wie viel Speicher dein Gerät frei hat."), T("Einstellungen")]])]
         ];
     };
     GuideScreen.prototype.render = function (root) {
@@ -19124,7 +19131,7 @@
         var right = h('div', 'col col-grid'), rs = h('div', 'scroll'), grid = h('div', 'gd-grid');
         secs[this.sec][2].forEach(function (it, i) {
             var card = h('div', 'gd-card');
-            card.appendChild(h('div', 'gd-ic', it[0]));
+            card.appendChild(symNode('gd-ic', it[0]));
             var tx = h('div', 'gd-tx');
             tx.appendChild(h('div', 'gd-t', it[1]));
             tx.appendChild(h('div', 'gd-d', it[2]));
@@ -19240,7 +19247,7 @@
 
     function DevCheckScreen(first) { this.first = !!first; this.rows = null; this.result = null; this.running = false; }
     DevCheckScreen.ITEMS = function () {
-        return [['🖥', T("Bildschirm")], ['🎞', T("Videoformate")], ['🔊', T("Ton")], ['🧠', T("Leistung")], ['📶', T("Internet")], ['▶', T("Player")]];
+        return [['🖥', T("Bildschirm")], ['🎞', T("Videoformate")], ['🔊', T("Ton")], ['@speed', T("Leistung")], ['📶', T("Internet")], ['▶', T("Player")]];
     };
     DevCheckScreen.prototype.render = function (root) {
         var self = this, wrap = h('div', 'dc');
@@ -19253,7 +19260,7 @@
         tt.appendChild(this.title); tt.appendChild(this.sub); head.appendChild(tt); wrap.appendChild(head);
         var grid = h('div', 'dc-grid'), rows = [];
         DevCheckScreen.ITEMS().forEach(function (it, i) {
-            var card = h('div', 'dc-card run'); card.appendChild(h('div', 'dc-ic', it[0]));
+            var card = h('div', 'dc-card run'); card.appendChild(symNode('dc-ic', it[0]));
             var tx = h('div', 'dc-tx'); tx.appendChild(h('div', 'dc-t', it[1])); var d = h('div', 'dc-d', T("wird geprüft …")); tx.appendChild(d);
             card.appendChild(tx); var st = h('div', 'dc-st'); card.appendChild(st);
             grid.appendChild(card); rows.push({ card: card, d: d, st: st });
