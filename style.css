@@ -2935,5 +2935,7 @@ body.ultra .focusable, body.ultra .poster, body.ultra .row, body.ultra .tile { -
 .tile .label.long { font-size: 18px; letter-spacing: 0; white-space: nowrap; margin-top: 11px; }
 .sym-svg { color: #f4dc9e; }
 .sym-svg svg { display: block; margin: 0 auto; }
-.gd-ic.sym-svg svg { margin-top: 5px; width: 46px; height: 46px; }
+.guide .gd-ic.sym-svg { width: 64px; height: 64px; border-radius: 50%; background: rgba(244,220,158,.16); color: #fff; display: flex; align-items: center; justify-content: center; }
+.guide .gd-ic.sym-svg svg { width: 34px; height: 34px; margin: 0; }
+.guide .gd-w svg { width: 20px; height: 20px; margin-right: 8px; vertical-align: -4px; color: #d9b066; }
 .wn-ic.sym-svg svg { width: 30px; height: 30px; margin: 0; }

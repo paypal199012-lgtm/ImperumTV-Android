@@ -569,6 +569,15 @@
 
     // Einfache Symbole als SVG (Fernseher haben nicht immer passende Schriftzeichen)
     var ICONS = {
+        light: '<rect x="7.5" y="2.5" width="9" height="19" rx="4.5"/><circle cx="12" cy="7" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="17" r="1.7"/>',
+        bars: '<path d="M3.5 20.5h17"/><path d="M6.5 20v-6M12 20V9M17.5 20V4"/>',
+        ff: '<path d="M3.5 5.5l8 6.5-8 6.5zM12.5 5.5l8 6.5-8 6.5z"/>',
+        home: '<path d="M3.5 11.5L12 4l8.5 7.5"/><path d="M6 9.8V20h12V9.8"/><path d="M10 20v-5.5h4V20"/>',
+        flag: '<path d="M5.5 21V4"/><path d="M5.5 4.5c4-2 8 2 13 0v9c-5 2-9-2-13 0"/>',
+        drop: '<path d="M12 3s6.5 6.6 6.5 11a6.5 6.5 0 0 1-13 0C5.5 9.6 12 3 12 3z"/><path d="M9 14.500a3 3 0 0 0 3 3"/>',
+        eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+        mic: '<rect x="9" y="2.8" width="6" height="11" rx="3"/><path d="M5.5 11.500a6.5 6.5 0 0 0 13 0M12 18v3.200M8.5 21.200h7"/>',
+        pin: '<path d="M12 21.500s6.5-6.3 6.5-11.500a6.5 6.5 0 0 0-13 0c0 5.2 6.5 11.5 6.5 11.500z"/><circle cx="12" cy="10" r="2.3"/>',
         // Symbole für Fenster und Tastatur – als SVG, weil Fire TV Zeichen wie ⏻ ⏸ ☾ ⇧ ⌫ nur als Kästchen zeigt
         power: '<path d="M12 3v8"/><path d="M6.6 6.6a7.5 7.5 0 1 0 10.8 0"/>',
         pause: '<rect x="6.5" y="5" width="3.6" height="14" rx="1"/><rect x="13.9" y="5" width="3.6" height="14" rx="1"/>',
@@ -578,7 +587,6 @@
         shift: '<path d="M12 4l7.5 8H15v7H9v-7H4.5z"/>',
         bksp: '<path d="M8.5 5H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8.5L3 12z"/><path d="M11.5 9.5l5 5M16.5 9.5l-5 5"/>',
         msg: '<path d="M4 5h16v11H9l-5 4z"/>',
-        buoy: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.8"/><path d="M5.6 5.6l3.7 3.7M14.7 14.7l3.7 3.7M18.4 5.6l-3.7 3.7M9.3 14.7l-3.7 3.7"/>',
         help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1.9-1.1 1.8M12 17h.01"/>',
         globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
         eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.9 9.9 0 0 1 12 5c5.5 0 9 7 9 7a15.6 15.6 0 0 1-2.9 3.9M6.3 6.3C3.9 8 2.9 12 2.9 12s3.6 7 9.1 7a9 9 0 0 0 4.4-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
@@ -945,6 +953,7 @@
                 else ti = dir === 'down' ? vi + vc : vi - vc;
                 var tn = ti >= 0 ? vg._vgNode(ti) : null;
                 if (tn && tn !== cur && this.isValid(tn)) { this.set(tn); return true; }
+                if (dir === 'right') return true;              // letztes Bild der Reihe: stehen bleiben (sprang bei halbvoller letzter Reihe schräg nach oben)
             }
             var r = cur.getBoundingClientRect();
             var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -954,6 +963,12 @@
             var vertical = dir === 'up' || dir === 'down';
             // Spalten verlässt man nur nach links/rechts, Reihen nur nach oben/unten
             var lockedHere = zone && (vertical ? VERTICAL_LOCK[zone] : HORIZONTAL_LOCK[zone]);
+            // Einstellungen (drei Karten) und Fenster: ◀ ▶ bleibt in derselben Höhe – am Rand stehen bleiben statt eine Zeile tiefer oder ganz woanders hin
+            var set6 = !!(cur.parentNode && cur.parentNode.classList && cur.parentNode.classList.contains('set6-list'));
+            if (!vertical && r.width > 0 && (set6 || zone === 'dialog')) {
+                var sb = this.sideways(cur, r, dir, nodes, set6);
+                if (sb !== undefined) { if (sb) this.set(sb); return true; }
+            }
 
             for (var i = 0; i < nodes.length; i++) {
                 var n = nodes[i];
@@ -981,7 +996,8 @@
 
             // In eine andere Spalte gewechselt: dorthin zurück, wo man zuletzt war
             var curZone = cur.getAttribute('data-zone'), bestZone = best.getAttribute('data-zone');
-            if (bestZone && bestZone !== curZone) {
+            // Einstellungen: ▲ ▼ zwischen Kopf, Karten und Knöpfen nimmt das Feld, das wirklich darüber/darunter liegt
+            if (bestZone && bestZone !== curZone && !/^set(list|head|quick)$/.test(curZone || '')) {
                 var remembered = this.memory[bestZone];
                 // Zurück in die Kategorien: immer auf die gewählte Kategorie (z. B. „Bundesliga“)
                 if (bestZone === 'cats') {
@@ -1002,6 +1018,30 @@
             }
             this.set(best);
             return true;
+        },
+
+        /**
+         * ◀ ▶ auf gleicher Höhe: nächstes Feld in dieser Richtung, das auf derselben Zeile liegt.
+         * Einstellungen: ist die Nachbar-Karte kürzer oder verschoben, die Zeile dort, die am nächsten liegt.
+         * Rückgabe: Feld · null = Rand, stehen bleiben · undefined = nicht zuständig (Fenster mit Tastatur o. Ä.)
+         */
+        sideways: function (cur, r, dir, nodes, set6) {
+            var best = null, bs = Infinity, cy = r.top + r.height / 2, other = false, i, n, b;
+            for (i = 0; i < nodes.length; i++) {
+                n = nodes[i];
+                if (n === cur) continue;
+                if (set6) { if (!(n.parentNode && n.parentNode.classList && n.parentNode.classList.contains('set6-list'))) continue; }
+                else if (n.getAttribute('data-zone') !== 'dialog') other = true;
+                b = n.getBoundingClientRect();
+                var gap = dir === 'right' ? b.left - r.right : r.left - b.right;
+                if (gap < -r.width / 2) continue;                       // liegt nicht in dieser Richtung
+                if (dir === 'right' ? b.left <= r.left + 2 : b.right >= r.right - 2) continue;
+                var off = Math.abs(b.top + b.height / 2 - cy);
+                if (!set6 && off > Math.max(r.height, b.height) / 2) continue;   // andere Zeile
+                var sc = Math.max(0, gap) * (set6 ? 20 : 1) + off;       // Einstellungen: erst die nächste Karte, dann die nächste Zeile
+                if (sc < bs) { bs = sc; best = n; }
+            }
+            return best || (other ? undefined : null);
         },
 
         activate: function () {
@@ -19072,44 +19112,44 @@
         function on(cond, item) { return cond ? [item] : []; }
         return [
             [T("Live TV"), 'tv', [
-                ['📺', T("Vorschau und Vollbild"), T("OK auf einen Sender zeigt ihn rechts klein, noch einmal OK schaltet auf Vollbild."), T("Live TV")],
-                ['📅', T("Programm (EPG)"), T("Was läuft jetzt und später? „Ganzes Programm“ zeigt alle Sender auf einen Blick. Uhrzeit und Programm stellt die App selbst richtig."), T("Live TV → Ganzes Programm")],
-                ['⏱', T("Zuletzt gesehen"), T("Die Sender, die du zuletzt geschaut hast – der neueste steht oben."), T("Live TV → Zuletzt gesehen")],
-                ['↺', T("Sendung verpasst?"), T("Bei Sendern mit Aufzeichnung beim Anbieter: Sendungen der letzten Tage von Anfang an schauen."), T("Live TV → ↺ Verpasst?")],
-                ['🔁', T("Ersatzsender"), T("Zeigt ein Sender kein Bild, wechselt die App von selbst auf eine andere Qualität desselben Senders."), T("Einstellungen → Ersatzsender")],
-                ['🚦', T("Sender-Ampel"), T("Der Punkt neben dem Sender zeigt, ob er zuletzt gut lief: grün, gelb oder rot."), T("Live TV")],
-                ['⏭', T("Zum Live-Bild"), T("Hängt ein Sender hinterher, springt der Knopf neben der Senderliste zum aktuellen Bild."), T("Im Player")]
-            ].concat(on(Rec.available(), ['⏺', T("Aufnehmen"), T("Sendungen im Programm zum Aufnehmen vormerken und später in Ruhe ansehen."), T("Startseite → Aufnahmen")]))
-             .concat([['⚽', T("Sport"), T("Welche Spiele heute laufen und auf welchem Sender – Fußball, Formel 1, Eishockey und mehr."), T("Startseite → Sport")]])],
+                ['@tv', T("Vorschau und Vollbild"), T("OK auf einen Sender zeigt ihn rechts klein, noch einmal OK schaltet auf Vollbild."), T("Live TV")],
+                ['@epg', T("Programm (EPG)"), T("Was läuft jetzt und später? „Ganzes Programm“ zeigt alle Sender auf einen Blick. Uhrzeit und Programm stellt die App selbst richtig."), T("Live TV → Ganzes Programm")],
+                ['@clock', T("Zuletzt gesehen"), T("Die Sender, die du zuletzt geschaut hast – der neueste steht oben."), T("Live TV → Zuletzt gesehen")],
+                ['@resume', T("Sendung verpasst?"), T("Bei Sendern mit Aufzeichnung beim Anbieter: Sendungen der letzten Tage von Anfang an schauen."), T("Live TV → ↺ Verpasst?")],
+                ['@refresh', T("Ersatzsender"), T("Zeigt ein Sender kein Bild, wechselt die App von selbst auf eine andere Qualität desselben Senders."), T("Einstellungen → Ersatzsender")],
+                ['@light', T("Sender-Ampel"), T("Der Punkt neben dem Sender zeigt, ob er zuletzt gut lief: grün, gelb oder rot."), T("Live TV")],
+                ['@next', T("Zum Live-Bild"), T("Hängt ein Sender hinterher, springt der Knopf neben der Senderliste zum aktuellen Bild."), T("Im Player")]
+            ].concat(on(Rec.available(), ['@rec', T("Aufnehmen"), T("Sendungen im Programm zum Aufnehmen vormerken und später in Ruhe ansehen."), T("Startseite → Aufnahmen")]))
+             .concat([['@ball', T("Sport"), T("Welche Spiele heute laufen und auf welchem Sender – Fußball, Formel 1, Eishockey und mehr."), T("Startseite → Sport")]])],
             [T("Filme & Serien"), 'film', [
-                ['▶', T("Weiterschauen auf allen Geräten"), T("Am Fernseher angefangen, am Handy weiter. Weiterschauen, „Gesehen“ und Favoriten sind auf allen Geräten gleich."), T("Filme / Serien → Weiter ansehen")],
-                ['🎬', T("Doppelte Filme & Serien"), T("Gibt es einen Film oder eine Serie mehrmals (4K, HD, Deutsch, Englisch …), steht er nur einmal da. Beim Öffnen wählst du die Fassung."), T("Einstellungen → Doppelte Filme & Serien")],
-                ['🎭', T("Schauspieler"), T("Bei jedem Film und jeder Serie die Besetzung mit Fotos. Ein Klick zeigt alles mit dieser Person aus deiner Liste."), T("Film oder Serie öffnen → Besetzung")],
-                ['🆕', T("Neue Folgen"), T("Serien, die du schaust, erscheinen hier, sobald es neue Folgen gibt. OK lang entfernt eine Serie aus der Liste."), T("Serien → Neue Folgen")],
-                ['📊', T("Serien-Fortschritt"), T("„Staffel 2: 5 von 10 gesehen“. Folge lange OK drücken: als gesehen oder ungesehen markieren."), T("Serie öffnen")],
-                ['⏩', T("Nächste Folge und Intro"), T("Die nächste Folge startet von selbst, das Intro lässt sich mit einem Knopf überspringen."), T("Einstellungen → Wiedergabe")],
-                ['🗂', T("Genres und Sortieren"), T("Filme und Serien nach Genre ansehen und nach Neuheit, Jahr, Bewertung oder A–Z sortieren."), T("Filme / Serien → Genres, Sortieren")],
-                ['★', T("Favoriten"), T("OK lange drücken auf Sender, Film oder Serie merkt sie als Favorit."), T("Startseite → Favoriten")]
+                ['@device', T("Weiterschauen auf allen Geräten"), T("Am Fernseher angefangen, am Handy weiter. Weiterschauen, „Gesehen“ und Favoriten sind auf allen Geräten gleich."), T("Filme / Serien → Weiter ansehen")],
+                ['@film', T("Doppelte Filme & Serien"), T("Gibt es einen Film oder eine Serie mehrmals (4K, HD, Deutsch, Englisch …), steht er nur einmal da. Beim Öffnen wählst du die Fassung."), T("Einstellungen → Doppelte Filme & Serien")],
+                ['@user', T("Schauspieler"), T("Bei jedem Film und jeder Serie die Besetzung mit Fotos. Ein Klick zeigt alles mit dieser Person aus deiner Liste."), T("Film oder Serie öffnen → Besetzung")],
+                ['@spark', T("Neue Folgen"), T("Serien, die du schaust, erscheinen hier, sobald es neue Folgen gibt. OK lang entfernt eine Serie aus der Liste."), T("Serien → Neue Folgen")],
+                ['@bars', T("Serien-Fortschritt"), T("„Staffel 2: 5 von 10 gesehen“. Folge lange OK drücken: als gesehen oder ungesehen markieren."), T("Serie öffnen")],
+                ['@ff', T("Nächste Folge und Intro"), T("Die nächste Folge startet von selbst, das Intro lässt sich mit einem Knopf überspringen."), T("Einstellungen → Wiedergabe")],
+                ['@sort', T("Genres und Sortieren"), T("Filme und Serien nach Genre ansehen und nach Neuheit, Jahr, Bewertung oder A–Z sortieren."), T("Filme / Serien → Genres, Sortieren")],
+                ['@star', T("Favoriten"), T("OK lange drücken auf Sender, Film oder Serie merkt sie als Favorit."), T("Startseite → Favoriten")]
             ]],
             [T("Bedienung"), 'search', [
-                ['🔍', T("Suche"), T("Sender, Filme, Serien und Schauspieler auf einmal finden."), T("Startseite → Suche")],
-                ['🌍', T("Sprache"), T("ImperumTV gibt es auf Deutsch, Englisch, Französisch und Italienisch."), T("Einstellungen → Sprache")],
-                ['🏠', T("Startseite selbst einrichten"), T("Drück auf der Startseite lange OK auf eine kleine Kachel und wähle, welche du sehen möchtest."), T("Startseite → OK lang")],
-                ['🚩', T("Länder wählen"), T("Zeig nur die Länder, die du schaust – für Live TV, Filme und Serien."), T("Einstellungen → Länder")],
-                ['🎨', T("Farbthema"), T("Gold, Roségold, Saphir und weitere edle Farben für die ganze App."), T("Einstellungen → Farbthema")],
-                ['💤', T("Schlaf-Timer"), T("Die Wiedergabe stoppt nach der gewählten Zeit – praktisch zum Einschlafen."), T("Einstellungen → Schlaf-Timer")],
-                ['👀', T("Schaust du noch?"), T("Läuft lange etwas ohne Tastendruck, fragt die App nach und stoppt sonst."), T("Einstellungen → Schaust du noch?")]
-            ].concat(on(android, ['🗣️', T("Alexa-Sprachbefehle"), T("„Alexa, Pause“, „Alexa, weiter“, „Alexa, nächster“ – auf dem Fire TV Stick mit Sprachfernbedienung."), T("Fire TV")]))
-             .concat(on(android, ['📴', T("Fernseher aus? Die App hält an"), T("Schaltest du nur den Fernseher aus, hält die App an. Filme gehen danach an derselben Stelle weiter."), T("Automatisch")]))],
+                ['@search', T("Suche"), T("Sender, Filme, Serien und Schauspieler auf einmal finden."), T("Startseite → Suche")],
+                ['@globe', T("Sprache"), T("ImperumTV gibt es auf Deutsch, Englisch, Französisch und Italienisch."), T("Einstellungen → Sprache")],
+                ['@home', T("Startseite selbst einrichten"), T("Drück auf der Startseite lange OK auf eine kleine Kachel und wähle, welche du sehen möchtest."), T("Startseite → OK lang")],
+                ['@flag', T("Länder wählen"), T("Zeig nur die Länder, die du schaust – für Live TV, Filme und Serien."), T("Einstellungen → Länder")],
+                ['@drop', T("Farbthema"), T("Gold, Roségold, Saphir und weitere edle Farben für die ganze App."), T("Einstellungen → Farbthema")],
+                ['@moon', T("Schlaf-Timer"), T("Die Wiedergabe stoppt nach der gewählten Zeit – praktisch zum Einschlafen."), T("Einstellungen → Schlaf-Timer")],
+                ['@eye', T("Schaust du noch?"), T("Läuft lange etwas ohne Tastendruck, fragt die App nach und stoppt sonst."), T("Einstellungen → Schaust du noch?")]
+            ].concat(on(android, ['@mic', T("Alexa-Sprachbefehle"), T("„Alexa, Pause“, „Alexa, weiter“, „Alexa, nächster“ – auf dem Fire TV Stick mit Sprachfernbedienung."), T("Fire TV")]))
+             .concat(on(android, ['@power', T("Fernseher aus? Die App hält an"), T("Schaltest du nur den Fernseher aus, hält die App an. Filme gehen danach an derselben Stelle weiter."), T("Automatisch")]))],
             [T("Familie & Konto"), 'users', [
-                ['👥', T("Profile"), T("Jedes Familienmitglied mit eigenen Favoriten und eigenem Weiterschauen."), T("Einstellungen → Profile")],
-                ['🔒', T("Kindersicherung"), T("Kategorien mit einer PIN sperren. Das Kinder-Profil zeigt nur, was du freigibst."), T("Einstellungen → Kindersicherung")],
-                ['📋', T("Wiedergabelisten"), T("Mehrere Listen speichern und wechseln. Neue Liste: QR-Code scannen und auf der Website eintragen."), T("Einstellungen → Wiedergabelisten")]
+                ['@users', T("Profile"), T("Jedes Familienmitglied mit eigenen Favoriten und eigenem Weiterschauen."), T("Einstellungen → Profile")],
+                ['@lock', T("Kindersicherung"), T("Kategorien mit einer PIN sperren. Das Kinder-Profil zeigt nur, was du freigibst."), T("Einstellungen → Kindersicherung")],
+                ['@list', T("Wiedergabelisten"), T("Mehrere Listen speichern und wechseln. Neue Liste: QR-Code scannen und auf der Website eintragen."), T("Einstellungen → Wiedergabelisten")]
             ]],
             [T("Hilfe"), 'shield', [].concat(
-                on(Chat.available(), ['💬', T("Support-Chat"), T("Schreib uns direkt aus der App – die Antwort kommt hier an."), T("Einstellungen → Support-Chat")]),
-                on(Help.available(), ['@buoy', T("Fernhilfe"), T("Kommst du nicht weiter, sieht der Support ImperumTV auf deinem Bildschirm und hilft dir."), T("Einstellungen → Fernhilfe")]),
-                [['📶', T("Verbindungstest"), T("Prüft Internet, Geschwindigkeit und den Server deines Anbieters."), T("Einstellungen → Verbindungstest")],
+                on(Chat.available(), ['@user', T("Support-Chat"), T("Schreib uns direkt aus der App – die Antwort kommt hier an."), T("Einstellungen → Support-Chat")]),
+                on(Help.available(), ['@shield', T("Fernhilfe"), T("Kommst du nicht weiter, sieht der Support ImperumTV auf deinem Bildschirm und hilft dir."), T("Einstellungen → Fernhilfe")]),
+                [['@speed', T("Verbindungstest"), T("Prüft Internet, Geschwindigkeit und den Server deines Anbieters."), T("Einstellungen → Verbindungstest")],
                  ['@mem', T("Speicher"), T("Oben in den Einstellungen siehst du, wie viel Speicher dein Gerät frei hat."), T("Einstellungen")]])]
         ];
     };
@@ -19135,7 +19175,7 @@
             var tx = h('div', 'gd-tx');
             tx.appendChild(h('div', 'gd-t', it[1]));
             tx.appendChild(h('div', 'gd-d', it[2]));
-            tx.appendChild(h('div', 'gd-w', '📍 ' + it[3]));
+            var gw = h('div', 'gd-w'); gw.innerHTML = icon('pin', 20) + '<span></span>'; gw.lastChild.textContent = it[3]; tx.appendChild(gw);
             card.appendChild(tx);
             focusable(card, 'gd-' + i, null, 'grid');
             grid.appendChild(card);
@@ -23282,7 +23322,7 @@
             // ◀ ▶ in Fenstern: findet die Suche nach dem Nachbarn nichts, einfach zum vorigen/nächsten Knopf (kam auf manchen Fire TV vor)
             var mvDir = k === KEY.LEFT ? 'left' : k === KEY.UP ? 'up' : k === KEY.RIGHT ? 'right' : k === KEY.DOWN ? 'down' : '';
             if (mvDir) {
-                if (!Focus.move(mvDir) && (mvDir === 'left' || mvDir === 'right')) {
+                if (!Focus.move(mvDir) && (mvDir === 'left' || mvDir === 'right') && Focus.cur && !Focus.cur.getBoundingClientRect().width) {
                     var mb = Focus.all(), mi = mb.indexOf(Focus.cur);
                     var nx = mb[mi + (mvDir === 'right' ? 1 : -1)];
                     if (mi >= 0 && nx) Focus.set(nx);
