@@ -625,6 +625,15 @@
         users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><circle cx="17" cy="8.5" r="2.8"/><path d="M17 14c2.8.2 4.8 2.3 4.8 5.5"/>',
         epg: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/><circle cx="5.2" cy="9" r=".4"/><circle cx="5.2" cy="13" r=".4"/><circle cx="5.2" cy="17" r=".4"/>'
     };
+    /**
+     * Wird mit dem Finger bedient (Handy, Tablet)? Manche Fire TV und TV-Boxen melden sich im Browser wie ein Touchgerät –
+     * dort stand sonst „Tippen“ statt „OK drücken“. Android weiß es genau (castAvailable: Touchscreen und kein Fernseher).
+     */
+    function fingerUi() {
+        if (!document.body.classList.contains('touch')) return false;
+        try { if (AB && AB.appVersion && typeof AB.castAvailable === 'function') return !!AB.castAvailable(); } catch (e) { /* egal */ }
+        return true;
+    }
     /** Symbol-Kästchen: Emoji oder „@name“ = gezeichnetes Symbol (für Zeichen, die ältere Fire-TV-Sticks nicht kennen, z. B. Rettungsring) */
     function symNode(cls, s) {
         var n = h('div', cls);
@@ -2219,7 +2228,7 @@
      */
     var HeatTip = {
         due: function () {
-            if (STORE_BUILD || Storage.get('heatTipOff', false) || document.body.classList.contains('touch')) return false;
+            if (STORE_BUILD || Storage.get('heatTipOff', false) || fingerUi()) return false;
             if (Date.now() - (Storage.get('heatTipAt', 0) || 0) < 14 * 864e5) return false;
             if (Date.now() - (Storage.get('rsTipAt', 0) || 0) < 864e5) return false;          // Neustart-Hinweis kam gerade erst
             var f = Bench.sFirst, l = Bench.sLate || [];
@@ -12920,7 +12929,7 @@
 
         var info = h('div', 'col col-info');
         this.previewBox = h('div', 'preview-box' + (this.selected ? '' : ' empty'));
-        if (!this.selected) this.previewBox.appendChild(h('div', 'preview-placeholder', document.body.classList.contains('touch') ? T("Tippen für die Vorschau") : T("OK drücken für die Vorschau")));
+        if (!this.selected) this.previewBox.appendChild(h('div', 'preview-placeholder', fingerUi() ? T("Tippen für die Vorschau") : T("OK drücken für die Vorschau")));
         info.appendChild(this.previewBox);
         // Darunter: die nächsten drei Sendungen und Knöpfe
         this.nextBox = h('div', 'lv-next');
@@ -13319,7 +13328,7 @@
             row.appendChild(ctl);
         }
         document.body.classList.add('fav-moving');
-        toast(document.body.classList.contains('touch') ? T("▲ ▼ antippen zum Verschieben · ✓ Fertig") : T("▲ ▼ verschieben · OK: fertig"), 5000);
+        toast(fingerUi() ? T("▲ ▼ antippen zum Verschieben · ✓ Fertig") : T("▲ ▼ verschieben · OK: fertig"), 5000);
     };
     LiveScreen.prototype.endMove = function () {
         var row = Focus.byKey('ch-' + this.moving);
@@ -14896,7 +14905,7 @@
         if (this.savedScroll) { scroll.scrollTop = this.savedScroll; vg.update(); }
         if (list.length && this.categories()[this.catIndex] === RESUME_CAT && !MoviesScreen.resumeHint) {
             MoviesScreen.resumeHint = true;
-            toast(document.body.classList.contains('touch') ? T("Zum Entfernen lange auf ein Bild tippen") : T("Zum Entfernen OK lange drücken"), 4000);
+            toast(fingerUi() ? T("Zum Entfernen lange auf ein Bild tippen") : T("Zum Entfernen OK lange drücken"), 4000);
         }
         // Zurück aus einem Film: genau dort weitermachen, wo man war
         // nur suchen, wenn der Fokus überhaupt auf einem Poster lag (nicht z. B. „Sortieren“ oder eine Kategorie)
@@ -16659,7 +16668,7 @@
             spi.style.width = Math.round(cur.seen / cur.total * 100) + '%';
             spb.appendChild(spi);
             sp.appendChild(spb);
-            sp.appendChild(h('div', 's-prog-hint', document.body.classList.contains('touch') ?T("Folge lange drücken: gesehen / ungesehen") : T("Folge lange OK drücken: gesehen / ungesehen")));
+            sp.appendChild(h('div', 's-prog-hint', fingerUi() ? T("Folge lange drücken: gesehen / ungesehen") : T("Folge lange OK drücken: gesehen / ungesehen")));
             d.appendChild(sp);
             row.classList.add('with-prog');
         }
