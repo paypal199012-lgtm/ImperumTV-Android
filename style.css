@@ -2890,7 +2890,7 @@ body.ultra .focusable, body.ultra .poster, body.ultra .row, body.ultra .tile { -
 .chat-l { flex: 1; min-width: 0; }
 .chat-box .modal-buttons { margin-top: 26px; }
 .mb-help.chat-box .modal-buttons .button.hb-tile { flex: 1 0 30%; min-height: 206px; padding: 22px 24px 20px; margin: 0 18px 18px 0; box-sizing: border-box; }
-.mb-help.chat-box .modal-buttons .button.hb-tile:nth-child(3n) { margin-right: 0; }
+.mb-help.chat-box .modal-buttons .button.hb-tile:nth-child(3n), .mb-help.chat-box .modal-buttons .button.hb-tile.hb-end { margin-right: 0; }
 .chat-box .hb-tile .btn-ic { margin-bottom: 14px; }
 .chat-box .hb-tile .btn-sub { overflow: hidden; max-height: 57px; }
 .mb-help.chat-box .modal-buttons .button.hb-sm { flex-direction: row; align-items: center; min-height: 96px; padding: 14px 22px; }

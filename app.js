@@ -4788,7 +4788,7 @@
                     ['tone', T("Kein Ton"), T("Ich habe keinen Ton.") + add, seen || T("Das Bild läuft, aber man hört nichts."), 'mute']];
                 if (!License.activated()) L.push(['pay', T("Freischalten"), Tf("Hallo, ich möchte mein Gerät für {0} freischalten.", [REMOTE.price]), T("Du bekommst alle Infos zur Bezahlung."), 'crown']);
                 L.forEach(function (x) { row.appendChild(btn('', 'chat-' + x[0], x[1], function () { self.send(x[2]); }, x[3], x[4])); });
-                row.appendChild(btn('', 'chat-else', T("Etwas anderes"), function () { self.write(); }, T("Schreib mit der Fernbedienung."), 'msg'));
+                row.appendChild(btn('hb-end', 'chat-else', T("Etwas anderes"), function () { self.write(); }, T("Schreib mit der Fernbedienung."), 'msg'));
                 if (last) row.appendChild(btn('hb-half', 'chat-back', T("Letzte Nachrichten"), function () { v.topics = false; self.redraw(); }));
             } else {
                 left.appendChild(h('div', 'modal-text', last && last.a ? T("Der Support hat geantwortet.") : T("Deine Nachricht ist angekommen. Die Antwort kommt hier in der App.")));
@@ -4803,7 +4803,7 @@
                 if (last && last.a) {
                     // Bewertung: nur wenn die letzte Nachricht eine Support-Antwort ist, die noch nicht bewertet wurde
                     if (last.id > (this.rated || 0)) { list.classList.add('short'); left.appendChild(this.rateBox(last, btn)); }
-                    this.quick(last.t || '').forEach(function (t, i) { row.appendChild(btn('hb-sm', 'chat-q' + i, t.replace(/\.$/, ''), function () { self.send(t); }, '', /^(Nein|No|Non)/.test(t) ? 'refresh' : /^(Danke|Thanks|Merci|Grazie)/.test(t) ? 'star' : 'msg')); });
+                    this.quick(last.t || '').forEach(function (t, i, q) { row.appendChild(btn('hb-sm' + (i === q.length - 1 ? ' hb-end' : ''), 'chat-q' + i, t.replace(/\.$/, ''), function () { self.send(t); }, '', /^(Nein|No|Non)/.test(t) ? 'refresh' : /^(Danke|Thanks|Merci|Grazie)/.test(t) ? 'star' : 'msg')); });
                 }
                 row.appendChild(btn('hb-half', 'chat-reply', T("Selbst schreiben"), function () { self.write(); }));
                 row.appendChild(btn('hb-half', 'chat-new', T("Anderes Thema"), function () { v.topics = true; self.redraw(); }));
