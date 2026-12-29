@@ -2903,4 +2903,4 @@ body.ultra .focusable, body.ultra .poster, body.ultra .row, body.ultra .tile { -
 .chat-r b { display: block; font-size: 27px; color: #fff; margin-bottom: 8px; }
 .chat-r span { display: block; font-size: 21px; line-height: 1.35; color: rgba(255,255,255,.72); }
 .chat-box .chat-list.short { max-height: 280px; }
-body.touch .chat-box.mb-help { width: 1240px; margin-left: -620px; }
+.chat-box.mb-help.chat-noqr { width: 1240px; margin-left: -620px; }

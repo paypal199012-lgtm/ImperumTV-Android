@@ -4533,7 +4533,7 @@
      * Neue Nachricht vom Support → Hinweis (beim Schauen nur kurz unten, sonst als Fenster mit „Antworten“).
      */
     var Chat = {
-        msgs: [], unread: 0, busy: false, timer: null, lastPoll: 0, fastUntil: 0, ws: null, wsTry: 0,
+        tapped: false, msgs: [], unread: 0, busy: false, timer: null, lastPoll: 0, fastUntil: 0, ws: null, wsTry: 0,
         wsRef: 1000, extra: [], joined: {},
         /** Weitere Live-Kanäle über dieselbe Verbindung (z. B. Fernhilfe: Bildschirm direkt an den Support) */
         joinExtra: function (name) {
@@ -4812,7 +4812,9 @@
             left.appendChild(row);
             if (row.contains(v.first) === false || /^chat-rate/.test(v.first.getAttribute('data-key'))) v.first = row.firstChild;
             // Handy: Code scannen und dort schreiben (auf dem Handy selbst unnötig)
-            if (!document.body.classList.contains('touch')) try {
+            // (Fire TV meldet sich wie ein Touchgerät – darum zählt nur, ob zuletzt wirklich getippt wurde)
+            box.classList.toggle('chat-noqr', Chat.tapped);
+            if (!Chat.tapped) try {
                 var r = h('div', 'chat-r'), q = h('div', 'chat-qr');
                 q.innerHTML = window.ImperumQR.svg(this.phoneLink(), 300);
                 r.appendChild(q); r.appendChild(h('b', null, T("Am Handy schreiben"))); r.appendChild(h('span', null, T("Scanne den Code mit der Handy-Kamera und tippe dort ganz normal.")));
@@ -23044,6 +23046,7 @@
         var okDoneAt = 0;
         function okKey(c) { return c === KEY.ENTER || c === KEY.PLAY || c === KEY.PAUSE || c === KEY.PLAYPAUSE; }
         window.__androidKey = function (code, repeat, sentAt, idleMs) {
+            Chat.tapped = false;                                       // Fernbedienung
             var t0 = Date.now();
             var inPlayer = okKey(code) && Nav.top() instanceof PlayerScreen;
             if (inPlayer && !repeat && sentAt && sentAt < okDoneAt + 150 && t0 - sentAt < 8000) return;
@@ -23067,6 +23070,8 @@
 
         // Bedienung per Finger (Handy/Tablet): Listen dürfen wischen
         if ('ontouchstart' in window) document.body.classList.add('touch');
+        document.addEventListener('touchstart', function () { Chat.tapped = true; }, true);      // echter Finger: Handy/Tablet
+        document.addEventListener('keydown', function () { Chat.tapped = false; }, true);
         // iPhone/iPad (App mit derselben Oberfläche): Zurück-Knopf oben links
         if (AB && AB.deviceMacKey) { document.body.classList.add('ios'); IosBack.init(); }
         // Mac (iPad-App auf dem Mac): Maus statt Finger – normale Größe statt der großen iPhone-Zeilen
