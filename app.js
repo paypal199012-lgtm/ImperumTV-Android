@@ -11820,7 +11820,7 @@
             return this.countKeep(st);
         },
         countStart: function (vis) {
-            return { vis: vis, sig: vis.length + '|' + JSON.stringify(this.off()), off: this.off(), of: Data.channels, cat: {}, all: {}, nAll: 0, seenCat: {}, i: 0 };
+            return { vis: vis, sig: vis.length + '|' + JSON.stringify(this.off()) + Land.sig(), off: this.off(), of: Data.channels, cat: {}, all: {}, nAll: 0, seenCat: {}, i: 0 };
         },
         countKeep: function (st) {
             this._cnt = { of: st.of, sig: st.sig, res: { all: st.nAll, cat: st.cat } };
