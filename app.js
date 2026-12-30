@@ -1845,15 +1845,42 @@
             this.axSave();
             Storage.rawSet('liteAuto', k === 'prem' ? 'off' : k);
         },
+        /** Eigenes Rechentempo in ms (kleinster Wert aus höchstens sechs kurzen Durchgängen) */
+        speed: function () {
+            if (!window.performance || typeof performance.now !== 'function') return 0;
+            var t0 = performance.now(), best = 0, i, ms;
+            for (i = 0; i < 6; i++) {
+                ms = Bench.work(); if (!best || ms < best) best = ms;
+                if (performance.now() - t0 > 160) break;
+            }
+            return best;
+        },
+        /**
+         * Geräte, die ihre Stufe vor der Selbsteinstufung bekommen haben: einmal selbst nachmessen. Kann das Gerät mehr, geht es gleich
+         * EINE Stufe höher (ruckelt es dort, geht es wie immer schnell zurück). Nach unten nie – dafür zählt nur echtes Ruckeln beim Bedienen.
+         */
+        again: function () {
+            try {
+                var x = this.ax(), a = this.auto(), m = this.mem(), now = Date.now();
+                if (this.mode() !== 'auto' || a === null || a === 'simple' || x.sd || x.rc) return;
+                x.rc = 1; this.axSave();
+                if (this.cut() > 0 || x.up || now < (x.upNo || 0)) return;                // gerade erst wegen Rucklern zurückgenommen
+                if (a === 'simpleok' && m > 0 && m < 1700) return;                         // kleiner Speicher: ist schon die passende Stufe
+                var ms = this.speed(), k = ms > 0 ? this.kind(ms, m) : '';
+                if (!k) return;
+                if (a === 'on' && k !== 'on') {
+                    if (x.ul) x.ul = 0;                                                    // Ultra-Leicht → Leicht
+                    else { x.sd = m > 0 && m < 1700 ? 1 : 2; Storage.rawSet('liteAuto', 'simple'); }
+                } else if (a === 'simpleok' && (k === 'off' || k === 'prem')) { x.sd = 1; Storage.rawSet('liteAuto', 'off'); }
+                else if (a === 'off' && k === 'prem') { x.sd = 1; x.up = 1; }
+                else return;
+                x.sm = Math.round(ms * 10) / 10; x.at = now; x.n = x.n || 1; this.axSave();
+            } catch (e) { /* dann wie bisher */ }
+        },
         seed: function () {
             try {
                 if (this.mode() !== 'auto' || this.auto() !== null || this.ax().sd || this.ax().at) return;
-                if (!window.performance || typeof performance.now !== 'function') return;
-                var t0 = performance.now(), best = 0, i, ms;
-                for (i = 0; i < 6; i++) {
-                    ms = Bench.work(); if (!best || ms < best) best = ms;
-                    if (performance.now() - t0 > 160) break;
-                }
+                var best = this.speed();
                 if (!(best > 0)) return;
                 this.ax().sm = Math.round(best * 10) / 10;
                 this.put(this.kind(best, this.mem()));
@@ -1876,7 +1903,7 @@
             } catch (e) { /* egal */ }
         },
         watch: function () {
-            this.seed();
+            this.seed(); this.again();
             var self = this, a = this.auto(), x = this.ax();
             // Genug Arbeitsspeicher, aber nur „einfache Animationen“: nach zwei Wochen (später seltener) noch einmal messen
             if (this.mode() === 'auto' && a === 'simpleok' && this.mem() >= 1700) {
