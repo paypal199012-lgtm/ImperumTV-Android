@@ -12807,6 +12807,7 @@
                 if (Modal.node || document.hidden || !$('#loader').classList.contains('hidden') || Date.now() - (Nav.userAt || 0) < 1500) return;
                 if (!DevCheck.done() && tries < 25) return;                     // Geräte-Check beim ersten Start zuerst
                 if (WhatsNew.pending().length && tries < 25) return;            // „Was ist neu“ zuerst
+                if (tries < 60 && (!Data.moviesLoaded || !Data.seriesLoaded)) return;   // erst wenn Sender, Filme und Serien da sind
                 var l = Data.channels || [];
                 if (!l.length || self.none === l) return;
                 if (Land.stats().list.length < 2) { self.none = l; return; }    // nichts zu wählen
