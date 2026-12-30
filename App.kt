@@ -15,7 +15,9 @@ class ImperumApp : Application() {
     /**
      * Android 12/13 (v. a. Google Pixel) wirft manchmal „CannotDeliverBroadcastException: can't deliver broadcast“.
      * Das ist ein Fehler im System (die App war kurz eingefroren), nicht in ImperumTV – führte aber zum Absturz.
-     * Nur genau diesen Fehler abfangen und normal weiterlaufen; alle anderen Fehler stürzen wie bisher ab
+     * Zweiter Fall: VLC wurde schon freigegeben, und Android liefert ihm noch eine verspätete Meldung über den
+     * Tonausgang (Fernseher/Soundbar an oder aus) – siehe isLateVlcAudioEvent.
+     * Nur genau diese Fehler abfangen und normal weiterlaufen; alle anderen Fehler stürzen wie bisher ab
      * (und landen im Fehlerbericht).
      */
     private fun guardMainLoop() {
@@ -25,7 +27,7 @@ class ImperumApp : Application() {
                     Looper.loop()
                     return@post
                 } catch (e: Throwable) {
-                    if (!isSystemBroadcastGlitch(e)) throw e
+                    if (!isSystemBroadcastGlitch(e) && !isLateVlcAudioEvent(e)) throw e
                 }
             }
         }
@@ -41,4 +43,14 @@ class ImperumApp : Application() {
         }
         return false
     }
+
+    /**
+     * „can't get VLCObject instance“ aus onAudioDevicesAdded/-Removed: die Meldung lag schon in der Warteschlange,
+     * als VlcEngine.stop() den Player freigab. Der Player ist da bereits beendet – es gibt nichts mehr zu tun.
+     * Kommt derselbe Fehler von einer anderen Stelle, bleibt er ein Absturz mit Bericht.
+     */
+    private fun isLateVlcAudioEvent(e: Throwable): Boolean =
+        e is IllegalStateException &&
+            (e.message ?: "").contains("VLCObject instance") &&
+            e.stackTrace.any { it.className.startsWith("org.videolan.libvlc.MediaPlayer") && it.methodName.startsWith("onAudioDevices") }
 }
