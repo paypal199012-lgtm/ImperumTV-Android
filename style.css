@@ -168,8 +168,8 @@ body.preview-mode #app { background: transparent; }
     padding: 18px 22px;
     font-size: 30px;
     border-radius: 12px;
-    border: 2px solid #2c323b;
-    background: #20252d;
+    border: 2px solid #3d3527;
+    background: #221d16;
     color: #f2efe8;
 }
 .button {
@@ -458,7 +458,7 @@ body.preview-mode #app { background: transparent; }
     width: 900px; margin-left: -450px;
     padding: 22px 30px;
     border-radius: 14px;
-    background: rgba(20,22,27,.96);
+    background: rgba(24,20,15,.97);
     border: 2px solid rgba(217,176,102,.6);
     font-size: 28px;
     text-align: center;
@@ -1273,7 +1273,7 @@ body.touch .similar-strip { overflow-x: auto; }
 #clock { position: absolute; top: 24px; right: 40px; z-index: 60; text-align: right; pointer-events: none; line-height: 1; }
 #clock .ck-t { font-size: 30px; font-weight: bold; color: #f2efe8; letter-spacing: .5px; text-shadow: 0 2px 6px rgba(0,0,0,.75); }
 #clock .ck-t span { color: #f4dc9e; }
-#clock .ck-d { font-size: 17px; color: #b9b4a9; margin-top: 5px; text-shadow: 0 2px 6px rgba(0,0,0,.75); }
+#clock .ck-d { font-size: 19px; color: #c9c3b6; margin-top: 5px; text-shadow: 0 2px 6px rgba(0,0,0,.75); }
 body.clock-on .hint { right: 250px; }
 body.clock-on .fb-refresh { right: 250px; }
 body.clock-on .home-head-btns { right: 250px; }
@@ -1521,7 +1521,7 @@ body:not(.clock-on) #sleepbadge { right: 40px; }
 .eg3 .eg-chan.cur { background: rgba(217,176,102,.4); box-shadow: 0 0 0 3px #f4dc9e; }
 .eg3 .eg-prog { top: 0; height: 74px; padding: 8px 14px; border-radius: 10px; background: rgba(255,255,255,.08); border: none; }
 .eg3 .eg-prog .t { font-size: 21px; }
-.eg3 .eg-prog .tm { font-size: 16px; margin-top: 2px; }
+.eg3 .eg-prog .tm { font-size: 18px; margin-top: 2px; }
 .eg3 .eg-prog.now { background: rgba(217,176,102,.30); }
 .eg3 .eg-prog .eg-pb { position: absolute; left: 0; bottom: 0; height: 4px; background: #d9b066; }
 .eg3 .eg-prog.empty { background: transparent; border: 1.5px dashed rgba(255,255,255,.18); display: flex; align-items: center; }
@@ -1531,7 +1531,7 @@ body:not(.clock-on) #sleepbadge { right: 40px; }
 .eg3 .eg-prog.focus .eg-pb { background: #1a1408; }
 .eg3 .eg-prog.empty.focus { background: rgba(217,176,102,.35); color: #fff; border-color: transparent; }
 .eg3 .eg-nowline { top: 38px; }
-.eg-nowlbl { position: absolute; top: 24px; background: #f4dc9e; color: #1a1408; font-size: 14px; font-weight: 900; padding: 1px 6px; border-radius: 6px; }
+.eg-nowlbl { position: absolute; top: 22px; background: #f4dc9e; color: #1a1408; font-size: 17px; font-weight: 900; padding: 1px 6px; border-radius: 6px; }
 .eg3 .eg-hint { bottom: 14px; left: 40px; font-size: 20px; }
 
 /* EPG E3 im Stil von Live TV (Musterbild B) */
@@ -2201,7 +2201,7 @@ body.ios .guide .gd-card { width: 100%; }
 .pl-head .pl-back, .pl-head .pl-logo, .pl-head .vpn-badge { flex: none; }
 
 /* ---------- Geräte-Check ---------- */
-.dc { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: radial-gradient(ellipse 1500px 1050px at 50% 40%, #161b21 0%, #12161b 52%, #0b0d10 100%); }
+.dc { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: radial-gradient(ellipse 1500px 1050px at 50% 40%, #1f1a13 0%, #16120d 52%, #0c0a07 100%); }
 .dc-head { position: absolute; left: 110px; right: 110px; top: 70px; display: flex; align-items: center; gap: 40px; }
 .dc-logo { width: 150px; flex: none; }
 .dc-title { font-size: 54px; font-weight: bold; color: #f2efe8; }
@@ -2227,7 +2227,7 @@ body.ios .guide .gd-card { width: 100%; }
 .home-head-btns .text-btn svg { color: #f4dc9e; flex: none; width: 26px; height: 26px; }
 .home-head-btns .text-btn.focused { background: rgba(217,176,102,.38); border-color: #f4dc9e; color: #fff; transform: scale(1.06); }
 .home-head-btns .text-btn .tb-t { display: flex; flex-direction: column; line-height: 1.1; }
-.home-head-btns .text-btn small { font-size: 15px; font-weight: normal; color: #f4dc9e; margin-top: 1px; }
+.home-head-btns .text-btn small { font-size: 17px; font-weight: normal; color: #f4dc9e; margin-top: 1px; }
 .home-head-btns .text-btn.focused small { color: #fff3cf; }
 /* Wenig Platz oben (VPN + Abo + Spiele live): Infoleiste und Knöpfe gemeinsam kompakter – weiter gleich hoch */
 .home-info.compact { font-size: 19px; padding: 0 8px; height: 56px; top: 31px; }
@@ -2389,7 +2389,7 @@ body.video-mode:not(.osd) .party-badge { opacity: .55; }
     width: 1100px; margin-left: -550px;
     padding: 26px 34px 22px;
     border-radius: 16px;
-    background: rgba(16,18,23,.95);
+    background: rgba(20,16,12,.96);
     border: 2px solid rgba(217,176,102,.8);
     box-shadow: 0 12px 40px rgba(0,0,0,.6);
     -webkit-animation: toastIn .32s cubic-bezier(.22,1,.36,1); animation: toastIn .32s cubic-bezier(.22,1,.36,1);
@@ -2774,7 +2774,7 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 .ob .ob-bt .button { display: flex; align-items: center; height: 60px; padding: 0 28px; font-size: 23px; margin: 0 0 0 14px; box-sizing: border-box; }
 .ob .ob-bt .button svg { margin-right: 10px; }
 .ob .ob-bt .button.focused { background: #fff3cf; color: #1a1408; box-shadow: 0 0 0 4px rgba(240,207,126,.45); }
-.ob .ob-ft { position: absolute; left: 0; right: 0; top: 1030px; text-align: center; font-size: 19px; color: #6f685e; }
+.ob .ob-ft { position: absolute; left: 0; right: 0; top: 1030px; text-align: center; font-size: 20px; color: #a39b8c; }
 /* Wiedergabelisten mit Listen: Karten nebeneinander, Gerätedaten darunter */
 .ob .ob-lcards { position: absolute; left: 90px; right: 90px; top: 240px; height: 340px; display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: 14px 10px; box-sizing: border-box; scrollbar-width: none; }
 .ob .ob-lcards::-webkit-scrollbar { display: none; }
@@ -2940,3 +2940,13 @@ body.ultra .focusable, body.ultra .poster, body.ultra .row, body.ultra .tile { -
 .guide .gd-ic.sym-svg svg { width: 34px; height: 34px; margin: 0; }
 .guide .gd-w svg { width: 20px; height: 20px; margin-right: 8px; vertical-align: -4px; color: #d9b066; }
 .wn-ic.sym-svg svg { width: 30px; height: 30px; margin: 0; }
+
+/* Live 119 */
+.poster .img.logo { background-color: #221d16; background-size: contain; background-origin: content-box; box-sizing: border-box; padding: 12px; }
+.lv-acts.tight .lv-act { padding: 12px 11px; margin-right: 7px; font-size: 18px; }
+.modal-list .modal-buttons { padding-left: 10px; }
+.detail .body.vscroll { padding-left: 10px; margin-left: -10px; }
+.dc-ic.sym-svg svg { width: 52px; height: 52px; }
+#sleepbadge svg { vertical-align: -4px; margin-right: 8px; }
+.msg-banner .mb-head svg { vertical-align: -5px; margin-right: 12px; }
+.pb-ic svg { display: inline-block; vertical-align: middle; margin-top: -4px; }
