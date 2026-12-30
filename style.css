@@ -2961,3 +2961,15 @@ body.ultra .focusable, body.ultra .poster, body.ultra .row, body.ultra .tile { -
 .help-code { display: flex; margin: 18px 0 24px; }
 .help-code b { width: 100px; height: 122px; margin-right: 14px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 76px; font-weight: 800; color: #f4dc9e; background: linear-gradient(160deg, #2c2718, #15130f); border: 2px solid #d9b066; box-sizing: border-box; }
 .help-code b.gap { margin-left: 24px; }
+
+/* EPG „Was läuft“: Jetzt und Danach in einer Zeile */
+.fb-f1 .fb-day.wl-head { position: relative; padding-right: 550px; }
+.wl-hn { position: absolute; right: 185px; top: 0; width: 384px; text-align: left; }
+.wl .fb-row.wl-two { position: relative; }
+.wl-two .wl-st { display: none; }
+.wl-two .wl-main { padding-right: 24px; }
+.wl-next { flex: 0 0 384px; width: 384px; min-width: 0; margin-right: 166px; height: 78px; box-sizing: border-box; padding: 8px 18px; border-radius: 12px; background: rgba(0,0,0,.34); border: 2px solid rgba(226,194,122,.30); }
+.wl-nt { font-size: 21px; font-weight: 700; color: #e2c27a; white-space: nowrap; overflow: hidden; }
+.wl-nn { font-size: 26px; font-weight: 700; color: #fff; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-in { display: inline-block; margin-left: 12px; padding: 0 10px; border-radius: 12px; line-height: 26px; font-size: 19px; background: #e2c27a; color: #15100a; }
+.wl-two .wl-act { position: absolute; right: 20px; top: 26px; margin: 0; }

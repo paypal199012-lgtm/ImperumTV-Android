@@ -1580,6 +1580,7 @@
         axSave: function () { Storage.rawSet('liteAx', this.ax()); },
         /** „Automatisch“ beginnt von vorn (neu gewählt oder vom Support gestellt) */
         fresh: function () {
+            this.watching = false; if (this.onKey) { document.removeEventListener('keydown', this.onKey, true); this.onKey = null; }
             this._ax = {}; this.axSave(); this.uBad = this.uGood = this.pGood = this.gBad = this.gGood = 0;
             this._cut = 0; Storage.rawSet('liteCut', 0); Storage.rawSet('liteAuto', null);
         },
@@ -1789,11 +1790,12 @@
             } else if (dir > 0) {
                 this.uBad = Math.max(0, this.uBad - 1);
                 if (++this.uGood < 12 || (a.sd !== 3 && now - a.at < this.wait(a.ul ? 3 : 7))) return;
-                if (a.sd === 3) a.sd = 1;                              // nur vom Startwert aus ohne Wartezeit
+                var soft = a.sd === 3 && !a.ul && this.mem() >= 1700;    // vom Startwert aus: ohne Wartezeit, aber Stufe für Stufe hoch
+                if (a.sd === 3) a.sd = soft ? 2 : 1;
                 this.uGood = 0; a.n = (a.n || 0) + 1; a.at = now;
                 var from = this.prof();
                 if (a.ul) { a.ul = 0; this.axSave(); }
-                else { this.axSave(); Storage.rawSet('liteAuto', this.mem() >= 1700 ? null : 'simple'); this.watching = false; this.watch(); }
+                else { this.axSave(); Storage.rawSet('liteAuto', this.mem() >= 1700 && !soft ? null : 'simple'); this.watching = false; this.watch(); }
                 this.redo(); this.perf(from, this.prof(), 0, 0, 0);
             }
         },
@@ -1845,7 +1847,7 @@
         },
         seed: function () {
             try {
-                if (this.mode() !== 'auto' || this.auto() !== null || this.ax().sd) return;
+                if (this.mode() !== 'auto' || this.auto() !== null || this.ax().sd || this.ax().at) return;
                 if (!window.performance || typeof performance.now !== 'function') return;
                 var t0 = performance.now(), best = 0, i, ms;
                 for (i = 0; i < 6; i++) {
@@ -17874,7 +17876,7 @@
     };
     EpgNowScreen.prototype.show = function (list, found) {
         var self = this, slot = this.slot, now = Date.now();
-        this.rows = [];
+        this.rows = []; this._nx = null; clearTimeout(this._nxT); this._nxT = null;
         if (!found.length) {
             // Gespeichertes Programm kennt diese Sender nicht (andere Kennungen beim Anbieter?): Zeile für Zeile beim Anbieter fragen
             if (slot === 'now') {
@@ -17894,10 +17896,11 @@
         var items = [{ head: head + '  ·  ' + found.length }].concat(found);
         var marks = Rec.available() ? Rec.marks() : {};
         batchRender(list, items, function (it) {
-            if (it.head) return h('div', 'fb-day', it.head);
+            if (it.head) return self.headRow(it.head);
             var ch = it.ch, running = it.start <= now && (!it.end || it.end > now);
             var row = h('div', 'fb-row wl-row' + (running ? ' wl-on' : ''));
-            row.appendChild(h('div', 'fb-time', it.start ? fmtClock(new Date(it.start)) : '–'));
+            var tm = h('div', 'fb-time', it.start ? fmtClock(new Date(it.start)) : '–');
+            row.appendChild(tm);
             var cw = h('div', 'wl-ch'), lg = h('span', 'wl-lg'), img = h('img');
             if (ch.logo) LazyImg.set(img, logoUrl(ch.logo));
             img.alt = ''; img.onerror = function () { img.style.visibility = 'hidden'; };
@@ -17908,7 +17911,8 @@
             var main = h('div', 'wl-main');
             var sub = h('div', 'wl-sub');
             main.appendChild(sub);
-            main.appendChild(h('div', 'wl-ti', it.title));
+            var ti = h('div', 'wl-ti', it.title);
+            main.appendChild(ti);
             var bar = null;
             if (running && it.end > it.start) { var pb = h('div', 'wl-bar'); bar = h('i'); pb.appendChild(bar); main.appendChild(pb); }
             row.appendChild(main);
@@ -17916,9 +17920,10 @@
             row.appendChild(st);
             var act = h('div', 'wl-act');
             row.appendChild(act);
-            var r = { row: row, it: it, sub: sub, bar: bar, st: st, act: act, nm: nm, rec: marks[ch.id + ':' + it.start] };
+            var r = { row: row, it: it, sub: sub, ti: ti, tm: tm, main: main, bar: bar, st: st, act: act, nm: nm, rec: marks[ch.id + ':' + it.start] };
             self.paint(r);
             self.rows.push(r);
+            self.wantNext(r);
             row._channel = ch;
             return focusable(row, 'wlr-' + ch.id + '-' + it.start, function () { self.open(r); }, 'fblist');
         }, 40, { pitch: 96 });
@@ -17941,21 +17946,21 @@
         var head = slot === 'now' ? Tf("Jetzt läuft · {0}", [fmtClock(new Date())]) : T("Danach");
         var items = [{ head: head + '  ·  ' + this.chs.length }].concat(this.chs.map(function (c, i) { return { ch: c, idx: i, title: '', start: 0, end: 0, wait: true }; }));
         batchRender(list, items, function (it, k) {
-            if (it.head) return h('div', 'fb-day', it.head);
+            if (it.head) return self.headRow(it.head);
             var r = self.makeRow(it);
             r.row._load = function () {
                 r.row._load = null;
                 EpgQueue.add(function () {
                     return Data.shortEpg(it.ch.id).then(function (l) {
-                        var t = Date.now(), e = null;
+                        var t = Date.now(), e = null, nx = null;
                         (l || []).forEach(function (x) {
-                            if (e) return;
+                            if (e) { if (!nx && e.end && x.start >= e.end - 60000) nx = x; return; }
                             if (slot === 'now' ? (x.start <= t && (!x.end || x.end > t)) : x.start > t) e = x;
                         });
                         it.wait = false;
                         if (e) { it.title = e.title; it.start = e.start; it.end = e.end; }
                         else it.none = true;
-                        if (r.row.isConnected) { r.ti.textContent = it.none ? T("Kein Programm verfügbar") : it.title; r.tm.textContent = it.start ? fmtClock(new Date(it.start)) : '–'; self.addBar(r); self.paint(r); }
+                        if (r.row.isConnected) { r.ti.textContent = it.none ? T("Kein Programm verfügbar") : it.title; r.tm.textContent = it.start ? fmtClock(new Date(it.start)) : '–'; self.addBar(r); self.paint(r); if (e && slot === 'now') self.setNext(r, nx); }
                     });
                 });
             };
@@ -17997,6 +18002,66 @@
         var pb = h('div', 'wl-bar'); r.bar = h('i'); pb.appendChild(r.bar); r.main.appendChild(pb);
         r.row.classList.add('wl-on');
     };
+    /** Kopfzeile der Liste – bei „Jetzt“ mit der Spalte „Danach“ */
+    EpgNowScreen.prototype.headRow = function (text) {
+        var d = h('div', 'fb-day', text);
+        if (this.slot === 'now') { d.classList.add('wl-head'); d.appendChild(h('span', 'wl-hn', T("Danach"))); }
+        return d;
+    };
+    /**
+     * „Danach“ in jeder Zeile: erst nach dem Zeichnen, in kleinen Stücken (schwache Geräte: weniger auf einmal) und nie,
+     * solange gerade eine Taste gedrückt wird. Sendungen mit gleichem Ende gehen in einem Aufruf an das gespeicherte Programm.
+     */
+    EpgNowScreen.prototype.wantNext = function (r) {
+        if (this.slot !== 'now' || !Epg.valid || !Epg.native() || !AB.setClockOffset || r.it.wait || !r.it.end) return;
+        (this._nx = this._nx || []).push(r);
+        if (!this._nxT) this.nextSoon(80);
+    };
+    EpgNowScreen.prototype.nextSoon = function (ms) {
+        var self = this;
+        this._nxT = setTimeout(function () {
+            self._nxT = null;
+            if (Nav.top() !== self || !self._nx) return;
+            if (Date.now() - (Nav.userAt || 0) < 200) { self.nextSoon(120); return; }
+            var full = Lite.tier() === 'full', part = self._nx.splice(0, full ? 8 : Lite.ultra() ? 2 : 4), byEnd = {};
+            part.forEach(function (r) { (byEnd[r.it.end] = byEnd[r.it.end] || []).push(r); });
+            for (var k in byEnd) if (byEnd.hasOwnProperty(k)) {
+                var map = Epg.atFull(byEnd[k].map(function (r) { return r.it.ch; }), +k + 60000);
+                byEnd[k].forEach(function (r) {
+                    var e = map[r.it.ch.epg];
+                    if (e && e[0] && +e[1] >= +k - 60000) self.setNext(r, { title: e[0], start: +e[1], end: +e[2] || 0 });
+                });
+            }
+            if (self._nx.length) self.nextSoon(full ? 16 : 40);
+        }, ms);
+    };
+    EpgNowScreen.prototype.setNext = function (r, nx) {
+        if (!nx || !nx.title || !nx.start) return;
+        r.nx = nx; r._ns = null;
+        if (!r.nb) {
+            r.nb = h('div', 'wl-next'); r.nt = h('div', 'wl-nt'); r.nn = h('div', 'wl-nn');
+            r.nb.appendChild(r.nt); r.nb.appendChild(r.nn);
+            r.row.insertBefore(r.nb, r.act);
+            r.row.classList.add('wl-two');
+        }
+        r.nn.textContent = nx.title;
+        this.paintNext(r);
+    };
+    EpgNowScreen.prototype.paintNext = function (r) {
+        var m = Math.ceil((r.nx.start - Date.now()) / 60000), t = timeRange(r.nx), s = m > 0 && m <= 5 ? Tf("in {0} Min", [m]) : '';
+        if (r._ns === t + s) return;                                   // nichts geändert: nichts zeichnen
+        r._ns = t + s;
+        r.nt.textContent = t;
+        if (s) r.nt.appendChild(h('span', 'wl-in', s));
+    };
+    /** Sendung ist zu Ende: „Danach“ rückt nach vorn, die nächste wird nachgeschlagen */
+    EpgNowScreen.prototype.advance = function (r) {
+        var it = r.it, nx = r.nx;
+        r.nx = null; it.title = nx.title; it.start = nx.start; it.end = nx.end;
+        r.ti.textContent = it.title; r.tm.textContent = fmtClock(new Date(it.start));
+        r.row.removeChild(r.nb); r.nb = null; r.row.classList.remove('wl-two');
+        this.addBar(r); this.wantNext(r);
+    };
     /** Zeile beschriften (auch alle 30 s für Balken und „noch … Min“) */
     EpgNowScreen.prototype.paint = function (r) {
         var it = r.it, now = Date.now(), running = it.start <= now && (!it.end || it.end > now);
@@ -18030,7 +18095,13 @@
     };
     EpgNowScreen.prototype.tick = function () {
         var self = this;
-        this.rows.forEach(function (r) { if (r.row.isConnected) self.paint(r); });
+        var now = Date.now();
+        this.rows.forEach(function (r) {
+            if (!r.row.isConnected) return;
+            if (r.nx && r.it.end && r.it.end <= now && r.nx.start <= now) self.advance(r);
+            self.paint(r);
+            if (r.nx) self.paintNext(r);
+        });
     };
     EpgNowScreen.prototype.watch = function (ch) {
         var i = this.chs.indexOf(ch);
@@ -18072,7 +18143,7 @@
         }
         return false;
     };
-    EpgNowScreen.prototype.hide = function () { this.token++; clearInterval(this.timer); this.timer = null; EpgQueue.clear(); if (this.observer) { this.observer.disconnect(); this.observer = null; } };
+    EpgNowScreen.prototype.hide = function () { this.token++; clearTimeout(this._nxT); this._nxT = null; this._nx = null; clearInterval(this.timer); this.timer = null; EpgQueue.clear(); if (this.observer) { this.observer.disconnect(); this.observer = null; } };
 
     // =====================================================================
     // EPG-Raster: Sender untereinander, Sendungen als Balken über die Zeit
@@ -23917,7 +23988,7 @@
         if (AB) document.body.classList.add('lowfx');
 
         try { if (Theme.cur() !== 'gold') Theme.apply(Theme.cur()); } catch (eT) { /* Farbthema ist nur Kosmetik */ }
-        try { Lite.migrate(); Lite.apply(); Lite.watch(); } catch (eL) { /* nur Kosmetik */ }
+        try { Lite.migrate(); Lite.watch(); Lite.apply(); } catch (eL) { /* nur Kosmetik */ }
         try { VodWarm.start(); } catch (eV) { /* egal */ }
         try { StillWatching.start(); } catch (eS) { /* egal */ }
         try { Net.init(); } catch (eN) { /* egal */ }
