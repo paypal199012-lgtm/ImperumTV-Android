@@ -10442,7 +10442,7 @@
         var tileList = HomeTiles.shown(), pickable = HomeTiles.can();       // welche kleinen Kacheln: wählbar mit OK lang (je Profil)
         tileList.forEach(function (t) {
             var node = h('div', 'tile');
-            node.innerHTML = '<div class="icon">' + icon(t[1], 46) + '</div><div class="label' + (t[2].length > 14 ? ' long' : '') + '">' + t[2] + '</div>';
+            node.innerHTML = '<div class="icon">' + icon(t[1], 46) + '</div><div class="label' + (t[2].length > 14 ? ' long' : '') + (t[2].length > 17 ? ' two' : '') + '">' + t[2] + '</div>';
             if (t[0] === 'football') { var lb = h('div', 'tile-live hidden'); lb.appendChild(h('i')); lb.appendChild(h('span')); node.appendChild(lb); }
             if (pickable) node._onLong = function () { HomeTiles.open(); };
             tiles.appendChild(focusable(node, 'home-' + t[0], t[3], 'tiles'));
@@ -11781,7 +11781,7 @@
         /** Sind die Anzahlen für diese Liste schon berechnet? (dann ist counts() sofort fertig) */
         countsReady: function (vis) {
             var c = this._cnt;
-            return !!(c && c.of === Data.channels && c.sig === vis.length + '|' + JSON.stringify(this.off()));
+            return !!(c && c.of === Data.channels && c.sig === vis.length + '|' + JSON.stringify(this.off()) + Land.sig());
         },
         /** Wie counts(), aber in Stücken (je 1500 Sender, dazwischen Pause) – Live TV öffnet sofort, die Zahlen kommen gleich danach */
         countsSoon: function (vis, done) {
@@ -11797,7 +11797,7 @@
             })();
         },
         counts: function (vis) {
-            var sig = vis.length + '|' + JSON.stringify(this.off()), c = this._cnt;
+            var sig = vis.length + '|' + JSON.stringify(this.off()) + Land.sig(), c = this._cnt;
             if (c && c.of === Data.channels && c.sig === sig) return c.res;
             var st = this.countStart(vis);
             this.countRun(st, 0);
@@ -13238,7 +13238,7 @@
         var ids = {}, any = false, f = 0;
         for (var k in Favs.set) if (Favs.set.hasOwnProperty(k) && k.indexOf('live:') === 0) { ids[k.slice(5)] = 1; any = true; }
         if (any) {
-            var vis = EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels)));
+            var vis = LiveScreen.favAll(Land.active('live') ? [] : EventOver.apply(Hidden.apply(Parental.visible('live', Data.channels))));
             for (var i = 0; i < vis.length; i++) if (ids[vis[i].id] && !NameTidy.isSep(vis[i].name)) f++;
         }
         n.textContent = fmtNum(f);
@@ -14250,6 +14250,13 @@
         idx.sort(function (a, b) { return per[b] - per[a] || a - b; });
         return idx.map(function (i) { return GENRE_MARK + GENRE_NAMES[i]; });
     };
+    /** „★ Favoriten“: auch gemerkte Titel aus Ländern, die unter „Länder“ nicht gewählt sind (wie auf der Startseite) */
+    MoviesScreen.prototype.favItems = function () {
+        var fav = this.favType();
+        if (!Land.active(fav)) return this.items().filter(function (m) { return Favs.has(fav, m.id); });
+        var own = this.allItems().filter(function (m) { return Favs.has(fav, m.id); });
+        return Land.without(function () { return Parental.visible(fav, own); });
+    };
     /** Wie viele Filme/Serien in jeder Kategorie stecken (ein Durchlauf über alle Einträge) */
     /** Zahlen der Kategorien im Hintergrund in kurzen Stücken vorrechnen (gleiches Ergebnis wie catCounts) */
     MoviesScreen.prototype.catCountsSoon = function (done) {
@@ -14309,7 +14316,8 @@
             c = sh.cc = { all: all, len: items.length, per: per, year: year, ids: ids, uniq: uniq, dm: dm, ck: cKey };
         }
         var favs = 0, pre = fav + ':';
-        for (var k in Favs.set) if (Favs.set.hasOwnProperty(k) && k.indexOf(pre) === 0 && c.ids[k.slice(pre.length)]) favs++;
+        if (Land.active(fav)) favs = this.favItems().length;
+        else for (var k in Favs.set) if (Favs.set.hasOwnProperty(k) && k.indexOf(pre) === 0 && c.ids[k.slice(pre.length)]) favs++;
         var seenMovies = 0;
         if (this.kind === 'movies') {
             var raw = Seen.raw(), sp = Resume.accKey() + '|mv';
@@ -14710,7 +14718,7 @@
         var items = this.items(), fav = this.favType();
         var cats = this.categories(), cat = cats[this.catIndex];
         if (this.catIndex === 0) return items.slice();
-        if (this.catIndex === 1) return Favs.sort(fav, items.filter(function (m) { return Favs.has(fav, m.id); }));
+        if (this.catIndex === 1) return Favs.sort(fav, this.favItems());
         if (cat === RESUME_CAT) return this.resumeItems();
         if (cat === NEW_CAT) return this.newItems();
         if (cat === NEWEP_CAT) return Parental.visible('series', NewEps.series());
@@ -15162,7 +15170,7 @@
                 // Kategorien in der Reihenfolge des Anbieters
                 (Array.isArray(r[0]) ? r[0] : []).forEach(function (c) { var n = map[String(c.category_id)]; if (n && seen[n] === 1) { seen[n] = 2; cats.push(n); } });
                 for (var n in seen) if (seen.hasOwnProperty(n) && seen[n] === 1) cats.push(n);
-                try { chans = Parental.visible('live', chans); } catch (eP) { /* egal */ }
+                try { chans = Land.without(function () { return Parental.visible('live', chans); }); } catch (eP) { /* egal */ }   // fremde Liste: eigene Länder, die Auswahl gilt dort nicht
                 if (!chans.length) throw new Error(T("Diese Wiedergabeliste liefert keine Live-Sender."));
                 var res = { cats: cats, chans: chans };
                 self.lists[pid] = res;
@@ -23072,7 +23080,8 @@
             var fav = Data.channels.filter(function (c) { return Favs.has('live', c.id); });
             if (fav.length && this.items !== fav && !(this.listTitle && /Favorit/.test(this.listTitle))) lists.push({ name: T("★ Favoriten"), items: fav, fav: true });
         } catch (eF) { /* ohne Favoriten */ }
-        if (this.items !== Data.channels && Data.channels.length > this.items.length) lists.push({ name: T("Alle Sender"), items: Data.channels, all: true });
+        var allCh = Land.active('live') ? Parental.visible('live', Data.channels) : Data.channels;       // nur die gewählten Länder
+        if (this.items !== Data.channels && allCh.length > this.items.length) lists.push({ name: T("Alle Sender"), items: allCh, all: true });
         this.zapLists = lists;
         this.zapCat = 0;
         this.zapIndex = this.index;
