@@ -1765,8 +1765,9 @@
         /** Automatisch auf „Standard“: ruckelt es anhaltend (fünf schlechte Fenster) → erst einfache Animationen, dann Leicht */
         mid: function (dir) {
             if (dir > 0) { this.uBad = Math.max(0, this.uBad - 1); return; }
-            if (!dir || ++this.uBad < 5) return;
-            var was = this.tier();
+            // am ersten Tag nach der Einstufung reichen zwei schlechte Fenster, um von vollen auf einfache Animationen zu gehen
+            var was = this.tier(), need = this.ax().sd && was === 'full' && Date.now() - (this.ax().at || 0) < this.DAY ? 2 : 5;
+            if (!dir || ++this.uBad < need) return;
             this.uBad = this.uGood = 0; this.ax().at = Date.now(); this.axSave();
             Storage.rawSet('liteAuto', was === 'full' ? 'simpleok' : 'on'); this.redo();
             this.perf(was, this.tier(), 0, 0, 0);
@@ -1787,7 +1788,8 @@
                 try { Report.send('verzögerung', this.note('lite')); } catch (e) { /* egal */ }
             } else if (dir > 0) {
                 this.uBad = Math.max(0, this.uBad - 1);
-                if (++this.uGood < 12 || now - a.at < this.wait(a.ul ? 3 : 7)) return;
+                if (++this.uGood < 12 || (a.sd !== 3 && now - a.at < this.wait(a.ul ? 3 : 7))) return;
+                if (a.sd === 3) a.sd = 1;                              // nur vom Startwert aus ohne Wartezeit
                 this.uGood = 0; a.n = (a.n || 0) + 1; a.at = now;
                 var from = this.prof();
                 if (a.ul) { a.ul = 0; this.axSave(); }
@@ -1820,7 +1822,59 @@
          * Viele langsame Bilder (über 50 ms) → eine Stufe herunter. Genug flüssige Bilder → fertig, die Stufe bleibt.
          */
         watching: false, onKey: null,
+        /**
+         * Erster Start (oder „Automatisch“ neu gewählt): sofort die passende Stufe, noch vor dem ersten Bildschirm.
+         * Arbeitsspeicher + immer gleiche kleine Rechenaufgabe (zusammen höchstens etwa eine Viertelsekunde, nur einmal).
+         * Das Gerät misst nur sich selbst – keine Modellliste, keine Werte anderer Geräte. Feste Grenzen (SEED_…) in ms der Rechenaufgabe.
+         * ax.sd: 1 = eingestuft · 2 = ruhig begonnen, läuft es flüssig, folgt gleich die Messung mit vollen Animationen · 3 = Leicht, darf sofort wieder hoch
+         * Danach gilt immer das, was beim Bedienen gemessen wird.
+         */
+        SEED_TOP: 13, SEED_OK: 30, SEED_LOW: 60,
+        kind: function (ms, m) {
+            if (m > 0 && m < 1700) return ms > this.SEED_LOW ? 'on' : 'simple';
+            if (ms > this.SEED_LOW) return 'on';
+            if (ms > this.SEED_OK) return 'simple';
+            return ms <= this.SEED_TOP && m >= this.PREM_MB ? 'prem' : 'off';
+        },
+        put: function (k) {
+            var a = this.ax(), big = !(this.mem() > 0 && this.mem() < 1700);
+            a.sd = k === 'on' ? 3 : k === 'simple' && big ? 2 : 1; a.sk = k; a.at = Date.now();
+            a.up = k === 'prem' ? 1 : 0;
+            this.axSave();
+            Storage.rawSet('liteAuto', k === 'prem' ? 'off' : k);
+        },
+        seed: function () {
+            try {
+                if (this.mode() !== 'auto' || this.auto() !== null || this.ax().sd) return;
+                if (!window.performance || typeof performance.now !== 'function') return;
+                var t0 = performance.now(), best = 0, i, ms;
+                for (i = 0; i < 6; i++) {
+                    ms = Bench.work(); if (!best || ms < best) best = ms;
+                    if (performance.now() - t0 > 160) break;
+                }
+                if (!(best > 0)) return;
+                this.ax().sm = Math.round(best * 10) / 10;
+                this.put(this.kind(best, this.mem()));
+            } catch (e) { /* dann wie bisher: beim Bedienen messen */ }
+        },
+        /** Zweiter Blick in Ruhe (30 s nach dem Start): war das Gerät beim Start nur beschäftigt, gleich eine Stufe höher */
+        refine: function (ms) {
+            try {
+                var a = this.ax(), k = a.sk;
+                if (!k) return;
+                delete a.sk; this.axSave();
+                if (this.mode() !== 'auto' || !(ms > 0) || ms >= (a.sm || 0)) return;
+                var ord = ['on', 'simple', 'off', 'prem'], n = this.kind(ms, this.mem());
+                if (this.auto() !== (k === 'prem' ? 'off' : k) || !!a.up !== (k === 'prem') || this.cut() > 0 || a.ul) return;   // inzwischen beim Bedienen gemessen
+                if (ord.indexOf(n) <= ord.indexOf(k)) return;
+                var from = this.prof();
+                this.watching = false; if (this.onKey) { document.removeEventListener('keydown', this.onKey, true); this.onKey = null; }
+                a.sm = ms; this.put(n); delete a.sk; this.axSave();
+                this.watch(); this.redo(); this.perf(from, this.prof(), 0, 0, 0);
+            } catch (e) { /* egal */ }
+        },
         watch: function () {
+            this.seed();
             var self = this, a = this.auto(), x = this.ax();
             // Genug Arbeitsspeicher, aber nur „einfache Animationen“: nach zwei Wochen (später seltener) noch einmal messen
             if (this.mode() === 'auto' && a === 'simpleok' && this.mem() >= 1700) {
@@ -1860,6 +1914,11 @@
                     if (!self.ax().n) try { toast(T("Dieses Gerät ist für Animationen zu langsam – „Leichte Darstellung“ ist jetzt an. Ändern: Einstellungen."), 6000); } catch (e) { /* egal */ }
                     try { Report.send('verzögerung', 'Leichte Darstellung automatisch an: ' + info); } catch (e2) { /* egal */ }
                 } else if (frames >= 600) {
+                    if (self.ax().sd === 2 && was === 'simple' && self.auto() === 'simple') {
+                        // beim ersten Start vorsichtig begonnen und es läuft: jetzt die vollen Animationen messen
+                        self.ax().sd = 1; self.axSave();
+                        if (slow / frames < 0.05) { Storage.rawSet('liteAuto', null); self.apply(); frames = 0; slow = 0; worst = 0; return; }
+                    }
                     stop();
                     Storage.rawSet('liteAuto', was === 'simple' && self.auto() === 'simple' ? 'simpleok' : 'off');
                     self.perf(was, was, slow, frames, worst);
@@ -2151,7 +2210,7 @@
                 var b = Metrics.get().bench || (Metrics.get().bench = this.b0());
                 var r1 = function (x) { return Math.round(x * 10) / 10; };
                 b.n++; b.sum = r1(b.sum + ms); if (!b.min || ms < b.min) b.min = ms; if (ms > b.max) b.max = ms;
-                if (this.first) { this.first = false; b.fn++; b.first = r1(b.first + ms); this.sFirst = ms; }
+                if (this.first) { Lite.refine(ms); this.first = false; b.fn++; b.first = r1(b.first + ms); this.sFirst = ms; }
                 if (Date.now() - this.t0 > 45 * 60000) {                                          // nach 45 Min. Laufzeit: wird es zäher?
                     b.ln++; b.late = r1(b.late + ms);
                     (this.sLate = this.sLate || []).push(ms); if (this.sLate.length > 4) this.sLate.shift();
