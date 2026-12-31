@@ -215,11 +215,16 @@ object Recorder {
                 else arm(ctx, o)
             } else if (status == "recording" && !RecordingService.isRunning(id)) {
                 // App wurde während der Aufnahme beendet: weiter aufnehmen oder abschließen
-                if (o.optLong("end") > now) RecordingService.start(ctx, id)
+                if (o.optLong("end") > now && !stopWanted(o)) RecordingService.start(ctx, id)
                 else closeInterrupted(ctx, id)
             }
         }
     }
+
+    /** Stoppwunsch dauerhaft merken (gilt auch nach einem Neustart der App) */
+    fun markStop(ctx: Context, id: String) = update(ctx, id) { if (it.optString("status") == "recording") it.put("stop", 1L) }
+
+    fun stopWanted(o: JSONObject) = o.optLong("stop", 0L) == 1L
 
     /** Aufnahme wurde unterbrochen und ihre Zeit ist vorbei: abschließen mit der echten Dateigröße */
     fun closeInterrupted(ctx: Context, id: String) = update(ctx, id) {
@@ -279,6 +284,7 @@ class RecordingService : Service() {
 
         fun stop(ctx: Context, id: String) {
             stopRequested[id] = true
+            Recorder.markStop(ctx, id)                       // merken, falls die App beendet wird, bevor die Aufnahme abgeschlossen ist
             val i = Intent(ctx, RecordingService::class.java).setAction("stop").putExtra("id", id)
             try { ctx.startService(i) } catch (e: Exception) { }
         }
@@ -310,7 +316,7 @@ class RecordingService : Service() {
         val status = item?.optString("status") ?: ""
         // Fertige oder gestoppte Aufnahmen nie noch einmal anfassen (das System kann den Startbefehl wiederholen)
         if (item == null || (status != "scheduled" && status != "recording")) { stopIfIdle(startId); return START_NOT_STICKY }
-        if (item.optLong("end") <= System.currentTimeMillis()) {
+        if (item.optLong("end") <= System.currentTimeMillis() || (status == "recording" && Recorder.stopWanted(item))) {
             if (status == "recording") Recorder.closeInterrupted(this, id)
             else Recorder.update(this, id) { it.put("status", "missed") }
             stopIfIdle(startId)

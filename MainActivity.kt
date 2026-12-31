@@ -431,8 +431,10 @@ class MainActivity : Activity() {
                 emit("stall", "Bild stand still (normale Bildausgabe) – Sender automatisch neu geöffnet")
             }
             // Wie beim Umschalten: Sender ganz neu öffnen (nur Nachladen half beim zweiten Hänger oft nicht)
+            // Film, Folge oder Aufnahme: an derselben Stelle weiter statt von vorn
+            val at = if (!currentIsLive && player.isCurrentMediaItemSeekable && player.duration != C.TIME_UNSET) player.currentPosition else C.TIME_UNSET
             player.stop()
-            player.setMediaItem(playItem())
+            if (at != C.TIME_UNSET && at > 0L) player.setMediaItem(playItem(), at) else player.setMediaItem(playItem())
             player.prepare()
             player.playWhenReady = true
             if (!(tunnelOn && tunnelFreezes >= 2)) emit("notice", "Bild hing – Sender wird neu geladen …")
@@ -1148,12 +1150,13 @@ class MainActivity : Activity() {
 
     /** XMLTV laden, nur die nächsten 36 Stunden der eigenen Sender behalten, als Datei speichern */
     private fun epgDownload(address: String, account: String, wanted: Set<String>) {
+        val off = clockOff                                   // Uhr des Geräts geht falsch: mit der richtigen Zeit filtern (wie die Oberfläche)
         if (epgBusy) return
         epgBusy = true
         Thread {
             try {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-                val now = System.currentTimeMillis()
+                val now = System.currentTimeMillis() + off
                 val from = now - 3 * 3600_000L
                 val until = now + 36 * 3600_000L
                 var conn = URL(address).openConnection() as HttpURLConnection
@@ -2665,7 +2668,8 @@ class MainActivity : Activity() {
                 currentUrl = url
                 // Live TV mit VLC? (Einstellungen → Player Live TV)
                 val prefs = getSharedPreferences("imptv_native", Context.MODE_PRIVATE)
-                useVlc = currentIsLive && vlc.available && !ptsProbe && (forceVlcNext || prefs.getString("liveEngine", "exo") == "vlc")
+                // Ausdrücklich verlangt (z. B. Film mit Format, das der eingebaute Player nicht lesen kann) gilt auch für Filme und Serien
+                useVlc = vlc.available && !ptsProbe && (forceVlcNext || (currentIsLive && prefs.getString("liveEngine", "exo") == "vlc"))
                 forceVlcNext = false
                 if (useVlc) {
                     SyncTap.stop()
@@ -2673,7 +2677,7 @@ class MainActivity : Activity() {
                     player.clearMediaItems()
                     parkVideo()
                     placeView(vlc.view(root), x, y, w, h)
-                    vlc.open(url, true, prefs.getString("buffer", "normal") ?: "normal")
+                    vlc.open(url, currentIsLive, prefs.getString("buffer", "normal") ?: "normal")
                     updateCache()
                     return@post
                 }
