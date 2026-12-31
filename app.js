@@ -1528,7 +1528,7 @@
      * nur die Tasten im Player sollen nicht warten. Wird gerade bedient: kleine Stücke, Tasten zuerst.
      */
     /** Bildschirm, der gerade „wird vorbereitet“ zeigt: solange dort niemand Tasten drückt, rechnet die Vorbereitung in großen Stücken */
-    var PrepWait = { s: null };
+    var PrepWait = { s: null, t: 0 };       // t: seit wann gewartet wird – die Taste, die den Bildschirm geöffnet hat, zählt nicht als „wird gerade bedient“
     function warmSlice(idle) {
         var full = Lite.tier() === 'full', since = Date.now() - (Nav.userAt || 0), pw = PrepWait.s;
         if (pw && (!pw.prepping || Nav.top() !== pw)) { PrepWait.s = pw = null; }    // fertig oder verlassen: Verweis lösen
@@ -1544,7 +1544,7 @@
      * (früher 80–150 ms am Stück). Kurz nach einer Taste: winzige Stücke, die Fernbedienung kommt zuerst.
      */
     function prepSlice() {
-        var full = Lite.tier() === 'full', since = Date.now() - (Nav.userAt || 0);
+        var full = Lite.tier() === 'full', since = (Nav.userAt || 0) <= PrepWait.t ? 1e9 : Date.now() - Nav.userAt;
         if (Lite.ultra()) return since < 1000 ? { budget: 4, pause: 30 } : { budget: 12, pause: 4 };   // Ultra-Leicht: Fernbedienung immer zuerst
         if (since < 1000) return { budget: full ? 8 : 5, pause: 30 };
         return { budget: PREP_REST, pause: 4 };
@@ -13165,7 +13165,7 @@
         root.appendChild(box);
         if (this.prepping === list) return;
         this.prepping = list;
-        PrepWait.s = this;
+        PrepWait.s = this; PrepWait.t = Date.now();
         var here = function () { return Nav.top() === self && self.prepping === list; };
         // Beim Warten große Stücke (schneller fertig); drückt jemand eine Taste, kleine – die Fernbedienung bleibt sofort bedienbar
         var slice = prepSlice;
@@ -14242,6 +14242,29 @@
             while (!job.step(1e9)) { /* alles am Stück */ }
             return this._c[type].map;
         },
+        /**
+         * Für einen Bildschirm, der schon da ist und nur noch die Gruppen braucht (Reihe „Mehr davon“ auf der Filmseite):
+         * wie groupsSoon, aber auch das Wiederherstellen läuft nur in kurzen Stücken – nie am Stück (Sticks standen hier 2–10 s).
+         * live() = der Bildschirm wartet noch darauf (größere Stücke, Tasten zuerst); danach wie jede Hintergrundarbeit.
+         * done(false) = die Liste wurde inzwischen ausgetauscht.
+         */
+        whenReady: function (all, done, live) {
+            var self = this, type = (all[0] && all[0].type) === 'series' ? 'series' : 'movie';
+            PrepWait.t = Date.now();
+            (function go() {
+                if (self.ready(all, true)) { done(true); return; }
+                if (self.listOf(type) !== all) { done(false); return; }
+                var ws = live() ? prepSlice() : warmSlice(function (full) { return full ? 40 : 20; });
+                self.restoreSoon(type, all);                       // gemerkte Gruppen vom Gerät (nur beim ersten Mal, sonst ohne Wirkung)
+                var rj = self._rj[type], job = self._jobs[type];
+                if (rj && rj.all === all) self.restoreRun(rj, ws.budget);
+                else {
+                    if (!job || job.all !== all || job.len !== all.length) job = self.groupJob(all);
+                    job.step(ws.budget);
+                }
+                setTimeout(go, ws.pause);
+            })();
+        },
         /** Gruppen im Hintergrund in kurzen Zeitstücken bilden (große Listen: 100.000+ Titel blockierten sonst Sekunden) */
         groupsSoon: function (all, done) {
             if (!all || !all.length) { if (done) done(); return; }
@@ -15207,7 +15230,8 @@
     /** Muss die Liste vor dem Anzeigen noch vorbereitet werden? Nur bei großen Listen – kleine gehen am Stück schnell genug */
     MoviesScreen.prototype.prepNeeded = function () {
         var all = this.allItems();
-        if (!all || all.length < 15000) return false;
+        // auch mittlere Listen (früher erst ab 15.000): auf Sticks stand „Filme“/„Serien“ sonst 0,5–1,1 s still
+        if (!all || all.length < 1500) return false;
         if (Dups.on() && !Dups.ready(all)) return true;
         var last = all[all.length - 1];
         if (!!last && last._gm === undefined) return true;    // Genres werden der Reihe nach vorbereitet: letzter Titel fehlt noch
@@ -15225,10 +15249,12 @@
         box.appendChild(h('div', 'vprep-sp'));
         box.appendChild(h('div', 'vprep-t', Tf("{0} werden vorbereitet …", [title])));
         box.appendChild(h('div', 'vprep-s', Tf("Deine Liste hat {0} Titel. Das dauert nur beim ersten Öffnen nach dem Start etwas.", [fmtNum(all.length)])));
+        // Mittlere Listen sind meist gleich fertig: den Hinweis erst nach einem Moment zeigen, sonst blitzt er nur auf
+        if (all.length < 15000) { box.style.visibility = 'hidden'; setTimeout(function () { box.style.visibility = ''; }, 350); }
         root.appendChild(box);
         if (this.prepping === all) return;
         this.prepping = all;
-        PrepWait.s = this;
+        PrepWait.s = this; PrepWait.t = Date.now();
         var fin = function () {
             if (PrepWait.s === self) PrepWait.s = null;
             if (self.prepping !== all) return;
@@ -15236,11 +15262,13 @@
             if (self.openAt) self.openAt = Date.now();         // Messung „Öffnen dauerte“ ab jetzt – das Vorbereiten lief ohne Hänger
             if (Nav.top() === self) Nav.show(self);
         };
+        // Liste mittendrin ausgetauscht (neu geladen): noch auf diesem Bildschirm? Dann mit der neuen Liste weitermachen statt ewig zu warten
+        var again = function () { self.prepping = null; if (Nav.top() === self) Nav.show(self); };
         var genres = function () {
             var i = 0, learned = Genre.load(), hk = self.favType(), cKey = self.memoKey();
             var cHid = HiddenCats.tester(hk), cSeen = {}, cOut = [];
             (function step() {
-                if (self.allItems() !== all || Nav.top() !== self) { self.prepping = null; return; }   // verlassen: Hintergrund-Vorbereitung macht den Rest
+                if (self.allItems() !== all || Nav.top() !== self) { again(); return; }   // verlassen: Hintergrund-Vorbereitung macht den Rest
                 var ws = warmSlice(function (full) { return full ? 40 : 20; }), tS = Date.now();
                 for (; i < all.length; i++) {
                     var it = all[i];
@@ -15273,7 +15301,7 @@
                 if (self.prepping === all && Nav.top() === self) { try { self.catCountsSoon(next); } catch (eC) { next(); } } else fin();
             })();
         };
-        setTimeout(function () { if (Dups.on()) Dups.groupsSoon(all, genres); else genres(); }, 50);
+        setTimeout(function () { if (Dups.on()) Dups.whenReady(all, function (ok) { if (ok) genres(); else again(); }, function () { return self.prepping === all && Nav.top() === self; }); else genres(); }, all.length < 15000 ? 16 : 50);
     };
     MoviesScreen.prototype.render = function (root) {
         var tm = { t: Date.now(), parts: [] };                  // Zeiten für den Fehlerbericht (ab der ersten Zeile)
@@ -16947,10 +16975,40 @@
         // „Mehr davon“: ähnliche Filme (gleiche Reihe, gleiche Kategorie) – ist das Verzeichnis noch nicht fertig, kommt die Reihe gleich nach
         var simFirst = Similar.find(m, 15);
         lap('Ähnliche suchen');
-        if (simFirst) addSimilar(simFirst);
-        else Similar.build(function () { if (Nav.top() !== self) return; var s2 = Similar.find(m, 15); if (s2) addSimilar(s2); }, self);
+        var simHold = null;
+        if (simFirst) showSimilar(simFirst);
+        else {
+            if ((Data.movies || []).length > 500) holdSimilar();
+            Similar.build(function () { if (Nav.top() !== self) return; showSimilar(Similar.find(m, 15) || []); }, self);
+        }
         lap('Ähnliche zeigen');
+        /** Platzhalter für „Mehr davon“, solange die Reihe noch ausgerechnet wird – die Seite ist schon bedienbar */
+        function holdSimilar() {
+            if (simHold) return;
+            simHold = h('div', 'similar');
+            simHold.appendChild(h('div', 'cast-head', T("Mehr davon") + (m.cat ? '  ·  ' + m.cat : '')));
+            var box = h('div', 'similar-hold');
+            box.style.cssText = 'height:255px;margin:12px 0 66px 6px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0,rgba(255,255,255,.07) 170px,transparent 170px,transparent 182px)';
+            simHold.appendChild(box);
+            body.appendChild(simHold);
+        }
+        /** Doppelte Fassungen (4K/HD) müssen gruppiert sein, bevor die Reihe erscheint: fehlt das noch, in kurzen Stücken statt am Stück */
+        function showSimilar(list) {
+            var all = Data.movies, finish = function () {
+                if (simHold && simHold.parentNode) simHold.parentNode.removeChild(simHold);
+                simHold = null;
+                addSimilar(list);
+            };
+            if (!list.length || !all || !all.length || !Dups.on() || Dups.ready(all, true)) { finish(); return; }
+            holdSimilar();
+            Dups.whenReady(all, function (ok) {
+                if (Nav.top() !== self || !document.documentElement.contains(body)) return;       // verlassen oder neu gezeichnet
+                if (!ok) list = [];
+                finish();
+            }, function () { return Nav.top() === self; });
+        }
         function addSimilar(similar) {
+        if (!similar.length) return;
         var mg = Dups.of(m);
         if (mg) similar = similar.filter(function (x) { return mg.items.indexOf(x) < 0; });
         similar = Dups.collapse(similar);
