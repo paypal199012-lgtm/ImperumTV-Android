@@ -2973,3 +2973,12 @@ body.ultra .focusable, body.ultra .poster, body.ultra .row, body.ultra .tile { -
 .wl-nn { font-size: 26px; font-weight: 700; color: #fff; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wl-in { display: inline-block; margin-left: 12px; padding: 0 10px; border-radius: 12px; line-height: 26px; font-size: 19px; background: #e2c27a; color: #15100a; }
 .wl-two .wl-act { position: absolute; right: 20px; top: 26px; margin: 0; }
+
+/* ---------- Menüs: Erklärung oben, einheitliche Auswahl, lesbare Kachel ---------- */
+.set6-list.set6-scroll { margin: -5px -5px 0; padding: 5px 5px 0; }
+.hint.set6-hint { color: #f0e3c4; }
+.poster.resume .sub.lang { font-size: 17px; }
+.poster.resume.focused .sub { color: #fff3d2; }
+.modal-list .btn-tick { color: #f4dc9e; }
+.modal-list .button.focused .btn-tick { color: inherit; }
+.modal-many .modal-buttons .button { padding-top: 9px; padding-bottom: 9px; margin-bottom: 8px; }
