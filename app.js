@@ -16351,7 +16351,7 @@
             var ser = e.kind === 'episode' && e.series;             // Folge in die zweite Zeile: neben langen Serientiteln war sie abgeschnitten
             node.appendChild(h('div', 'title', ser ? e.series.name : Resume.label(e)));
             var left = ser ? Resume.shortText(e) : Resume.leftText(e);
-            node.appendChild(h('div', 'sub' + (left.length > 19 ? ' lang' : ''), left));
+            node.appendChild(h('div', 'sub' + (left.length > 20 ? ' lang' : ''), left));
             focusable(node, 'cont-' + e.key, function () { self.open(e); }, 'grid');
             node._entry = e;
             grid.appendChild(node);
