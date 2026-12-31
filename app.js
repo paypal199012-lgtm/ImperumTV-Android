@@ -10550,60 +10550,6 @@
     // Aufnahmen (nur in der Android-App)
     // =====================================================================
 
-    var Rec = {
-        available: function () { return !!(AB && AB.recSchedule); },
-        list: function () {
-            if (!this.available()) return [];
-            var off = TimeFix.off;
-            try { return (JSON.parse(AB.recList()) || []).map(function (r) { if (off && r) { if (r.start) r.start += off; if (r.end) r.end += off; } return r; }); } catch (e) { return []; }
-        },
-        storage: function () {
-            try { return JSON.parse(AB.recStorage()); } catch (e) { return null; }
-        },
-        /** Live-Adresse für Aufnahmen: immer TS, das lässt sich am besten speichern */
-        url: function (ch) {
-            if (Api.acc && Api.acc.m3u) return M3U.url(ch.id);
-            return Api.acc.server + '/live/' + Api.creds() + '/' + ch.id + '.ts';
-        },
-        /** Aufnahme planen. Rückgabe: true oder Fehlertext */
-        schedule: function (ch, title, start, end, progStart, progEnd) {
-            var now = Date.now();
-            var res = AB.recSchedule(JSON.stringify({
-                channelId: ch.id, channel: ch.name, title: title || ch.name, url: this.url(ch),
-                start: Math.max(now, start) - TimeFix.off, end: end - TimeFix.off,
-                progStart: progStart || start, progEnd: progEnd || end
-            }));
-            if (!res || res.charAt(0) === '!') return res ? res.slice(1) : T("Aufnahme konnte nicht geplant werden.");
-            return true;
-        },
-        /** Geplante/laufende Aufnahmen je Sender und Sendungsbeginn */
-        marks: function () {
-            var map = {};
-            this.list().forEach(function (r) {
-                if (r.status === 'scheduled' || r.status === 'recording') map[r.channelId + ':' + (r.progStart || r.start)] = r;
-            });
-            return map;
-        },
-        sizeText: function (bytes) {
-            if (!bytes) return '0 MB';
-            if (bytes > 1e9) return (bytes / 1e9).toFixed(1).replace('.', ',') + ' GB';
-            return Math.round(bytes / 1e6) + ' MB';
-        }
-    };
-
-    function dateText(ms) {
-        var d = tzFix(new Date(ms)), days = L10N.daysShort;
-        var today = tzFix(new Date(Date.now())); today.setHours(0, 0, 0, 0);
-        var diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - today) / 86400000);
-        var day = diff === 0 ? T("Heute") : diff === 1 ? T("Morgen") : diff === -1 ? T("Gestern") : days[d.getDay()] + ' ' + pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + '.';
-        return day + ' ' + fmtClock(new Date(ms));
-    }
-
-    // =====================================================================
-    // Startbildschirm
-    // =====================================================================
-
-    /** „Stand … Uhr“ unter „Aktualisieren“: während des Ladens im Hintergrund „wird aktualisiert …“, danach gleich die neue Zeit */
     var Fresh = {
         busy: false,
         label: function () {
