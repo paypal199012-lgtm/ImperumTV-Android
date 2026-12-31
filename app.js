@@ -16962,7 +16962,7 @@
         if (Lite.prem()) premCover(cover, m.logo);                     // Premium: sofort das schon geladene Raster-Cover
         d.appendChild(cover);
         var body = h('div', 'body');
-        body.appendChild(h('h1', null, m.name));
+        body.appendChild(h('h1', String(m.name || '').length > 42 ? 'lt' : null, m.name));
         var meta = h('div', 'meta', m.year ? String(m.year) : '');
         var rating = h('div', 'rating', '');
         body.appendChild(meta);
@@ -17226,7 +17226,7 @@
         if (info.trailer) body.appendChild(Trailer.button(info.trailer, s.name));
         // Player-Wahl nur noch unter Einstellungen (Knopf hier ausgeblendet)
         // Besetzung mit Fotos (wie bei Filmen) – ein Druck zeigt alle Filme und Serien mit der Person
-        if (castNames.length) { var cn = castNode(castNames, 'row'); cn.classList.add('s1-castrow'); body.appendChild(cn); }
+        if (castNames.length) { var cn = castNode(castNames, 'row'); cn.classList.add('s1-castrow'); body.appendChild(cn); d.classList.add('cast'); }
 
         // Staffeln
         var seasons = [];
@@ -22653,6 +22653,7 @@
             return;
         }
         box.classList.remove('hidden');
+        box.classList.toggle('intro', kind === 'intro');        // Intro: nur der Knopf, kein Kasten vor dem Bild
         function button(key, label, primary, action) {
             var b = h('div', 'pp-btn' + (primary ? ' primary' : ''), label);
             focusable(b, key, action, 'pop');
@@ -22661,7 +22662,7 @@
         }
         if (kind === 'intro') {
             button('pp-intro', T("⏭  Intro überspringen"), true, function () { self.skipIntro(); });
-            box.appendChild(h('div', 'pp-hint', T("OK drücken")));
+            box.firstChild.appendChild(h('span', 'pp-ok', 'OK'));
             return;
         }
         var n = this.items[this.index + 1];

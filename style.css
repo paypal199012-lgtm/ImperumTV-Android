@@ -2994,3 +2994,18 @@ body.finger .pb-tip { bottom: 114px; }
 body.finger .pb-ic svg { width: 42px; height: 42px; }
 body.finger .pb-btn.pb-gap { margin-left: 24px; }
 body.finger .pb-btn.pb-gap-r { margin-right: 26px; }
+
+/* ---------- Live 130 ---------- */
+/* Meldung (Fernseher): oben in der freien Kopfzeile, verdeckt keinen Sender mehr */
+body:not(.finger):not(.ios) #toast { top: 14px; padding: 15px 30px; }
+/* Filmseite: langer Titel kleiner, damit „Mehr davon“ unten ganz zu sehen ist */
+.detail h1.lt { font-size: 42px; line-height: 48px; margin-bottom: 8px; }
+.detail h1.lt ~ .similar .poster, .detail h1.lt ~ .similar .poster .img { width: 150px; }
+.detail h1.lt ~ .similar .poster .img { height: 225px; }
+/* Serienseite: Beschreibung bis zu vier Zeilen, größer; mit Besetzung zwei Zeilen wie bisher, aber mit „…“ */
+.detail.s1 .splot { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.detail.s1:not(.cast) .splot { -webkit-line-clamp: 4; font-size: 27px; line-height: 37px; max-height: 148px; margin: 4px 0 16px; }
+/* „Intro überspringen“: nur der Knopf */
+#player-pop.intro { min-width: 0; padding: 0; background: none; border: none; }
+#player-pop.intro .pp-btn { margin: 0; padding: 18px 20px 18px 34px; font-size: 32px; box-shadow: 0 8px 26px rgba(0,0,0,.55); }
+.pp-ok { display: inline-block; margin-left: 22px; padding: 4px 16px; border-radius: 22px; background: rgba(26,20,8,.85); color: #f4dc9e; font-size: 24px; }
