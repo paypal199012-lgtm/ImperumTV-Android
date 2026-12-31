@@ -14595,7 +14595,7 @@
     MoviesScreen.prototype.memoKey = function () {
         var all = this.allItems(), sh = this.sh();
         if (sh.all !== all) { sh.all = all; sh.gen = (sh.gen || 0) + 1; }
-        return sh.gen + '|' + (all ? all.length : 0) + '|' + Parental.sig() + '|' + HiddenCats.sig();
+        return sh.gen + '|' + (all ? all.length : 0) + '|' + Parental.sig() + '|' + HiddenCats.sig() + '|' + new Date(Date.now()).getFullYear();   // Jahr: „Filme 2027“ auch, wenn die App über Neujahr offen bleibt
     };
     /** Gilt für die Zahlen (Kategorien, Genres): Liste, Kindersicherung, ausgeblendete Kategorien und Fassungs-Modus */
     MoviesScreen.prototype.countKey = function () { return this.memoKey() + '|' + Dups.mode(); };
