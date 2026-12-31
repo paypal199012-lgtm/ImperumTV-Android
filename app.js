@@ -7370,6 +7370,519 @@
         return LANG[c] || (c ? c.toUpperCase() : fallback);
     }
 
+    var Player = {
+        tizen: false,
+        av: null,
+        video: null,
+        handlers: {},
+        subtitleOn: false,
+        subIndex: -1,
+
+        init: function () {
+            this.video = $('#html-player');
+            this.android = !!AB;
+            this.tizen = !this.android && typeof webapis !== 'undefined' && !!webapis.avplay;
+            if (this.tizen) this.av = webapis.avplay;
+            var self = this;
+            // Ereignisse vom Android-Player
+            window.__androidPlayerEvent = function (name, a, b) { self.emit(name, a, b); };
+            this.video.addEventListener('waiting', function () { self.emit('buffer', true); });
+            this.video.addEventListener('playing', function () { self.emit('buffer', false); });
+            this.video.addEventListener('timeupdate', function () { self.emit('time', self.video.currentTime); });
+            this.video.addEventListener('ended', function () { self.emit('end'); });
+            this.video.addEventListener('error', function () {
+                if (!self.video.getAttribute('src')) return;   // kommt nach dem Stoppen, ignorieren
+                self.emit('error', T("Format wird im Browser nicht unterstützt"));
+            });
+        },
+
+        on: function (handlers) { this.handlers = handlers || {}; },
+        /** Messung „Umschalten bis erstes Bild“ abschließen (ms < 0: kein Bild) */
+        zapEnd: function (ms) {
+            var z = this.zap; if (!z) return;
+            this.zap = null; clearTimeout(this.zapTimer); this.zapTimer = null;
+            if (ms < 0) { if (Date.now() - z.at > 1500) Metrics.zapped(z.live, -1); return; }   // sehr schnell weitergeschaltet: zählt nicht
+            if (ms < 60000) Metrics.zapped(z.live, ms);
+        },
+        emit: function (name, a, b) {
+            if (name === 'castDevices' || name === 'castResult') { try { TvCast.onEvent(name, a); } catch (eC) { /* egal */ } return; }
+            if (this.zap) {
+                var zz = this.zap, self0 = this;
+                if (name === 'frame') this.zapEnd(Date.now() - zz.at);
+                else if (name === 'ready' && !this.zapTimer && this.vlcOn) {
+                    // VLC meldet kein „erstes Bild“: dann zählt „bereit“, wenn binnen 3 s nichts anderes kommt
+                    var rd = Date.now() - zz.at;
+                    this.zapTimer = setTimeout(function () { self0.zapTimer = null; if (self0.zap === zz) self0.zapEnd(rd); }, 3000);
+                }
+            }
+            if (name === 'buffer') NetQ.onBuffer(!!a);
+            if (name === 'ready') this.gotReady = true;
+            if (name === 'buffer') this.isBuf = !!a;
+            if (name === 'frame') { this.gotFrame = true; try { Party.onFrame(); } catch (eP) { /* egal */ } }
+            // Stand für die Fernhilfe (Admin sieht, ob der Sender läuft)
+            var st = this.st || (this.st = { at: Date.now() });
+            if (name === 'error') { st.err = String(a || T("Fehler")); st.errAt = Date.now(); }
+            else if (name === 'blank' || name === 'stuck') { st.bad = String(a || name); st.badAt = Date.now(); }
+            else if (name === 'ready' || name === 'frame') st.okAt = Date.now();
+            var f = this.handlers[name]; if (f) f(a, b);
+        },
+
+        /** rect in 1920er-Koordinaten oder null für Vollbild */
+        /**
+         * Läuft genau dieser Sender schon (z. B. in der Vorschau)? Dann nur das Bild verschieben/vergrößern,
+         * ohne neu zu laden. true = übernommen.
+         */
+        keep: function (url, rect) {
+            if (!url || this.url !== url) return false;
+            this.setRect(rect);
+            this.applyAspect(rect ? 'fit' : this.aspect());
+            return true;
+        },
+
+        open: function (url, rect) {
+            this.stop();
+            this.url = url;
+            this.subtitleOn = false;
+            this.subIndex = -1;
+            this.audioLangs = this.nextLangs || '';            // nur für genau diesen Film/diese Folge
+            this.gotReady = false; this.gotFrame = false;
+            this.st = { at: Date.now() };
+            this.zap = this.android ? { at: Date.now(), live: !/\/(movie|series)\//i.test(url) } : null;   // nur Android meldet „erstes Bild“
+            this.nextLangs = '';
+            NetQ.reset();
+            Sleep.awake(true);
+            this.emit('buffer', true);
+            var self = this;
+
+            if (this.android) {
+                this.curRect = rect || null;
+                this.boxed = false;
+                // Läuft dieser Sender mit VLC? (Merker für das saubere Beenden, siehe stop)
+                var liveU = /\/live\//.test(url), vlcE = false;
+                try { vlcE = !!AB.getLiveEngine && AB.getLiveEngine() === 'vlc'; } catch (eLe) { /* egal */ }
+                this.vlcOn = !!this.fv || (liveU && vlcE);
+                this.fv = false;
+                var langs = this.audioLangs || '', asp = rect ? 'fit' : this.aspect();
+                var go = function () {
+                    if (self.url !== url) return;                   // inzwischen gestoppt oder anderer Sender
+                    var fr = self.fractions(self.curRect);
+                    if (AB.setAudioLangs) AB.setAudioLangs(langs);
+                    AB.open(url, fr.x, fr.y, fr.w, fr.h);
+                    self.applyAspect(self.curRect ? asp : self.aspect());   // danach: legt bei 4:3 usw. die Fläche passend
+                };
+                if (this.vlcGate) this.vlcQ = go; else go();
+            } else if (this.tizen) {
+                var av = this.av;
+                try {
+                    av.open(url);
+                    av.setListener({
+                        onbufferingstart: function () { self.emit('buffer', true); },
+                        onbufferingprogress: function () { },
+                        onbufferingcomplete: function () { self.emit('buffer', false); },
+                        oncurrentplaytime: function (ms) { self.emit('time', ms / 1000); },
+                        onstreamcompleted: function () { self.emit('end'); },
+                        onevent: function () { },
+                        onerror: function (e) { self.emit('error', String(e)); },
+                        onsubtitlechange: function (duration, text) { self.emit('subtitle', text, duration); }
+                    });
+                    try { av.setStreamingProperty('USER_AGENT', 'ImperumTV/1.0 (SmartTV)'); } catch (e1) { /* nicht überall verfügbar */ }
+                    this.setRect(rect);
+                    this.applyAspect(rect ? 'fit' : this.aspect());
+                    av.prepareAsync(function () {
+                        try { av.setSilentSubtitle(true); } catch (e3) { /* egal */ }
+                        av.play();
+                        self.emit('buffer', false);
+                        self.emit('ready');
+                    }, function (err) {
+                        self.emit('error', String(err));
+                    });
+                } catch (e) {
+                    this.emit('error', e && e.message ? e.message : String(e));
+                }
+            } else {
+                var v = this.video;
+                this.setRect(rect);
+                this.applyAspect(rect ? 'fit' : this.aspect());
+                v.src = url;
+                var p = v.play();
+                if (p && p.catch) p.catch(function () { /* Autoplay im Browser blockiert */ });
+                setTimeout(function () { self.emit('ready'); }, 0);
+            }
+        },
+
+        /** Bildbereich als Anteil des sichtbaren Fensters (für Android) */
+        fractions: function (rect) {
+            var vp = viewportSize(), w = vp.w, hh = vp.h;
+            if (!rect) return { x: 0, y: 0, w: 1, h: 1 };
+            return {
+                x: (offX + rect.x * scale) / w, y: (offY + rect.y * scale) / hh,
+                w: rect.w * scale / w, h: rect.h * scale / hh
+            };
+        },
+
+        setRect: function (rect) {
+            this.curRect = rect || null;
+            this.place(rect);
+        },
+
+        /** Bildfläche an eine Stelle legen (1920er-Koordinaten, null = ganzer Bildschirm) */
+        place: function (rect) {
+            if (this.android) {
+                if (this.vlcGate) return;                       // VLC wird gerade beendet: neue Fläche kommt mit dem Öffnen
+                var fr = this.fractions(rect);
+                AB.setRect(fr.x, fr.y, fr.w, fr.h);
+                return;
+            }
+            var r = rect || { x: 0, y: 0, w: SW, h: SH };
+            var node = this.tizen ? $('#av-player') : this.video;
+            node.style.left = (offX + r.x * scale) + 'px';
+            node.style.top = (offY + r.y * scale) + 'px';
+            node.style.width = (r.w * scale) + 'px';
+            node.style.height = (r.h * scale) + 'px';
+            if (this.tizen) {
+                try { this.av.setDisplayRect(Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h)); } catch (e) { /* noch nicht offen */ }
+            }
+        },
+
+        hideSurface: function () {
+            var nodes = [$('#av-player'), this.video];
+            for (var i = 0; i < nodes.length; i++) { nodes[i].style.width = '0'; nodes[i].style.height = '0'; }
+        },
+
+        stop: function () {
+            try { this.zapEnd(-1); } catch (eZ) { /* nur Messung */ }      // Sender kam nie ins Bild
+            this.url = null;
+            try { Watch.set(''); } catch (e0) { /* egal */ }
+            if (this.android) {
+                this.vlcQ = null;                                   // wartende Öffnung gilt nicht mehr (Stopp/anderer Sender)
+                if (this.vlcOn) {
+                    // VLC beenden: Bildfläche erst aus dem Bild schieben, dann stoppen. Sonst bleibt auf manchen
+                    // Fire TV (Cube) das letzte VLC-Bild als Streifen/Standbild stehen und verdeckt den nächsten Sender (nur Ton)
+                    this.vlcOn = false;
+                    try { AB.setRect(-0.05, -0.05, 0.0005, 0.0005); } catch (eP) { /* egal */ }
+                    var self = this;
+                    clearTimeout(this.vlcGate);
+                    this.vlcGate = setTimeout(function () {
+                        self.vlcGate = null;
+                        try { AB.stop(); } catch (eS) { /* egal */ }
+                        var q = self.vlcQ; self.vlcQ = null;
+                        if (q) q();
+                    }, 250);
+                    return;
+                }
+                if (this.vlcGate) { this.vlcQ = null; return; }   // Stoppen läuft schon (s. o.)
+                AB.stop(); return;
+            }
+            if (this.tizen) {
+                try { this.av.stop(); } catch (e) { /* war nicht offen */ }
+                try { this.av.close(); } catch (e2) { /* egal */ }
+            } else if (this.video) {
+                try { this.video.pause(); } catch (e3) { /* egal */ }
+                this.video.removeAttribute('src');
+                try { this.video.load(); } catch (e4) { /* egal */ }
+            }
+            this.hideSurface();
+        },
+
+        isPlaying: function () {
+            if (this.android) return AB.isPlaying();
+            if (this.tizen) { try { return this.av.getState() === 'PLAYING'; } catch (e) { return false; } }
+            return !this.video.paused;
+        },
+
+        toggle: function () {
+            if (this.android) { AB.toggle(); return; }
+            if (this.tizen) {
+                try { if (this.av.getState() === 'PLAYING') this.av.pause(); else this.av.play(); } catch (e) { /* egal */ }
+            } else {
+                if (this.video.paused) this.video.play(); else this.video.pause();
+            }
+        },
+
+        current: function () {
+            if (this.android) return AB.position();
+            if (this.tizen) { try { return this.av.getCurrentTime() / 1000; } catch (e) { return 0; } }
+            return this.video.currentTime || 0;
+        },
+
+        duration: function () {
+            var d;
+            if (this.android) d = AB.duration();
+            else if (this.tizen) { try { d = this.av.getDuration() / 1000; } catch (e) { d = 0; } }
+            else d = this.video.duration;
+            return isFinite(d) && d > 0 && d < 86400 ? d : 0;
+        },
+
+        /** Bildformat: 'fit' = ganzes Bild, 'zoom' = Bildschirm füllen, 'fill' = strecken */
+        ASPECTS: [
+            { id: 'fit', name: T("Original (ganzes Bild)") },
+            { id: 'fill', name: T("Vollbild (strecken)") },
+            { id: 'zoom', name: T("Zoom (füllen, Ränder abschneiden)") },
+            { id: '16:9', name: '16:9', ratio: 16 / 9 },
+            { id: '4:3', name: '4:3', ratio: 4 / 3 },
+            { id: '21:9', name: T("21:9 (Kino)"), ratio: 21 / 9 }
+        ],
+        /** Bildformat wird je Sender / Film / Serie gemerkt (Schlüssel setzt der Player-Bildschirm) */
+        aspectKey: null,
+        aspect: function () {
+            if (!this.aspectKey) return 'fit';
+            return Storage.get('aspects', {})[this.aspectKey] || 'fit';
+        },
+        setAspect: function (mode) {
+            if (this.aspectKey) {
+                var all = Storage.get('aspects', {}), keys;
+                delete all[this.aspectKey];
+                if (mode !== 'fit') all[this.aspectKey] = mode;    // Original braucht keinen Eintrag
+                keys = Object.keys(all);
+                if (keys.length > 400) delete all[keys[0]];        // Speicher klein halten
+                Storage.set('aspects', all);
+            }
+            this.applyAspect(mode);
+        },
+        ratioOf: function (mode) {
+            for (var i = 0; i < this.ASPECTS.length; i++) if (this.ASPECTS[i].id === mode) return this.ASPECTS[i].ratio || 0;
+            return 0;
+        },
+        applyAspect: function (mode) {
+            // Festes Seitenverhältnis (16:9, 4:3, 21:9): Bildfläche mittig in genau diesem Format, Bild darin strecken
+            var ratio = this.ratioOf(mode);
+            var area = this.curRect || { x: 0, y: 0, w: SW, h: SH };
+            if (ratio) {
+                var bw = area.w, bh = area.w / ratio;
+                if (bh > area.h) { bh = area.h; bw = area.h * ratio; }
+                this.place({ x: area.x + (area.w - bw) / 2, y: area.y + (area.h - bh) / 2, w: bw, h: bh });
+                mode = 'fill';
+            } else if (this.boxed) {
+                this.place(this.curRect);
+            }
+            this.boxed = !!ratio;
+            if (this.android) { if (AB.setResize) AB.setResize(mode); return; }
+            if (this.tizen) {
+                var m = mode === 'zoom' ? 'PLAYER_DISPLAY_MODE_CROPPED_FULL' : mode === 'fill' ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN' : 'PLAYER_DISPLAY_MODE_LETTER_BOX';
+                try { this.av.setDisplayMethod(m); } catch (e) {
+                    try { this.av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'); } catch (e2) { /* egal */ }
+                }
+                return;
+            }
+            if (this.video) this.video.style.objectFit = mode === 'zoom' ? 'cover' : mode === 'fill' ? 'fill' : 'contain';
+        },
+
+        /** Zu einer festen Stelle springen (Sekunden) */
+        seekTo: function (sec) {
+            sec = Math.max(0, sec);
+            try { NetQ.seek(); } catch (eN) { /* egal */ }
+            if (this.android) {
+                if (AB.seekTo) AB.seekTo(sec); else AB.seekBy(sec - AB.position());
+                return;
+            }
+            if (this.tizen) {
+                var av = this.av, ms = Math.round(sec * 1000);
+                try { av.seekTo(ms); } catch (e) {
+                    try { av.jumpForward(ms); } catch (e2) { /* nicht möglich */ }
+                }
+                return;
+            }
+            var v = this.video;
+            if (v.readyState >= 1) { v.currentTime = sec; return; }
+            var f = function () { v.removeEventListener('loadedmetadata', f); v.currentTime = sec; };
+            v.addEventListener('loadedmetadata', f);
+        },
+
+        seekBy: function (sec) {
+            try { NetQ.seek(); } catch (eN) { /* egal */ }
+            if (this.android) { AB.seekBy(sec); return; }
+            if (this.tizen) {
+                try {
+                    if (sec > 0) this.av.jumpForward(sec * 1000); else this.av.jumpBackward(-sec * 1000);
+                } catch (e) { /* bei Live nicht möglich */ }
+            } else {
+                var t = this.video.currentTime + sec;
+                this.video.currentTime = Math.max(0, t);
+            }
+        },
+
+        tracks: function (type) {
+            if (!this.tizen) return [];
+            var out = [];
+            try {
+                var list = this.av.getTotalTrackInfo();
+                for (var i = 0; i < list.length; i++) {
+                    if (list[i].type !== type) continue;
+                    var extra = {};
+                    try { extra = JSON.parse(list[i].extra_info); } catch (e) { /* kein JSON */ }
+                    var code = extra.language || extra.track_lang || extra.lang || '';
+                    var det = [];
+                    var cc = String(extra.fourCC || extra.codec || '').toUpperCase();
+                    if (/EAC3|E-AC3/.test(cc)) det.push('Dolby Digital Plus'); else if (/AC3/.test(cc)) det.push('Dolby Digital');
+                    else if (/DTS/.test(cc)) det.push('DTS'); else if (/AAC|MP4A/.test(cc)) det.push('AAC'); else if (/MP3|MPEG/.test(cc)) det.push('MP3');
+                    var chn = parseInt(extra.channels, 10);
+                    if (chn === 1) det.push('Mono'); else if (chn === 2) det.push('Stereo'); else if (chn === 6) det.push('5.1'); else if (chn === 8) det.push('7.1');
+                    out.push({ index: list[i].index, name: langName(code, (type === 'AUDIO' ? T("Tonspur ") : T("Untertitel ")) + (out.length + 1)), detail: det.join(' · ') });
+                }
+            } catch (e2) { /* nicht verfügbar */ }
+            return out;
+        },
+
+        currentAudio: function () {
+            try {
+                var info = this.av.getCurrentStreamInfo();
+                for (var i = 0; i < info.length; i++) if (info[i].type === 'AUDIO') return info[i].index;
+            } catch (e) { /* egal */ }
+            return -1;
+        },
+
+        /** Nächste Tonspur, gibt den Namen zurück */
+        nextAudio: function () {
+            if (this.android) {
+                var a = AB.nextAudio();          // Name der neuen Spur, "=" + Name bei nur einer, "" bei keiner
+                if (!a) return T("Keine weiteren Tonspuren");
+                if (a.charAt(0) === '=') return Tf("{0} (nur eine Tonspur)", [a.slice(1)]);
+                Storage.set('prefAudio', a);
+                return Tf("Ton: {0}", [a]);
+            }
+            var list = this.tracks('AUDIO');
+            if (list.length < 2) return list.length ? Tf("{0} (nur eine Tonspur)", [list[0].name]) : T("Keine weiteren Tonspuren");
+            var cur = this.currentAudio(), pos = 0;
+            for (var i = 0; i < list.length; i++) if (list[i].index === cur) pos = i;
+            var next = list[(pos + 1) % list.length];
+            try { this.av.setSelectTrack('AUDIO', next.index); } catch (e) { return T("Tonspur konnte nicht gewechselt werden"); }
+            Storage.set('prefAudio', next.name);
+            return Tf("Ton: {0}", [next.name]);
+        },
+
+        /** Untertitel durchschalten: Aus → Spur 1 → Spur 2 → … → Aus */
+        nextSubtitle: function () {
+            if (this.android) {
+                var sname = AB.nextSubtitle();   // Name, "Aus" oder "" wenn keine vorhanden
+                if (!sname) return T("Keine Untertitel verfügbar");
+                Storage.set('prefSubtitle', sname);
+                return Tf("Untertitel: {0}", [sname]);
+            }
+            var list = this.tracks('TEXT');
+            if (!list.length) return T("Keine Untertitel verfügbar");
+            this.subIndex++;
+            if (this.subIndex >= list.length) {
+                this.subIndex = -1;
+                this.subtitleOn = false;
+                try { this.av.setSilentSubtitle(true); } catch (e) { /* egal */ }
+                Storage.set('prefSubtitle', 'Aus');
+                return T("Untertitel: Aus");
+            }
+            var t = list[this.subIndex];
+            try {
+                this.av.setSelectTrack('TEXT', t.index);
+                this.av.setSilentSubtitle(false);
+            } catch (e2) { return T("Untertitel konnten nicht eingeschaltet werden"); }
+            this.subtitleOn = true;
+            Storage.set('prefSubtitle', t.name);
+            return Tf("Untertitel: {0}", [t.name]);
+        },
+
+        /** Spuren als Liste. kind 'audio' oder 'text'. Rückgabe [{ id, name, detail, selected }] */
+        trackList: function (kind) {
+            var out = [];
+            if (this.android) {
+                if (!AB.tracks) return out;
+                try {
+                    (JSON.parse(AB.tracks(kind)) || []).forEach(function (t) {
+                        out.push({ id: t.i, name: t.name, detail: t.detail || '', selected: !!t.selected });
+                    });
+                } catch (e) { /* keine Liste */ }
+                return out;
+            }
+            if (this.tizen) {
+                var list = this.tracks(kind === 'text' ? 'TEXT' : 'AUDIO');
+                var cur = kind === 'text' ? (this.subtitleOn && this.subIndex >= 0 && list[this.subIndex] ? list[this.subIndex].index : -1) : this.currentAudio();
+                list.forEach(function (t) { out.push({ id: t.index, name: t.name, detail: t.detail || '', selected: t.index === cur }); });
+                return out;
+            }
+            // Browser: nur Untertitel aus der Datei
+            var tt = this.video && this.video.textTracks;
+            if (kind === 'text' && tt) {
+                for (var i = 0; i < tt.length; i++) out.push({ id: i, name: tt[i].label || langName(tt[i].language, Tf("Untertitel {0}", [i + 1])), detail: '', selected: tt[i].mode === 'showing' });
+            }
+            return out;
+        },
+        /** Spur wählen, id -1 bei Untertiteln = aus. Merkt sich die Wahl für den nächsten Film. */
+        selectTrack: function (kind, id, name) {
+            var ok = true;
+            if (this.android) {
+                ok = AB.selectTrack ? AB.selectTrack(kind, id) : false;
+            } else if (this.tizen) {
+                try {
+                    if (kind === 'audio') this.av.setSelectTrack('AUDIO', id);
+                    else if (id < 0) { this.av.setSilentSubtitle(true); this.subtitleOn = false; this.subIndex = -1; }
+                    else {
+                        this.av.setSelectTrack('TEXT', id);
+                        this.av.setSilentSubtitle(false);
+                        this.subtitleOn = true;
+                        var l = this.tracks('TEXT');
+                        for (var j = 0; j < l.length; j++) if (l[j].index === id) this.subIndex = j;
+                    }
+                } catch (e) { ok = false; }
+            } else if (this.video && this.video.textTracks) {
+                var tt = this.video.textTracks;
+                for (var k = 0; k < tt.length; k++) tt[k].mode = k === id ? 'showing' : 'disabled';
+            }
+            if (ok) Storage.set(kind === 'audio' ? 'prefAudio' : 'prefSubtitle', id < 0 ? T("Aus") : name);
+            return ok;
+        },
+
+        /** Bei Filmen/Serien zuerst Deutsch, sonst Englisch; bei Sendern die zuletzt gewählte Tonspur */
+        audioLangs: '',
+        nextLangs: '',
+        langWanted: function (name, code) {
+            var n = String(name || '').toLowerCase(), c = String(code || '').toLowerCase();
+            if (code === 'de') return /^(de|deu|ger)(-|$)/.test(c) || /(^|[^a-z])(deutsch|german|ger|deu|de)([^a-z]|$)/.test(n);
+            return /^(en|eng)(-|$)/.test(c) || /(^|[^a-z])(englisch|english|eng|en)([^a-z]|$)/.test(n);
+        },
+        applyPreferences: function () {
+            var vodLangs = !!this.audioLangs;
+            if (this.android) {
+                if (vodLangs && AB.setAudioLangs) AB.applyPrefs('', Storage.get('prefSubtitle', ''));
+                else AB.applyPrefs(Storage.get('prefAudio', ''), Storage.get('prefSubtitle', ''));
+                return;
+            }
+            if (!this.tizen) return;
+            var pa = Storage.get('prefAudio', ''), ps = Storage.get('prefSubtitle', '');
+            if (vodLangs) {
+                var al = this.tracks('AUDIO'), langs = this.audioLangs.split(','), done = false;
+                for (var li = 0; li < langs.length && !done; li++) {
+                    for (var ai = 0; ai < al.length; ai++) {
+                        if (this.langWanted(al[ai].name, langs[li])) {
+                            if (al[ai].index !== this.currentAudio()) { try { this.av.setSelectTrack('AUDIO', al[ai].index); } catch (e0) { /* egal */ } }
+                            done = true; break;
+                        }
+                    }
+                }
+                pa = '';
+            }
+            if (pa) {
+                var audio = this.tracks('AUDIO');
+                for (var i = 0; i < audio.length; i++) {
+                    if (audio[i].name === pa) { try { this.av.setSelectTrack('AUDIO', audio[i].index); } catch (e) { /* egal */ } break; }
+                }
+            }
+            if (ps && ps !== 'Aus') {
+                var subs = this.tracks('TEXT');
+                for (var j = 0; j < subs.length; j++) {
+                    if (subs[j].name === ps) {
+                        try { this.av.setSelectTrack('TEXT', subs[j].index); this.av.setSilentSubtitle(false); this.subtitleOn = true; this.subIndex = j; } catch (e2) { /* egal */ }
+                        break;
+                    }
+                }
+            }
+        }
+    };
+
+    // =====================================================================
+    // Navigation zwischen den Bildschirmen
+    // =====================================================================
+
+    /**
+     * Feine Bewegungen nur auf starken Geräten (Performance und Premium; Standard, Leicht und Ultra-Leicht bleiben, wie sie sind):
+     * lange Titel laufen beim markierten Eintrag durch, das Filmcover gleitet in die Details.
+     */
     var Flair = {
         on: function () {
             if (this._g !== Storage.gen) {
@@ -21279,6 +21792,459 @@
         }
     };
 
+    function PlayerScreen(items, index, kind, startAt) {
+        this.items = items;
+        this.index = index;
+        this.kind = kind;          // 'live', 'movie' oder 'episode'
+        this.startAt = startAt;    // Sekunden; undefined = gespeicherten Stand nehmen
+        this.lastSave = 0;
+        this.overlay = false;
+        this.hideTimer = null;
+        this.retries = 0;
+        this.lastTime = -1;
+        this.lastProgress = Date.now();
+        this.watchdog = null;
+    }
+    PlayerScreen.prototype.item = function () { return this.items[this.index]; };
+    PlayerScreen.prototype.url = function () {
+        var it = this.item();
+        if (it.url) return it.url;          // z. B. eigene Aufnahme
+        if (this.altUrl && this.altFor === this.index) return this.altUrl;   // zweiter Versuch mit anderer Quelle/Format
+        if (this.kind === 'live') return Api.liveUrl(it.id);
+        if (this.kind === 'movie') return Api.movieUrl(it.id, it.ext);
+        return Api.episodeUrl(it.id, it.ext);
+    };
+    PlayerScreen.prototype.render = function () {
+        document.body.classList.add('video-mode');
+        this.ui = $('#player-ui');
+        this.ui.classList.remove('hidden');
+        if (this.kind !== 'live') this.focusKey = 'pl-play';   // Film/Folge startet mit Fokus auf Pause/Play (nicht auf Spulen/Zurück)
+        this.start();
+        this.showOverlay(this.kind === 'live' ? 2000 : 0);   // Sender gewählt: Name kurz zeigen, dann freies Bild
+        var self = this;
+        // Maus/Finger (Handy, BlueStacks): Tippen aufs Bild blendet das Menü ein bzw. wieder aus
+        if (this.tapHandler) this.ui.removeEventListener('click', this.tapHandler);
+        this.tapHandler = function (ev) {
+            if (Nav.top() !== self || Modal.node) return;
+            var t = ev.target;
+            while (t && t !== self.ui) {                      // Klick auf Knopf, Leiste oder Senderliste: nicht umschalten
+                if (t.getAttribute && (t.getAttribute('data-key') || /zap|bar|btn|button|row|pl-bottom|pl-top/.test(t.className || ''))) return;
+                t = t.parentNode;
+            }
+            if (self.zapOpen) { self.closeZap(); self.showOverlay(); return; }
+            if (self.overlay) self.hideOverlay(); else self.showOverlay();
+        };
+        this.ui.addEventListener('click', this.tapHandler);
+        // Maus (PC/BlueStacks, Tablet mit Maus): Bewegen blendet die Leiste ein bzw. hält sie offen – wie bei Video-Playern am Computer
+        if (this.moveHandler) this.ui.removeEventListener('pointermove', this.moveHandler);
+        this.moveHandler = function (ev) {
+            if (ev.pointerType !== 'mouse' || Nav.top() !== self || Modal.node || self.zapOpen) return;
+            var now = Date.now();
+            if (now - (self.mvAt || 0) < 300) return;
+            self.mvAt = now;
+            if (!self.overlay) { self.showOverlay(); return; }
+            clearTimeout(self.hideTimer);
+            self.hideTimer = setTimeout(function () { self.hideOverlay(); }, 5000);
+        };
+        this.ui.addEventListener('pointermove', this.moveHandler);
+        clearInterval(this.watchdog);
+        this.watchdog = setInterval(function () { self.checkStall(); }, 2000);
+        clearInterval(this.picTimer);
+        this.picTimer = setInterval(function () { try { self.checkPicture(); } catch (e) { /* egal */ } }, 1000);
+        clearInterval(this.netTimer);
+        this.netTimer = setInterval(function () { self.netTick(); }, 1000);
+    };
+    /** Filme und Folgen merken sich den Stand (Aufnahmen und Live nicht) */
+    PlayerScreen.prototype.resumable = function () {
+        var it = this.item();
+        return (this.kind === 'movie' || this.kind === 'episode') && it && it.type !== 'recording' && !it.url;
+    };
+    /** Stand speichern. Fast zu Ende geschaut: Eintrag entfernen bzw. nächste Folge vormerken. */
+    PlayerScreen.prototype.saveProgress = function (ended) {
+        if (!this.resumable() || this.seekPending) return;
+        var it = this.item(), pos = Player.current(), dur = Player.duration();
+        if (!ended && !(pos > 5) && this.lastTime > 5) pos = this.lastTime;   // Player schon angehalten (z. B. App im Hintergrund): letzte bekannte Stelle
+        if (!ended && !(dur > 60)) return;            // Länge noch unbekannt
+        this.lastSave = Date.now();
+        void it;
+        Resume.record(this.kind, this.items, this.index, pos, dur, ended);
+    };
+    /**
+     * Player je Sender dauerhaft merken (Android mit VLC):
+     * hängt ein Sender mit dem eingebauten Player 3× innerhalb von 7 Tagen (oder stürzt der Player beim Lesen ab),
+     * öffnet die App ihn ab dann immer mit VLC (60 Tage gemerkt). Hängt er auch mit VLC 3× in 7 Tagen,
+     * geht es zurück auf den eingebauten Player – VLC hat dann nicht geholfen.
+     */
+    /** Echte Bildgröße vom Player (Android: ExoPlayer/VLC, Apple: AVPlayer/VLC) */
+    var VideoRes = {
+        /**
+         * Der Player beantwortet die Frage auf seinem eigenen Faden und lässt die Oberfläche bis zu 3 s warten, wenn er
+         * gerade beschäftigt ist (Sender startet, hängt, wird gewechselt). Das passierte jede Sekunde, solange die Leiste
+         * offen war – Tasten warteten dann mit. Darum: erst fragen, wenn Bild da ist; dauerte eine Antwort zu lange,
+         * 15 s lang die letzte Antwort nehmen.
+         */
+        last: null, lastKey: '', slowUntil: 0,
+        get: function () {
+            try {
+                if (!AB || !AB.videoInfo) return null;
+                if (!Player.gotFrame) { this.last = null; return null; }
+                var key = String(Player.url || '');
+                if (key !== this.lastKey) { this.lastKey = key; this.last = null; this.slowUntil = 0; }
+                if (Date.now() < this.slowUntil) return this.last;
+                var t0 = Date.now(), o = JSON.parse(AB.videoInfo() || 'null');
+                if (Date.now() - t0 > 250) this.slowUntil = Date.now() + 15000;
+                this.last = o && o.w > 0 && o.h > 0 ? o : null;
+                return this.last;
+            } catch (e) { return null; }
+        },
+        /** Klasse nach Breite oder Höhe (Kinoformat 1920×800 zählt als 1080p) */
+        cls: function (o) {
+            var w = o.w, hh = o.h;
+            return w >= 3200 || hh >= 2000 ? 2160 : w >= 2400 || hh >= 1400 ? 1440 : w >= 1800 || hh >= 1000 ? 1080 : w >= 1200 || hh >= 700 ? 720 : hh;
+        },
+        text: function (o) {
+            var c = this.cls(o), t = c === 2160 ? '4K' : c + 'p';
+            return o.fps > 1 ? t + ' · ' + o.fps + ' fps' : t;
+        },
+        /** Was der Name verspricht: 4320 bei 8K, 2160 bei 4K/UHD, 1080 bei FHD/1080 – sonst nichts */
+        claim: function (name) {
+            var n = String(name || '');
+            if (/(^|[^a-z0-9])(8k|4320p?)([^a-z0-9]|$)/i.test(n)) return 4320;
+            if (/(^|[^a-z0-9])(4k|uhd|2160p?)([^a-z0-9]|$)/i.test(n)) return 2160;
+            if (/(^|[^a-z0-9])(fhd|1080[pi]?)([^a-z0-9]|$)/i.test(n)) return 1080;
+            return 0;
+        }
+    };
+
+    var EnginePick = {
+        DAYS: 7, KEEP: 60, LIMIT: 3,
+        ok: function () {
+            if (!AB || !AB.setNextEngine || !AB.hasVlc) return false;
+            try { if (!AB.hasVlc()) return false; if (AB.getLiveEngine && AB.getLiveEngine() === 'vlc') return false; } catch (e) { return false; }
+            return true;                                    // nur wenn Live TV sonst mit dem eingebauten Player läuft
+        },
+        map: function () {
+            var m = Storage.get('vlcPick', {}) || {};
+            // Live 60 und 62 hatten Zeilensprung-Sender (z. B. Sport1) automatisch auf VLC gestellt – wieder zurückgenommen:
+            // die in dieser Zeit gemerkten Sender einmalig vergessen (laufen wieder mit dem eingebauten Player)
+            if (!Storage.get('il62undo', false)) {
+                for (var k in m) if (m.hasOwnProperty(k) && m[k] && m[k].t >= 1797359400000) delete m[k];
+                Storage.set('vlcPick', m); Storage.set('il60undo', true); Storage.set('il62undo', true);
+                Storage.remove('ilCh');
+            }
+            return m;
+        },
+        /** Diesen Sender mit VLC öffnen? */
+        want: function (sid) {
+            if (!sid || !this.ok()) return false;
+            var e = this.map()[String(sid)];
+            return !!e && (e.u || Date.now() - e.t < this.KEEP * 86400000);   // u = vom Nutzer gewählt: bleibt gespeichert
+        },
+        /** Vom Nutzer bestätigt: dieser Sender läuft immer mit VLC (bis er es im Player über ⚙ wieder ändert) */
+        userSet: function (sid) {
+            var m = this.map(); m[String(sid)] = { t: Date.now(), b: [], u: 1 }; Storage.set('vlcPick', m);
+        },
+        /** Wahl „VLC für diesen Sender“ wieder entfernen (zurück zum ImperumTV-Player) */
+        drop: function (sid) { var m = this.map(); if (m[String(sid)]) { delete m[String(sid)]; Storage.set('vlcPick', m); } },
+        use: function (sid, why) {
+            var m = this.map(), k = String(sid);
+            if (m[k] && Date.now() - m[k].t < this.KEEP * 86400000) return;
+            m[k] = { t: Date.now(), b: [] };
+            var keys = Object.keys(m);
+            if (keys.length > 300) { keys.sort(function (a, b) { return m[a].t - m[b].t; }); for (var i = 0; i < keys.length - 300; i++) delete m[keys[i]]; }
+            Storage.set('vlcPick', m);
+            this.log('vlc:' + k, why);
+        },
+        /** Hänger merken. engine: 'vlc' oder 'exo'. Antwort true = ab jetzt anderer Player für diesen Sender */
+        bad: function (sid, engine) {
+            if (!sid || !this.ok()) return false;
+            var now = Date.now(), lim = this.DAYS * 86400000, k = String(sid);
+            if (engine === 'vlc') {
+                var m = this.map(), e = m[k];
+                if (!e || e.u) return false;                 // selbst gewählt: nie von selbst zurückstellen
+                e.b = (e.b || []).filter(function (t) { return now - t < lim; }).concat([now]);
+                if (e.b.length >= this.LIMIT) { delete m[k]; Storage.set('vlcPick', m); return true; }
+                Storage.set('vlcPick', m);
+                return false;
+            }
+            var x = Storage.get('exoBad', {}) || {};
+            x[k] = (x[k] || []).filter(function (t) { return now - t < lim; }).concat([now]);
+            var hit = x[k].length >= this.LIMIT;
+            if (hit) delete x[k];
+            var ks = Object.keys(x);
+            if (ks.length > 500) ks.slice(0, ks.length - 500).forEach(function (q) { delete x[q]; });
+            Storage.set('exoBad', x);
+            if (hit) this.use(sid, T("hing 3× in 7 Tagen"));
+            return hit;
+        },
+        log: function () { /* Platz für spätere Statistik */ }
+    };
+
+    /**
+     * Puffer automatisch (Android): mehrere Hänger in kurzer Zeit (4 in 60 Min., auf mindestens 2 Sendern) →
+     * beim nächsten Senderstart „Groß“. Einen Tag ohne Hänger → zurück auf „Normal“.
+     * Hat der Nutzer den Puffer selbst eingestellt, bleibt alles, wie er es gewählt hat.
+     */
+    var AutoBuf = {
+        ok: function () { return Buffer.available() && !Storage.get('bufManual', false); },
+        st: function () { return Storage.get('autoBuf', null) || { on: false, s: [], last: 0 }; },
+        stall: function (sid) {
+            if (!this.ok()) return;
+            var st = this.st(), now = Date.now();
+            st.s = (st.s || []).filter(function (x) { return now - x[0] < 3600000; }).concat([[now, sid]]);
+            st.last = now;
+            var sids = {};
+            st.s.forEach(function (x) { sids[x[1]] = 1; });
+            if (!st.on && Buffer.get() !== 'large' && st.s.length >= 4 && Object.keys(sids).length >= 2) { st.on = true; st.pending = 'large'; st.s = []; }
+            Storage.set('autoBuf', st);
+        },
+        /** Vor dem Öffnen eines Senders: anstehende Umstellung ausführen (nicht mitten im laufenden Bild) */
+        apply: function () {
+            if (!this.ok()) return;
+            var st = this.st(), now = Date.now();
+            // Umstellung läuft noch (das Gerät baut den Player gerade um): nichts Neues beauftragen, später prüfen
+            if (st.check && now - (st.checkAt || 0) < 8000) return;
+            if (st.on && !st.pending && now - (st.last || 0) > 86400000) { st.on = false; st.pending = 'normal'; }
+            // Letzte Umstellung wirklich angekommen? (Das Gerät baut den Player danach erst um – klappt das nicht, meldet es den alten Puffer)
+            if (!st.pending && st.check) {
+                if (Buffer.get() !== st.check) { st.tries = (st.tries || 0) + 1; if (st.tries < 3) st.pending = st.check; else { st.tries = 0; if (st.check === 'large') { st.on = false; st.late = true; } } }
+                else { st.tries = 0; if (st.check === 'large') st.on = true; }
+                st.check = ''; Storage.set('autoBuf', st);
+            } else if (!st.pending && st.late) {
+                // aufgegeben, aber das Gerät hat doch noch umgestellt: dann gilt „Groß“ wieder als automatisch (geht nach einem Tag zurück)
+                st.late = false; if (Buffer.get() === 'large') { st.on = true; st.last = now; } Storage.set('autoBuf', st);
+            }
+            if (!st.pending) return;
+            var to = st.pending;
+            if (Buffer.get() === to) { st.pending = ''; st.tries = 0; Storage.set('autoBuf', st); return; }
+            try { AB.setBuffer(to); } catch (e) {
+                // nicht verloren geben: beim nächsten Senderstart noch einmal (höchstens 3 Versuche)
+                st.tries = (st.tries || 0) + 1;
+                if (st.tries >= 3) { st.pending = ''; st.tries = 0; if (to === 'large') st.on = false; }
+                Storage.set('autoBuf', st);
+                return;
+            }
+            st.pending = ''; st.check = to; st.checkAt = now;
+            Storage.set('autoBuf', st);
+            toast(to === 'large' ? T("Mehrere Hänger: Puffer automatisch auf „Groß“ gestellt – weniger Ruckler, Start etwas langsamer.")
+                : T("Läuft seit einem Tag stabil: Puffer wieder auf „Normal“ (schnellerer Start)."), 5000);
+        }
+    };
+
+    /** Letzter Lese-Absturz des eingebauten Players je Sender (Zeit) – nur bis zum App-Ende */
+    var ParserCrash = {};
+    PlayerScreen.prototype.vlcNow = function () { this.vlcNext = true; Player.fv = true; try { AB.setNextEngine('vlc'); } catch (e) { /* egal */ } };
+    /** Ein echter Hänger (Bild stand, Sender neu geöffnet): für Player-Wahl und Puffer zählen */
+    PlayerScreen.prototype.countBad = function (forEngine) {
+        if (this.kind !== 'live') return;
+        var it = this.item();
+        if (!it) return;
+        try { AutoBuf.stall(it.id); } catch (e) { /* egal */ }
+        if (!forEngine) return;
+        try {
+            if (EnginePick.bad(it.id, this.engine) && this.engine !== 'vlc') toast(T("Dieser Sender läuft ab jetzt mit VLC (hing mehrmals mit dem eingebauten Player)."), 5000);
+        } catch (e2) { /* egal */ }
+    };
+    PlayerScreen.prototype.start = function () {
+        var self = this;
+        if (TvCast.on) { TvCast.send(this); return; }        // TEST „Auf Fernseher“: der Fernseher spielt, das Handy ist nur Fernbedienung
+        TvCast.note(null);
+        try { Party.localStart(this); Party.liveStart(this); } catch (eP) { /* egal */ }
+        // Live: nach 10 s auf demselben Sender unter „Zuletzt gesehen“ merken
+        clearTimeout(this.recentT);
+        if (this.kind === 'live') {
+            var recentIdx = this.index;
+            this.recentT = setTimeout(function () { if (self.index === recentIdx && Nav.top() === self) RecentLive.add(self.items[recentIdx]); }, 10000);
+        }
+        this.rdy = false;                  // erst nach dem Start zählen kurze Hänger (nicht das Laden beim Umschalten)
+        this._seenOk = false;                         // echtes Bild bei diesem Start gesehen? (für die Frage „hängt – mit VLC?“)
+        this.startGen = (this.startGen || 0) + 1;   // Zeitgeber eines vorigen Starts (andere Fassung, gleicher Platz) sind ungültig
+        // Offenes Spulen (Fernbedienung oder Ziehen) gehört zum vorigen Start: abbrechen. Anderer Titel: Dauer/Stelle/Ziel des
+        // vorigen nicht weiterverwenden (sonst sprang Folge 2 auf das Spulziel oder die Dauer von Folge 1). Gleicher Titel
+        // (neuer Verbindungsaufbau): Werte bleiben für die Wiederaufnahme.
+        this.cancelScrub();
+        var curIt = this.items && this.items[this.index];
+        if (curIt !== this._durItem) { this._durItem = curIt; this.lastDur = 0; this.lastPos = 0; this.seekHold = null; }
+        this.started = false;              // erstes Bild da?
+        this.bufAt = 0;
+        clearTimeout(this.longT);
+        clearTimeout(this.startT);
+        if (this.startFor !== this.index) { this.startFor = this.index; this.startFails = 0; this.altCycle = 0; this.earlyEnds = 0; this.smartPick(); }
+        this.hBegin();
+        this.lastTime = -1;
+        this.lastProgress = Date.now();
+        $('#subtitle').classList.add('hidden');
+        // Startpunkt: beim ersten Mal der übergebene Wert, sonst gespeicherter Stand der Folge
+        var at = 0;
+        if (this.resumable()) {
+            if (this.startAt !== undefined && this.startAt !== null) at = this.startAt;
+            else { var e = Resume.forItem(this.kind, this.item()); if (e && !e.next && e.pos >= 30) at = e.pos; }
+        }
+        this.startAt = undefined;
+        this.seekPending = at > 5 ? at : 0;
+        if (this.popFor !== this.index) { this.popFor = this.index; this.introDone = false; this.nextCancelled = false; }
+        this.showPop(null);
+        var onBuffer = function (b) {
+                self.buffering = b;
+                // Kurzer Hänger (Bild und Ton stehen, lädt nach): ab 2 s mitzählen
+                if (!self.rdy) return;
+                if (b) {
+                    if (!self.bufAt) self.bufAt = Date.now();
+                    // Hängt es länger als eingestellt (Standard 1 s): gleich beim ersten Mal auf den Ersatzsender
+                    clearTimeout(self.longT);
+                    var at = self.index, gL = self.startGen;
+                    self.longT = setTimeout(function () {
+                        if (Nav.top() === self && self.index === at && self.startGen === gL && self.buffering && self.rdy) self.tryAlt(T("Sender hing"));
+                    }, Settings.altWait || 1000);
+                    return;
+                }
+                clearTimeout(self.longT);
+                if (self.bufAt && Date.now() - self.bufAt >= 2000) self.noteShort();
+                self.bufAt = 0;
+            };
+        Player.on({
+            buffer: onBuffer,
+            hiccup: function () { if (self.rdy) self.noteShort(); },
+            frozen: function () {
+                if (self.rdy) { self.tryAlt('Bild stand'); return; }
+                self.earlyFrozen = self.startGen;          // noch in der Startfrist: gleich danach nachprüfen (sonst ginge es verloren)
+            },
+            time: function (t) {
+                if (Math.abs(t - self.lastTime) > 0.2) { self.lastTime = t; self.lastProgress = Date.now(); var dd = Player.duration(); if (dd > 0) self.lastDur = dd; }
+                if (self.overlay) { self.updateBar(); self.updateBehind(); }
+                if (self.seekPending && t >= self.seekPending - 15) self.seekPending = 0;   // Sprung ist angekommen
+                if (Date.now() - self.lastSave > 10000) self.saveProgress(false);
+                self.extras(t);
+            },
+            ready: function () {
+                Player.applyPreferences();
+                PicFail.ok();
+                try { Party.onReady(self); } catch (eP) { /* egal */ }
+                self.r407 = 0;
+                self.started = true;
+                clearTimeout(self.startT);
+                // „gut“ erst, wenn wirklich ein Bild gezeichnet wurde (Android meldet das); sonst schon beim Start
+                if (self.hs && !self.hs.ok) { self.hs.ms = Date.now() - self.hs.t0; if (!(AB && AB.maxVideoHeight)) self.hs.ok = true; }
+                self.startFails = 0;
+                // lief 60 s: Ersatzsender dürfen später wieder im Kreis probiert werden
+                var at60 = self.index;
+                setTimeout(function () { if (self.index === at60 && self.started) self.altCycle = 0; }, 60000);
+                // Hängt er schon direkt nach dem Start beim Laden: jetzt zählen (vorher ging dieser Hänger verloren)
+                var atR = self.index, gR = self.startGen;
+                setTimeout(function () {
+                    if (self.index !== atR || self.startGen !== gR) return;
+                    self.rdy = true; self.bufAt = 0;
+                    if (self.buffering && Nav.top() === self) onBuffer(true);
+                    else if (self.earlyFrozen === gR) { self.earlyFrozen = 0; self.confirmFrozen(gR); }
+                }, 3000);
+                try { var wi = self.item(); Watch.set(Watch.of(self.kind, wi && wi.name)); } catch (e) { /* egal */ }                             // läuft wieder: nächste Ablehnung zählt neu
+                if (self.seekPending) {
+                    var target = self.seekPending;
+                    Player.seekTo(target);
+                    toast(Tf("Weiter ab {0}", [fmtTime(target)]));
+                    // Falls der Sprung nicht klappt, nach 8 s trotzdem wieder speichern
+                    setTimeout(function () { self.seekPending = 0; }, 8000);
+                }
+            },
+            end: function () {
+                // Film/Folge „zu Ende“, obwohl noch viel übrig ist: meist ist nur die Verbindung abgerissen
+                // (z. B. kurz in einer anderen App gewesen). Dann nicht als gesehen werten, sondern an der Stelle weitermachen.
+                var dur = Player.duration() || self.lastDur || 0, pos = Math.max(Player.current() || 0, self.lastTime || 0);
+                if (self.kind !== 'live' && dur > 300 && pos > 5 && dur - pos > 180 && (self.earlyEnds || 0) < 3) {
+                    self.earlyEnds = (self.earlyEnds || 0) + 1;
+                    self.startAt = pos;
+                    try { Report.player(self.item(), 'Vorzeitiges Ende bei ' + Math.round(pos) + ' von ' + Math.round(dur) + ' s – geht an der Stelle weiter'); } catch (eR) { /* egal */ }
+                    if (!window.__imHidden && Nav.top() === self) self.start();   // im Hintergrund: beim Zurückkommen
+                    return;
+                }
+                self.saveProgress(true); self.onEnd();
+            },
+            error: function (msg) { self.onError(msg); },
+            notice: function (msg) {
+                // „~“ vorne: nur an den Admin melden, dem Kunden nichts zeigen (z. B. Ton läuft jetzt über VLC)
+                if ((msg || '').charAt(0) === '~') { Report.player(self.item(), 'Hinweis: ' + msg.slice(1)); return; }
+                toast(msg, 6000);
+                if (/^Bild hing/.test(msg || '')) { Report.stall(self.item(), 'Bild stand still – Sender automatisch neu geöffnet', self.openedAt); self.noteStall(); }
+                else Report.player(self.item(), 'Hinweis: ' + msg);
+            },
+            stall: function (msg) { Report.stall(self.item(), msg, self.openedAt); self.noteStall(); },
+            frame: function () { if (self.hs) { self.hs.ok = true; if (!self.hs.ms) self.hs.ms = Date.now() - self.hs.t0; } },
+            blank: function (what) { self.noPicture(T("Kein Bild"), what); },
+            stuck: function (what) { self.noPicture(T("Sender lädt nicht"), what, true); },
+            novideo: function (what) { self.noPicture(T("Bildformat wird auf diesem Gerät nicht unterstützt"), what); },
+            subtitle: function (text, ms) { self.showSubtitle(text, ms); }
+        });
+        Player.aspectKey = this.aspectKey();               // Bildformat dieses Senders/Films/dieser Serie
+        Player.nextLangs = this.kind === 'live' ? '' : 'de,en';    // Filme/Serien: Deutsch, sonst Englisch
+        // Sender, der dauerhaft mit VLC laufen soll: das Vorschaubild (eingebauter Player) nicht übernehmen
+        var reuse = this.handoff && this.kind === 'live' && !this.vlcNext && !EnginePick.want((this.item() || {}).id);
+        this.handoff = false;
+        if (!this.openedAt || this.openedFor !== this.index) { this.openedAt = Date.now(); this.openedFor = this.index; }
+        if (reuse && Player.keep(this.url(), null)) {
+            this.engine = 'exo';
+            try { if (AB && AB.getLiveEngine && AB.getLiveEngine() === 'vlc') this.engine = 'vlc'; } catch (eE0) { /* egal */ }
+            self.buffering = !!Player.isBuf;
+            if (!Player.gotReady) this.watchStart();          // war in der Vorschau noch nicht gestartet
+            else {
+                // lief schon in der Vorschau: Hänger ab jetzt überwachen (vorher blieb das im Vollbild aus → kein Ersatzsender)
+                this.started = true;
+                if (this.hs && (Player.gotFrame || !(AB && AB.maxVideoHeight))) this.hs.ok = true;   // Android: nur mit Bild
+                var atH = this.index, gH = this.startGen;
+                setTimeout(function () { if (self.index !== atH || self.startGen !== gH) return; self.rdy = true; self.bufAt = 0; if (self.buffering && Nav.top() === self) onBuffer(true); }, 500);
+            }
+            try { Watch.set(Watch.of('live', this.item().name)); } catch (e) { /* egal */ }                    // Bild läuft schon: nur auf Vollbild vergrößert
+        } else {
+            // Sender, bei dem der eingebaute Player schon einmal abgestürzt ist: gleich mit VLC öffnen
+            this.engine = 'exo';
+            if (this.kind === 'live') {
+                try { AutoBuf.apply(); } catch (eB) { /* egal */ }
+                try { if (AB && AB.getLiveEngine && AB.getLiveEngine() === 'vlc') this.engine = 'vlc'; } catch (eE) { /* egal */ }
+                if (this.vlcNext || EnginePick.want((this.item() || {}).id)) {
+                    Player.fv = true; if (!this.vlcNext) { try { AB.setNextEngine('vlc'); } catch (e) { /* egal */ } }
+                    this.engine = 'vlc';
+                }
+            }
+            this.vlcNext = false;
+            Player.open(this.url(), null);
+            this.watchStart();
+        }
+        this.nowTitle = '';
+        this.nowEnd = 0;
+        this.epg = null;
+        if (this.kind === 'live') {
+            var it = this.item();
+            Data.shortEpg(it.id).then(function (list) {
+                if (self.item() !== it || !list.length) return;
+                self.epg = list;
+                var cur = self.epgNow();
+                if (cur) { self.nowTitle = cur.title; self.nowEnd = cur.end; }
+                if (self.overlay) self.renderOverlay();
+            });
+        }
+    };
+    PlayerScreen.prototype.checkStall = function () {
+        if (TvCast.on) return;
+        // Hängt das Bild länger als 15 Sekunden, Sender neu laden (max. 2 Mal)
+        if (Nav.top() !== this || !Player.isPlaying() || Net.off) { this.lastProgress = Date.now(); return; }
+        // Lief der Sender nach dem letzten Neuladen wieder 90 s sauber: neue Hänger dürfen wieder repariert werden
+        if (this.retries && Date.now() - (this.retryAt || 0) > 90000 && Date.now() - this.lastProgress < 5000) this.retries = 0;
+        // iPhone/iPad, Filme und Serien mit VLC: bei langsamem Internet lädt VLC nach – nicht schon nach 15 s neu starten (das wirft den Vorrat weg)
+        var vodVlc = this.kind !== 'live' && !!(AB && AB.usingVlc && (function () { try { return AB.usingVlc(); } catch (e) { return false; } })());
+        var limit = vodVlc ? 45000 : 15000;
+        if (Date.now() - this.lastProgress > limit && this.retries < 3) {
+            this.retries++;
+            this.retryAt = Date.now();
+            Report.stall(this.item(), 'Kein Bild-Fortschritt seit ' + (limit / 1000) + ' s – Sender neu geladen', this.openedAt);
+            if (this.noteStall()) return;                      // schon auf einen Ersatzsender umgeschaltet
+            toast(T("Sender hängt – wird neu geladen …"));
+            this.start();
+        }
+    };
+    /**
+     * Schwarzbild / Standbild (nur Android, Live): jede Sekunde ein winziges Videobild prüfen.
+     * Schwarz seit 3 s oder Bild steht seit 6 s, obwohl der Sender „läuft“ → Ersatzsender, sonst bis zu 2× neu laden.
+     * Damit nichts falsch auslöst: schwarz zählt nur, wenn derselbe Sender vorher ein Bild hatte; Standbild nur, wenn sich vorher etwas bewegt hat.
+     */
     var PicProbe = {
         off: false, okOnce: false, fails: 0, busy: false, at: 0, cb: null,
         usable: function () { return !this.off && !!AB && typeof AB.videoProbe === 'function'; },
