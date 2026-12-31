@@ -2505,6 +2505,13 @@
                 var hh = this.health();
                 var o = { at: Date.now(), v: this.ver(), clean: clean ? 1 : 0, since: this.since, scr: top && top.constructor ? top.constructor.name : '', ram: hh.ramFree || 0, up: hh.up || 0,
                     ua: (typeof Nav !== 'undefined' && Nav.userAt) || 0 };                       // letzte Taste (Leerlauf erkennen)
+                // Was lief zuletzt, mit welchem Player, kam ein Bild? (hilft, wenn die App ohne eigene Meldung endet)
+                if (top instanceof PlayerScreen) {
+                    try {
+                        var pi = (top.kind === 'live' && top.altFor === top.index && top.altCur) || top.item();
+                        o.ch = String((pi && pi.name) || '').slice(0, 90); o.eng = top.engine || ''; o.pic = Player.gotFrame ? 2 : Player.gotReady ? 1 : 0;
+                    } catch (eP) { /* egal */ }
+                }
                 if (top instanceof LiveScreen) {
                     o.cat = top.catIndex || 0; if (top.query) o.q = 1;
                     try { var f = Focus.cur && Focus.cur.getAttribute('data-key'); if (f && /^ch-/.test(f)) o.key = f; } catch (eF) { /* egal */ }
@@ -2557,13 +2564,14 @@
                     'App unerwartet beendet – ohne eigene Absturzmeldung (' + (p.ram > 0 && p.ram < 300 ? 'wahrscheinlich hat das System die App wegen Speichermangel geschlossen' :
                         'Speicher war genug frei – Ursache unbekannt, z. B. App hing oder wurde von Hand geschlossen') + ')',
                     'Bildschirm: ' + (p.scr || '?') + (p.scr === 'LiveScreen' ? ' · Kategorie ' + (p.cat || 0) + (p.key ? ' · ' + p.key : '') : ''),
+                    p.ch ? 'Lief zuletzt: ' + p.ch + ' · Player: ' + (p.eng === 'vlc' ? 'VLC' : 'eingebaut') + ' · Bild: ' + (p.pic === 2 ? 'ja' : p.pic === 1 ? 'bereit' : 'noch keins') : '',
                     'Letztes Lebenszeichen: ' + new Date(p.at).toLocaleString('de-DE') + ' (App lief da seit ' + mins + ' Min.; wieder geöffnet nach ' + Math.round(gap / 1000) + ' s)',
                     'Freier Arbeitsspeicher da: ' + (p.ram ? p.ram + ' MB' : '?') + ' von ' + (Math.round(Lite.mem()) || '?') + ' MB',
                     'Gerät lief da seit: ' + (days >= 0 ? days + ' Tagen' : '?'),
                     'Letzte Taste: ' + (p.ua ? 'vor ' + Math.max(0, Math.round((p.at - p.ua) / 60000)) + ' Min. (vor dem letzten Lebenszeichen)' : '?'),
                     'Sender / Filme / Serien: ' + (Data.channels || []).length + ' / ' + (Data.movies || []).length + ' / ' + (Data.series || []).length,
                     'Zurück nach Live TV gebracht: ' + (this.restored ? 'ja' : 'nein')
-                ].join('\n'));
+                ].filter(function (z) { return z; }).join('\n'));
             } catch (e) { /* egal */ }
         },
         /** Startseite ist da: war man vor dem unerwarteten Ende in Live TV, gleich wieder dorthin (gleiche Kategorie, gleicher Sender) */
@@ -22138,6 +22146,14 @@
                 // lief 60 s: Ersatzsender dürfen später wieder im Kreis probiert werden
                 var at60 = self.index;
                 setTimeout(function () { if (self.index === at60 && self.started) self.altCycle = 0; }, 60000);
+                // lief 5 Min. ohne Wechsel: die früheren Versuche sind verjährt. Sonst rutscht ein Sender, der nur alle halbe Stunde
+                // kurz hängt, über den Tag immer weiter nach unten durch – bis auf 4K, das auf diesem Gerät gar nicht laufen soll
+                var gen5 = self.startGen;
+                setTimeout(function () {
+                    if (self.index !== at60 || self.startGen !== gen5 || !self.started || self.kind !== 'live' || Nav.top() !== self) return;
+                    var b5 = self.item(), c5 = (self.altFor === self.index && self.altCur) || b5;
+                    if (b5 && c5 && self.altTried && self.altTried[b5.id]) self.altTried[b5.id] = [c5.id];
+                }, 300000);
                 // Hängt er schon direkt nach dem Start beim Laden: jetzt zählen (vorher ging dieser Hänger verloren)
                 var atR = self.index, gR = self.startGen;
                 setTimeout(function () {
@@ -22603,7 +22619,10 @@
         // Zuerst derselbe Sender in DERSELBEN Qualität aus einer anderen Quelle (FHD → anderes FHD), erst dann andere Qualitäten
         var cur = (this.altFor === this.index && this.altCur) || it;
         var curT = Merge.tags(cur), curQ = curT.length ? curT[0] : '', curR = Merge.rank(curT);
-        var cands = AltCh.find(it).filter(function (c) { return tried.indexOf(c.id) < 0; }).map(function (c, i) {
+        // 4K-Schutz: solange es irgendeine andere Fassung gibt, nie auf 4K ausweichen (auch nicht, wenn alle anderen schon dran waren)
+        var fam = [it].concat(AltCh.find(it)).filter(function (c, i, a) { return a.indexOf(c) === i; });
+        var no4k = K4.auto() && fam.some(function (c) { return c.id !== cur.id && !K4.is(c); });
+        var cands = fam.filter(function (c) { return tried.indexOf(c.id) < 0 && !(no4k && K4.is(c)); }).map(function (c, i) {
             var t = Merge.tags(c), q = t.length ? t[0] : '';
             return { c: c, i: i, same: q === curQ ? 0 : 1, d: (function (rk) { return rk >= curR ? rk - curR : 100 + curR - rk; })(Merge.rank(t)) };
         });
@@ -22611,7 +22630,7 @@
         if (!cands.length && tried.length > 1 && (this.altCycle || 0) < 2) {
             this.altCycle = (this.altCycle || 0) + 1;
             tried.length = 0; tried.push(cur.id);
-            var all = [it].concat(AltCh.find(it)).filter(function (c) { return c.id !== cur.id; });
+            var all = fam.filter(function (c) { return c.id !== cur.id && !(no4k && K4.is(c)); });
             cands = all.map(function (c, i) {
                 var t = Merge.tags(c), q = t.length ? t[0] : '';
                 return { c: c, i: i, same: q === curQ ? 0 : 1, d: (function (rk) { return rk >= curR ? rk - curR : 100 + curR - rk; })(Merge.rank(t)) };
