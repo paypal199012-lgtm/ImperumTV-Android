@@ -22325,7 +22325,10 @@
         // Ganzes Bild in einer Farbe (grün, rosa, grau): das Gerät bekommt nur Bruchstücke des Bildes und füllt den Rest auf.
         // Das ist kein echtes Bild. Echte Sendungen sind nie 4 s lang so gleichmäßig; dunkle Szenen (unter 40) zählen nicht
         var flat = r.mean >= 40 && r.sd < 4;
-        if (flat) { p.flatSince = p.flatSince || now; p.flatN = (p.flatN || 0) + 1; } else { p.flatSince = 0; p.flatN = 0; }
+        // Ändert sich die Farbe noch (helle Überblendung), beginnt das Zählen neu: nur ein gleichbleibend einfarbiges Bild ist ein Fehler
+        if (!flat) { p.flatSince = 0; p.flatN = 0; }
+        else if (!p.flatSince || r.diff > 2) { p.flatSince = now; p.flatN = 1; }
+        else p.flatN++;
         if (flat && p.flatN >= 3 && now - p.flatSince >= 4000) { this.flatPicture(at, r); return; }
         if (!flat && !dark && (r.mean > 20 || r.sd > 8)) { p.seen = true; this._seenOk = true; PicProbe.saw = true; }
         if (r.diff > 2) p.motion = true;
