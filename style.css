@@ -2982,3 +2982,6 @@ body.ultra .focusable, body.ultra .poster, body.ultra .row, body.ultra .tile { -
 .modal-list .btn-tick { color: #f4dc9e; }
 .modal-list .button.focused .btn-tick { color: inherit; }
 .modal-many .modal-buttons .button { padding-top: 9px; padding-bottom: 9px; margin-bottom: 8px; }
+/* Programm auf dem Fire TV: Farbtasten nicht erklären (gibt es auf der Fernbedienung nicht) */
+.eg-hint.no-color span { display: none; }
+.eg-hint.no-color span:nth-child(-n+3), .eg-hint.no-color span:last-child { display: inline; }

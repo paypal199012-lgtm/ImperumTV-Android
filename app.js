@@ -657,7 +657,7 @@
         '↺': 'resume', '💤': 'moon', '🌙': 'moon', '🎭': 'users', '🍥': 'series', '🌍': 'globe', '📄': 'list', '📋': 'list', '🔄': 'refresh', '📊': 'bars', '📶': 'bars', '📴': 'power', '🔌': 'power',
         '⏭': 'ff', '🗣️': 'mic', '🚦': 'light', '🚩': 'flag', '🏠': 'home', '👤': 'user', '📅': 'epg', '⌨️': 'grid', '✨': 'spark', '🌬': 'thermo', '▶': 'play' };
     /** Text ohne das Symbol davor bzw. dahinter („🔔  Erinnern“ → „Erinnern“) */
-    function noSym(t) { return String(t).replace(/^[^0-9A-Za-zÀ-ÿ„“«"(¿¡]+/, '').replace(/\s*(👍|👎)\s*$/, ''); }
+    function noSym(t) { return String(t).replace(/^[^0-9A-Za-zÀ-ɏͰ-Ͽἀ-῿„“«"(¿¡]+/, '').replace(/\s*(👍|👎)\s*$/, ''); }
     function symNode(cls, s) {
         var n = h('div', cls);
         if (SYM[s] && ICONS[SYM[s]]) s = '@' + SYM[s];
@@ -16937,7 +16937,7 @@
             // gleicher Name mehrfach (z. B. HD/4K-Fassung): nur einmal zeigen
             var seen = {}, out = [];
             for (var j = 0; j < scored.length && out.length < max; j++) {
-                var key = String(scored[j].x.name).toLowerCase().replace(/[^a-zäöüß0-9]+/g, '');
+                var key = String(scored[j].x.name).toLowerCase().replace(/[^a-zäöüß0-9]+/g, '') || String(scored[j].x.name);     // griechische Titel: nicht alle als gleich ansehen
                 if (seen[key]) continue;
                 seen[key] = 1;
                 out.push(scored[j].x);
@@ -18530,6 +18530,7 @@
         this.main = h('div', 'eg-main');
         wrap.appendChild(this.main);
         var hint = h('div', 'eg-hint');
+        if (Trailer.isFire()) hint.classList.add('no-color');         // Fire-TV-Fernbedienung hat keine Farbtasten
         hint.innerHTML = Tf("<span><b>◀ ▶</b> Zeit</span><span><b>▲ ▼</b> Sender</span><span><b>OK</b> Menü: Ansehen · Favorit · Ausblenden</span><span><i class=\"k red\"></i>−2 Std.</span><span><i class=\"k green\"></i>+2 Std.</span><span><i class=\"k yellow\"></i>Favorit</span><span><i class=\"k blue\"></i>Jetzt</span><span><b>▲</b> ganz oben: Kategorien</span>", []);
         wrap.appendChild(hint);
         root.appendChild(wrap);
