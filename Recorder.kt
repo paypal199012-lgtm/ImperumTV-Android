@@ -165,7 +165,8 @@ object Recorder {
         val stamp = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.GERMANY).format(Date(item.optLong("start")))
         val name = (item.optString("channel") + "_" + item.optString("title"))
             .replace(Regex("[^A-Za-z0-9ÄÖÜäöüß _.-]"), "").replace(' ', '_').take(60)
-        return File(storageDir(ctx), "${stamp}_$name.ts")
+        // Nummer der Aufnahme anhängen: zwei Aufnahmen in derselben Minute dürfen nie in derselben Datei landen
+        return File(storageDir(ctx), "${stamp}_${name}_${item.optString("id").takeLast(6)}.ts")
     }
 
     // ---------- Wecker ----------
@@ -215,9 +216,33 @@ object Recorder {
             } else if (status == "recording" && !RecordingService.isRunning(id)) {
                 // App wurde während der Aufnahme beendet: weiter aufnehmen oder abschließen
                 if (o.optLong("end") > now) RecordingService.start(ctx, id)
-                else update(ctx, id) { it.put("status", if (o.optLong("size") > 0) "done" else "failed") }
+                else closeInterrupted(ctx, id)
             }
         }
+    }
+
+    /** Aufnahme wurde unterbrochen und ihre Zeit ist vorbei: abschließen mit der echten Dateigröße */
+    fun closeInterrupted(ctx: Context, id: String) = update(ctx, id) {
+        val len = try { File(it.optString("file")).length() } catch (e: Exception) { 0L }
+        val size = maxOf(len, it.optLong("size"))
+        it.put("size", size)
+        it.put("status", if (size > 512 * 1024) "done" else "failed")
+    }
+
+    /** In wenigen Sekunden über den Wecker weitermachen (der darf den Dienst auch im Hintergrund starten) */
+    fun retrySoon(ctx: Context, id: String) {
+        val o = find(ctx, id) ?: return
+        val st = o.optString("status")
+        if (o.optLong("end") <= System.currentTimeMillis() || (st != "scheduled" && st != "recording")) return
+        try {
+            val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val at = System.currentTimeMillis() + 20_000
+            val pi = pendingIntent(ctx, id)
+            if (Build.VERSION.SDK_INT >= 23) {
+                if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            } else am.setExact(AlarmManager.RTC_WAKEUP, at, pi)
+        } catch (e: Exception) { }
     }
 }
 
@@ -265,19 +290,30 @@ class RecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        goForeground("Aufnahme wird vorbereitet …")
         val id = intent?.getStringExtra("id")
-        if (id == null) { stopIfIdle(); return START_NOT_STICKY }
-        if (intent?.action == "stop") {
-            stopRequested[id] = true
-            if (!running.containsKey(id)) stopIfIdle()
+        try {
+            goForeground("Aufnahme wird vorbereitet …")
+        } catch (e: Exception) {
+            // Neustart durch das System im Hintergrund nicht erlaubt (neuere Android-Versionen): über den Wecker weitermachen
+            if (id != null && intent.action == "start") Recorder.retrySoon(this, id)
+            if (running.isEmpty()) stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (running.containsKey(id)) return START_NOT_STICKY
+        if (id == null) { stopIfIdle(startId); return START_NOT_STICKY }
+        if (intent?.action == "stop") {
+            stopRequested[id] = true
+            if (!running.containsKey(id)) stopIfIdle(startId)
+            return START_NOT_STICKY
+        }
+        if (running.containsKey(id)) return START_REDELIVER_INTENT
         val item = Recorder.find(this, id)
-        if (item == null || item.optLong("end") <= System.currentTimeMillis()) {
-            if (item != null) Recorder.update(this, id) { it.put("status", "missed") }
-            stopIfIdle()
+        val status = item?.optString("status") ?: ""
+        // Fertige oder gestoppte Aufnahmen nie noch einmal anfassen (das System kann den Startbefehl wiederholen)
+        if (item == null || (status != "scheduled" && status != "recording")) { stopIfIdle(startId); return START_NOT_STICKY }
+        if (item.optLong("end") <= System.currentTimeMillis()) {
+            if (status == "recording") Recorder.closeInterrupted(this, id)
+            else Recorder.update(this, id) { it.put("status", "missed") }
+            stopIfIdle(startId)
             return START_NOT_STICKY
         }
         acquireLocks()
@@ -286,7 +322,8 @@ class RecordingService : Service() {
         running[id] = thread
         thread.start()
         updateNotification()
-        return START_NOT_STICKY
+        // Beendet Android die App mitten in der Aufnahme (Speicherdruck), startet der Dienst von selbst wieder und nimmt weiter auf
+        return START_REDELIVER_INTENT
     }
 
     private fun record(id: String) {
@@ -299,6 +336,7 @@ class RecordingService : Service() {
         var written = if (file.exists()) file.length() else 0L
         var lastSave = 0L
         var error = ""
+        var playlist = false
         try {
             FileOutputStream(file, true).use { out ->
                 val buffer = ByteArray(64 * 1024)
@@ -308,6 +346,12 @@ class RecordingService : Service() {
                             while (stopRequested[id] != true && System.currentTimeMillis() < end) {
                                 val n = input.read(buffer)
                                 if (n < 0) break
+                                // Nur ein Verzeichnis (HLS) statt Bild und Ton: das ergäbe eine unbrauchbare Datei
+                                if (written == 0L && n >= 7 && String(buffer, 0, 7, Charsets.US_ASCII) == "#EXTM3U") {
+                                    playlist = true
+                                    stopRequested[id] = true
+                                    break
+                                }
                                 out.write(buffer, 0, n)
                                 written += n
                                 val now = System.currentTimeMillis()
@@ -333,12 +377,12 @@ class RecordingService : Service() {
             error = e.message ?: "Datei konnte nicht geschrieben werden"
         }
         val size = written
-        val err = error
+        val err = if (playlist) "Dieser Sender lässt sich nicht aufnehmen (Format nicht unterstützt)" else error
         Recorder.update(this, id) {
             it.put("size", size)
             it.put("status", if (size > 512 * 1024) "done" else "failed")
             if (size <= 512 * 1024 && err.isNotBlank()) it.put("error", err)
-            if (stopRequested[id] == true && err != "Speicher voll") it.put("stoppedEarly", true)
+            if (stopRequested[id] == true && err != "Speicher voll" && !playlist) it.put("stoppedEarly", true)
             if (err == "Speicher voll") it.put("error", err)
         }
         if (size <= 512 * 1024) try { file.delete() } catch (e: Exception) { }
@@ -373,11 +417,12 @@ class RecordingService : Service() {
         stopIfIdle()
     }
 
-    private fun stopIfIdle() {
+    /** startId: nur beenden, wenn danach kein weiterer Startbefehl wartet (z. B. eine zweite Aufnahme nach einem Neustart) */
+    private fun stopIfIdle(startId: Int = -1) {
         if (running.isEmpty()) {
             releaseLocks()
             if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
-            stopSelf()
+            if (startId >= 0) stopSelf(startId) else stopSelf()
         } else {
             updateNotification()
         }
