@@ -14595,7 +14595,7 @@
     MoviesScreen.prototype.memoKey = function () {
         var all = this.allItems(), sh = this.sh();
         if (sh.all !== all) { sh.all = all; sh.gen = (sh.gen || 0) + 1; }
-        return sh.gen + '|' + (all ? all.length : 0) + '|' + Parental.sig() + '|' + HiddenCats.sig() + '|' + new Date(Date.now()).getFullYear();   // Jahr: „Filme 2027“ auch, wenn die App über Neujahr offen bleibt
+        return sh.gen + '|' + (all ? all.length : 0) + '|' + Parental.sig() + '|' + HiddenCats.sig() + '|' + MoviesScreen.years().join();   // Jahr: „Filme 2027“ auch, wenn die App über Neujahr offen bleibt
     };
     /** Gilt für die Zahlen (Kategorien, Genres): Liste, Kindersicherung, ausgeblendete Kategorien und Fassungs-Modus */
     MoviesScreen.prototype.countKey = function () { return this.memoKey() + '|' + Dups.mode(); };
@@ -14605,7 +14605,22 @@
         return !!(c && c.all === all && c.len === n && c.ck === ck && g && g.items === all && g.len === n && g.ck === ck);
     };
     MoviesScreen.prototype.favType = function () { return this.kind === 'movies' ? 'movie' : 'series'; };
-    MoviesScreen.prototype.yearLabel = function () { return Tf("Filme {0}", [new Date(Date.now()).getFullYear()]); };
+    /**
+     * Jahre mit eigener Kategorie: das laufende. Rund um den Jahreswechsel zwei (31. Dezember bis Ende März): das neue oben,
+     * das alte bleibt darunter – sonst wären an Neujahr hunderte Filme aus der Auswahl verschwunden und die neue Liste fast leer.
+     */
+    MoviesScreen.years = function () {
+        var d = new Date(Date.now()), y = d.getFullYear(), m = d.getMonth();
+        return m === 11 && d.getDate() === 31 ? [y + 1, y] : m < 3 ? [y, y - 1] : [y];
+    };
+    MoviesScreen.yearText = function (y) { return Tf("Filme {0}", [y]); };
+    /** Jahr einer Kategorie „Filme 2027“, 0 = keine Jahres-Kategorie */
+    MoviesScreen.prototype.yearOf = function (cat) {
+        if (this.kind !== 'movies') return 0;
+        var ys = MoviesScreen.years();
+        for (var i = 0; i < ys.length; i++) if (cat === MoviesScreen.yearText(ys[i])) return ys[i];
+        return 0;
+    };
     var RESUME_CAT = T("▶ Weiter ansehen");
     var NEW_CAT = T("Zuletzt hinzugefügt");
     var NEWEP_CAT = T("Neue Folgen");
@@ -14698,7 +14713,7 @@
         var browse = [];
         if (this.kind === 'series') browse.push(NEWEP_CAT);
         browse.push(NEW_CAT);
-        if (this.kind === 'movies') browse.push(this.yearLabel(), UNSEEN_CAT);
+        if (this.kind === 'movies') { MoviesScreen.years().forEach(function (y) { browse.push(MoviesScreen.yearText(y)); }); browse.push(UNSEEN_CAT); }
         var genres = this.genreLabels();
         this.groupAt = [{ at: 0, label: T("FÜR DICH") }, { at: base.length, label: T("NEU & STÖBERN") }];
         if (genres.length) this.groupAt.push({ at: base.length + browse.length, label: 'GENRES' + (GenreScan.on() && GenreScan.progress() ? Tf(" · wird ergänzt {0}", [GenreScan.progress()]) : '') });
@@ -14756,7 +14771,7 @@
         var self = this, items = this.items(), all = this.allItems(), sh = this.sh(), dm = Dups.mode(), cKey = this.countKey();   // (nicht „ck“: so heißt unten der Kategorie-Schlüssel)
         if (this.countsReady()) { if (done) done(); return; }
         // Kategorien UND Genres in einem Durchgang (vorher zählte genreCounts danach noch einmal alles am Stück)
-        var per = {}, year = 0, ids = {}, uniq = 0, gseen = {}, cseen = {}, thisYear = new Date(Date.now()).getFullYear(), i = 0;
+        var per = {}, years = {}, ids = {}, uniq = 0, gseen = {}, cseen = {}, i = 0;
         var gper = new Array(GENRE_NAMES.length), learned = Genre.load(), gAt = Date.now(), gb, byIdMap = {};
         for (gb = 0; gb < gper.length; gb++) gper[gb] = 0;
         var gm = Dups.on() ? Dups.groups(all) : null;
@@ -14776,11 +14791,11 @@
                 var gmask = Genre.ofL(m, learned);
                 if (gmask) for (gb = 0; gb < gper.length; gb++) if (gmask & (1 << gb)) gper[gb]++;
                 uniq++;
-                if (m.year === thisYear) year++;
+                if (m.year) years[m.year] = (years[m.year] || 0) + 1;
                 if ((i & 63) === 63 && Date.now() - t0 > budget) { i++; break; }
             }
             if (i < items.length) { setTimeout(step, ws.pause); return; }
-            sh.cc = { all: all, len: items.length, per: per, year: year, ids: ids, uniq: uniq, dm: dm, ck: cKey };
+            sh.cc = { all: all, len: items.length, per: per, years: years, ids: ids, uniq: uniq, dm: dm, ck: cKey };
             sh.gcount = { items: all, len: items.length, per: gper, at: gAt, dm: dm, ck: cKey };
             var mm = sh.memo || (sh.memo = {});
             mm.byId = { key: self.memoKey(), val: byIdMap };
@@ -14792,7 +14807,7 @@
         // Zählen nur, wenn sich die Liste geändert hat (bei zehntausenden Filmen spürbar)
         var dm = Dups.mode(), cKey = this.countKey();   // (nicht „ck“: so heißt unten der Kategorie-Schlüssel)
         if (!c || c.all !== all || c.len !== items.length || c.ck !== cKey) {
-            var per = {}, year = 0, ids = {}, uniq = 0, gseen = {}, cseen = {}, thisYear = new Date(Date.now()).getFullYear();
+            var per = {}, years = {}, ids = {}, uniq = 0, gseen = {}, cseen = {};
             // doppelte Filme (zusammengefasst) nur einmal zählen – wie sie in der Liste stehen
             var gm = Dups.on() ? Dups.groups(this.allItems()) : null;
             for (var i = 0; i < items.length; i++) {
@@ -14804,9 +14819,9 @@
                     gseen[g.n] = 1;
                 } else if (m.cat) per[m.cat] = (per[m.cat] || 0) + 1;
                 uniq++;
-                if (m.year === thisYear) year++;
+                if (m.year) years[m.year] = (years[m.year] || 0) + 1;
             }
-            c = sh.cc = { all: all, len: items.length, per: per, year: year, ids: ids, uniq: uniq, dm: dm, ck: cKey };
+            c = sh.cc = { all: all, len: items.length, per: per, years: years, ids: ids, uniq: uniq, dm: dm, ck: cKey };
         }
         var favs = 0, pre = fav + ':';
         if (Land.active(fav)) favs = this.favItems().length;
@@ -14823,7 +14838,8 @@
             if (cat === RESUME_CAT) return Dups.collapse(self.resumeItems()).length;
             if (cat === NEW_CAT) return Dups.collapse(self.newItems()).length;
             if (cat === NEWEP_CAT) return NewEps.series().length;
-            if (self.kind === 'movies' && cat === self.yearLabel()) return c.year;
+            var yc = self.yearOf(cat);
+            if (yc) return c.years[yc] || 0;
             if (self.kind === 'movies' && cat === SEEN_CAT) return seenMovies;
             if (self.kind === 'movies' && cat === UNSEEN_CAT) return Math.max(0, c.uniq - seenMovies);
             if (isGenreCat(cat)) return self.genreCounts()[GENRE_NAMES.indexOf(cat.slice(1))] || 0;
@@ -15221,8 +15237,8 @@
             var bit = 1 << GENRE_NAMES.indexOf(cat.slice(1));
             return items.filter(function (m) { return (Genre.of(m) & bit) !== 0; });
         }
-        if (this.kind === 'movies' && cat === this.yearLabel()) {
-            var year = new Date(Date.now()).getFullYear();
+        var year = this.yearOf(cat);
+        if (year) {
             return items.filter(function (m) { return m.year === year; });
         }
         return items.filter(function (m) { return m.cat === cat; });
@@ -15378,7 +15394,7 @@
                 this.categories()[this.catIndex] === NEWEP_CAT ? T("Hier erscheinen Serien, die du schaust oder als Favorit hast, sobald dein Anbieter neue Folgen hinzufügt.") :
                 this.categories()[this.catIndex] === SEEN_CAT ? T("Hier erscheinen Filme, die du bis zum Ende geschaut hast.") :
                 this.catIndex === 1 ? T("Noch keine Favoriten. Drücke bei einem Poster die gelbe Taste.")
-                : (this.categories()[this.catIndex] === this.yearLabel() ? Tf("Dein Anbieter hat keine Filme mit dem Jahr {0} gekennzeichnet.", [new Date(Date.now()).getFullYear()]) : T("Nichts gefunden."));
+                : (this.yearOf(this.categories()[this.catIndex]) ? Tf("Dein Anbieter hat keine Filme mit dem Jahr {0} gekennzeichnet.", [this.yearOf(this.categories()[this.catIndex])]) : T("Nichts gefunden."));
             grid.appendChild(h('div', 'empty-note', note));
         }
         if (this.savedScroll) scroll.scrollTop = this.savedScroll;
