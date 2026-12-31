@@ -24326,6 +24326,7 @@
         try { if (AB && AB.isMac && AB.isMac()) document.body.classList.add('mac'); } catch (eMac) { /* egal */ }
         // Android/Fire TV: sparsamere Effekte (schwache Grafikchips)
         if (AB) document.body.classList.add('lowfx');
+        try { if (fingerUi()) document.body.classList.add('finger'); } catch (eFg) { /* egal */ }      // wirklich Handy/Tablet (manche Fire TV melden sich wie ein Touchgerät)
 
         try { if (Theme.cur() !== 'gold') Theme.apply(Theme.cur()); } catch (eT) { /* Farbthema ist nur Kosmetik */ }
         try { Lite.migrate(); Lite.watch(); Lite.apply(); } catch (eL) { /* nur Kosmetik */ }

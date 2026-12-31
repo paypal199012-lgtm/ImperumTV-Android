@@ -2981,7 +2981,9 @@ body.ultra .focusable, body.ultra .poster, body.ultra .row, body.ultra .tile { -
 .poster.resume.focused .sub { color: #fff3d2; }
 .modal-list .btn-tick { color: #f4dc9e; }
 .modal-list .button.focused .btn-tick { color: inherit; }
-.modal-many .modal-buttons .button { padding-top: 9px; padding-bottom: 9px; margin-bottom: 8px; }
+body:not(.finger) .modal-many .modal-buttons .button { padding-top: 9px; padding-bottom: 9px; margin-bottom: 8px; }
+/* Handy/Tablet: Auswahl gut mit dem Finger zu treffen, lange Listen scrollen */
+body.finger .modal-list .modal-buttons .button { padding-top: 20px; padding-bottom: 20px; margin-bottom: 12px; }
 /* Programm auf dem Fire TV: Farbtasten nicht erklären (gibt es auf der Fernbedienung nicht) */
 .eg-hint.no-color span { display: none; }
 .eg-hint.no-color span:nth-child(-n+3), .eg-hint.no-color span:last-child { display: inline; }
