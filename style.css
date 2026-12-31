@@ -2987,3 +2987,10 @@ body.finger .modal-list .modal-buttons .button { padding-top: 20px; padding-bott
 /* Programm auf dem Fire TV: Farbtasten nicht erklären (gibt es auf der Fernbedienung nicht) */
 .eg-hint.no-color span { display: none; }
 .eg-hint.no-color span:nth-child(-n+3), .eg-hint.no-color span:last-child { display: inline; }
+/* Handy und Tablet: Player-Tasten mit dem Finger zu treffen */
+body.finger .pb-btn { width: 100px; height: 100px; margin: 0 7px; }
+body.finger .pb-ic { line-height: 100px; font-size: 38px; }
+body.finger .pb-tip { bottom: 114px; }
+body.finger .pb-ic svg { width: 42px; height: 42px; }
+body.finger .pb-btn.pb-gap { margin-left: 24px; }
+body.finger .pb-btn.pb-gap-r { margin-right: 26px; }
