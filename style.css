@@ -478,14 +478,14 @@ body.preview-mode #app { background: transparent; }
 
 /* ---------- Lade-Animation ---------- */
 .ld-glow {
-    position: absolute; left: 50%; top: 130px; width: 760px; height: 420px; margin-left: -380px;
+    position: absolute; left: 50%; top: 220px; width: 760px; height: 420px; margin-left: -380px;
     border-radius: 50%;
     background: radial-gradient(ellipse at center, rgba(217,176,102,.13) 0%, rgba(217,176,102,0) 68%);
     animation: ldGlow 2.4s ease-in-out infinite;
     z-index: 2; pointer-events: none;   /* liegt über dem Logo, damit kein Bildrand sichtbar wird */
 }
 .ld-logo-wrap {
-    position: relative; z-index: 1; width: 620px; height: 242px; margin: 220px auto 0;
+    position: relative; z-index: 1; width: 620px; height: 242px; margin: 310px auto 0;
     animation: ldBreath 2.4s ease-in-out infinite;
 }
 .ld-logo { display: block; width: 620px; height: 242px; }
