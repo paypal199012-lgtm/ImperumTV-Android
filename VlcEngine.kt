@@ -86,7 +86,7 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
         if (Level.on) options.addAll(listOf(
             "--audio-filter=compressor",
             "--compressor-rms-peak=0.0", "--compressor-attack=60.0", "--compressor-release=800.0",
-            "--compressor-threshold=-28.0", "--compressor-ratio=6.0", "--compressor-knee=6.0", "--compressor-makeup-gain=8.0"
+            "--compressor-threshold=-30.0", "--compressor-ratio=10.0", "--compressor-knee=6.0", "--compressor-makeup-gain=11.0"
         ))
         val l = lib ?: LibVLC(ctx, options).also { lib = it }
         val p = MediaPlayer(l)
