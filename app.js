@@ -4426,95 +4426,171 @@
     };
 
     /**
-     * „Es schaut schon jemand“: läuft derselbe Zugang gerade auf einem anderen Gerät, sagt die App es beim Einschalten.
+     * „Es schaut schon jemand“: läuft derselbe Zugang gerade auf einem anderen Gerät, sagt die App es bei jedem Start.
      * Quelle ist der Anbieter selbst (player_api → user_info.active_cons / max_connections), also auch für fremde Apps.
-     * Keine Fehlalarme durch eigene Reste: Anbieter zählen eine beendete Verbindung noch eine Weile mit. Deshalb wird nur
-     * gewertet, wenn dieses Gerät vorher 90 s nichts abgespielt hat – und solange hier etwas läuft, erst nach zwei gleichen Messungen.
+     * Anbieter zählen eine beendete Verbindung noch eine Weile mit. Damit wir uns nicht selbst für „jemand anderen“ halten:
+     *  pre  = Stand, als dieses Gerät sicher nichts abgespielt hat (wird beim Stöbern alle 45 s aufgefrischt)
+     *  sure = sicher festgestellte andere Geräte; gilt 5 Minuten und übersteht einen Neustart der App
      */
     var SameAcc = {
-        IDLE: 90000, gen: 0, last: 0, clean: false, pre: null, askAt: 0, shownAt: 0, shownN: 0, refusedNow: false, t: null, hideT: null, node: null, box: null,
+        IDLE: 60000, KEEP: 300000, gen: 0, last: 0, prev: 0, bad: false, openAt: 0, pre: null, base: null, _sure: undefined, askAt: 0, shownAt: 0, t: null, hideT: null, node: null,
         ok: function () {
             var a = Api.acc;
             return !!(a && !a.demo && !a.m3u && a.server && a.username) && !Net.off && !window.__imHidden;
         },
         key: function () { var a = Api.acc || {}; return String(a.server || '') + '|' + String(a.username || ''); },
-        /** Dieses Gerät benutzt den Zugang gerade selbst */
+        /** Läuft hier wirklich ein Bild? Ein Versuch ohne Bild zählt nicht als „selbst geschaut“ */
+        real: function () { return !!Player.url && !this.bad && (Player.gotFrame || (Player.gotReady && (Player.vlcOn || !Player.android))); },
         mark: function () { this.last = Date.now(); Storage.set('ownPlayAt', this.last); },
         idle: function () { if (!this.last) this.last = +Storage.get('ownPlayAt', 0) || 1; return Math.abs(Date.now() - this.last) >= this.IDLE; },
+        /** x = { n: andere Geräte, max } oder null = niemand sonst */
+        sure: function (x) {
+            if (x !== undefined) { this._sure = x ? { n: x.n, max: x.max, at: Date.now(), k: this.key() } : null; Storage.set('sameSure', this._sure); return this._sure; }
+            if (this._sure === undefined) this._sure = Storage.get('sameSure', null);
+            var v = this._sure;
+            return v && v.n > 0 && v.k === this.key() && Math.abs(Date.now() - v.at) < this.KEEP ? v : null;
+        },
+        isFull: function (v) { return !!v && v.max > 0 && v.n >= v.max; },
         /** Eigene Aufnahme oder Gemeinsam schauen: eigene Verbindungen nicht sicher abziehbar – dann lieber nichts sagen */
         blind: function () {
-            try { if (Party.active() || TvCast.on) return true; } catch (e) { /* egal */ }
+            try { if (Party.active() || TvCast.on || Nav.top() instanceof MultiViewScreen) return true; } catch (e) { /* egal */ }
             try { return Rec.list().some(function (r) { return r.status === 'recording'; }); } catch (e2) { return false; }
         },
         ask: function () {
             var a = Api.acc, k = this.key(), self = this;
-            return Api.fetchText(a.server + '/player_api.php?username=' + encodeURIComponent(a.username) + '&password=' + encodeURIComponent(a.password)).then(function (t) {
-                var u = null;
-                try { u = JSON.parse(t).user_info; } catch (e) { u = null; }
-                if (!u || u.active_cons == null || self.key() !== k) return null;
-                return { n: parseInt(u.active_cons, 10) || 0, max: parseInt(u.max_connections, 10) || 0, at: Date.now(), k: k };
-            }, function () { return null; });
+            return new Promise(function (done) {
+                setTimeout(function () { done(null); }, 4000);
+                Api.fetchText(a.server + '/player_api.php?username=' + encodeURIComponent(a.username) + '&password=' + encodeURIComponent(a.password)).then(function (t) {
+                    var u = null;
+                    try { u = JSON.parse(t).user_info; } catch (e) { u = null; }
+                    done(!u || u.active_cons == null || self.key() !== k ? null : { n: parseInt(u.active_cons, 10) || 0, max: parseInt(u.max_connections, 10) || 0, at: Date.now(), k: k });
+                }, function () { done(null); });
+            });
         },
-        /** Startseite, Live TV: in Ruhe nachsehen (höchstens einmal pro Minute), damit die Antwort beim Einschalten schon da ist */
+        /** Beim Stöbern in Ruhe nachsehen, damit die Antwort beim Einschalten schon da ist */
         peek: function () {
             var self = this;
-            if (!this.ok() || Player.url || !this.idle() || this.blind() || Date.now() - this.askAt < 60000) return;
+            if (!this.ok() || Player.url || !this.idle() || this.blind() || Date.now() - this.askAt < 40000) return;
             this.askAt = Date.now();
             var g = this.gen;
-            this.ask().then(function (x) { if (x && g === self.gen && !Player.url) self.pre = x; });
+            this.ask().then(function (x) { if (x && g === self.gen && !Player.url) { self.pre = x; self.sure(x.n > 0 ? x : null); } });
         },
         /** Player.open: neue Wiedergabe beginnt */
         opened: function (url) {
             var self = this, g = ++this.gen;
-            clearTimeout(this.t); this.refusedNow = false;
+            clearTimeout(this.t); this.bad = false; this.base = null; this.openAt = Date.now();
             if (!this.ok() || String(url || '').indexOf(Api.acc.server) !== 0) return;
-            this.clean = this.idle();
-            var p = this.pre, known = this.clean && p && p.n > 0 && p.k === this.key() && Date.now() - p.at < 90000;
-            this.pre = known ? p : null;
-            if (known) {
+            if (!this.last) this.idle();
+            this.prev = this.last;
+            var clean = this.idle(), p = this.pre;
+            if (clean && p && p.k === this.key() && Date.now() - p.at < 90000) this.base = p;
+            this.pre = null;
+            var v = this.base ? (p.n > 0 ? p : null) : this.sure();
+            if (!v) { this.t = setTimeout(function () { self.measure(g, 0); }, clean ? 8000 : 70000); return; }
+            if (this.isFull(v)) {                                 // voll: kommt trotzdem ein Bild, reicht der Hinweis – sonst sagt es „gate“
                 this.t = setTimeout(function () {
                     if (g !== self.gen || self.blind()) return;
-                    self.tell(p.n, p.max);
-                    // Zugang voll und es kommt kein Bild (manche Anbieter lehnen nicht ab, sie schicken einfach nichts): gleich sagen, warum
-                    if (p.max > 0 && p.n >= p.max) self.t = setTimeout(function () {
-                        var top = Nav.top();
-                        if (g === self.gen && !Player.gotReady && top instanceof PlayerScreen) self.full(top, p);
-                    }, 2800);
-                }, 1500);
+                    if (self.real()) { self.tell(v.n, v.max); self.later(g); } else self.stuck();
+                }, 3000);
                 return;
             }
-            // Sonst nachmessen: gleich, wenn vorher Ruhe war – nach dem Umschalten erst, wenn die eigene alte Verbindung sicher weg ist
-            this.t = setTimeout(function () { self.measure(g, 0); }, this.clean ? 8000 : 100000);
+            var base = this.base;
+            this.t = setTimeout(function () {
+                if (g !== self.gen || self.blind()) return;
+                if (base) { self.tell(v.n, v.max); self.later(g); return; }
+                self.ask().then(function (x) {                    // gemerkter Stand: schaut dort wirklich noch jemand?
+                    if (g !== self.gen || !x) return;
+                    if (x.n <= 1) { self.sure(null); self.later(g); return; }
+                    self.tell(Math.min(v.n, x.n - 1), x.max); self.later(g);
+                });
+            }, 1500);
         },
-        measure: function (g, had) {
+        later: function (g) { var self = this; clearTimeout(this.t); this.t = setTimeout(function () { self.measure(g, 0, true); }, 240000); },
+        /** Hier läuft ein Bild: eine Verbindung ist unsere. Erst zwei gleiche Messungen zählen */
+        measure: function (g, had, quiet) {
             var self = this;
             if (g !== this.gen || !Player.url || !this.ok() || this.blind()) return;
             this.ask().then(function (x) {
-                if (!x || g !== self.gen || !Player.url || self.refusedNow) return;
-                var others = x.n - 1;                              // eine Verbindung ist unsere
-                if (others <= 0) return;
-                if (!had) { self.t = setTimeout(function () { self.measure(g, others); }, 12000); return; }
-                self.tell(others, x.max);
+                if (!x || g !== self.gen || !self.real()) return;
+                var others = x.n - 1;
+                if (others <= 0) { self.sure(null); self.later(g); return; }
+                if (!had) { self.t = setTimeout(function () { self.measure(g, others, quiet); }, 12000); return; }
+                self.sure({ n: others, max: x.max });
+                if (!quiet) self.tell(others, x.max);
+                self.later(g);
             });
         },
+        /** Erstes Bild da: dann ist der Zugang für uns nicht voll */
+        picture: function () { if (this.real() && this.isFull(this._sure)) this.sure(null); },
         /** Player.stop */
         closed: function () {
             clearTimeout(this.t);
-            if (Player.url && !this.refusedNow) this.mark();
+            if (this.real()) this.mark();
             this.gen++;
         },
-        line: function (others, max) {
-            return max > 0 ? Tf("{0} von {1} Geräten auf deinem Zugang sind belegt", [Math.min(others + 1, max), max]) : T("Dein Zugang läuft gerade noch auf einem anderen Gerät");
+        /** Es kam kein Bild: diesen Versuch nicht als „selbst geschaut“ zählen */
+        noPic: function () { this.bad = true; if (this.prev && this.last > this.prev) { this.last = this.prev; Storage.set('ownPlayAt', this.last); } },
+        /**
+         * Kein Bild – liegt es am vollen Zugang oder am Sender? cb({n,max}) = voll, cb(null) = Sender.
+         * rejected: der Anbieter hat uns ausdrücklich abgelehnt (unsere Verbindung zählt also nicht mit).
+         * false = lässt sich hier nicht sagen, dann läuft alles wie bisher.
+         */
+        gate: function (cb, rejected) {
+            var self = this;
+            if (!this.ok() || this.blind()) return false;
+            if (this.real() && Date.now() - this.openAt > 20000) { this.mark(); return false; }   // lief hier schon gut: unsere eigene Verbindung zählt noch mit
+            this.noPic();
+            var sure = this.isFull(this.sure()), base = this.base;
+            if (!sure && !this.idle()) {
+                // Hier lief eben noch selbst etwas: erst fragen, wenn der Anbieter unsere alte Verbindung vergessen hat
+                var top = Nav.top(), it = top && top.pvCur, ix = top && top.index;
+                clearTimeout(this.lateT);
+                this.lateT = setTimeout(function () { if (Nav.top() === top && top.pvCur === it && top.index === ix && !self.real()) self.stuck(); }, this.last + this.IDLE - Date.now() + 1500);
+                return false;
+            }
+            clearTimeout(this.t);
+            this.ask().then(function (x) {
+                if (!self.isFull(x)) { if (x) self.sure(null); cb(null); return; }
+                if (sure || rejected) { self.sure(x); cb(x); return; }
+                if (base && !self.isFull(base)) { cb(null); return; }      // vor unserem Versuch war noch Platz: der Sender ist schuld
+                // Unklar, ob unser eigener Versuch mitzählt: loslassen und noch einmal fragen
+                Player.stop();
+                (function again(n) {
+                    setTimeout(function () {
+                        self.ask().then(function (y) {
+                            if (!self.isFull(y)) cb(null, true);
+                            else if (n > 1) again(n - 1);
+                            else { self.sure(y); cb(y, true); }
+                        });
+                    }, 4000);
+                })(2);
+            });
+            return true;
         },
-        /** Hinweis oben im Bild, verschwindet von selbst (nicht öfter als alle 30 Minuten, außer es werden mehr) */
-        tell: function (others, max, force) {
-            if (!force && Date.now() - this.shownAt < 1800000 && others <= this.shownN) return;
-            this.shownAt = Date.now(); this.shownN = others;
+        /** Zugang voll und nach 3 s noch kein Bild: gleich nachsehen statt 5 s zu warten */
+        stuck: function () {
+            var top = Nav.top(), self = this;
+            if (!(top instanceof PlayerScreen) && !(top instanceof LiveScreen)) return;
+            var g = this.gen;
+            this.gate(function (x, stopped) {
+                if ((!stopped && g !== self.gen) || Nav.top() !== top || (stopped && Player.url) || self.real()) return;
+                var inPlayer = top instanceof PlayerScreen;
+                if (x) { if (inPlayer) self.full(top, x); else top.sameBox(x); return; }
+                if (stopped) { if (inPlayer) top.start(); else if (top.pvCur) top.startPreview(top.pvCur, true); }
+            });
+        },
+        line: function (others, max) {
+            return max === 1 ? this.only(1) : max > 0 ? Tf("{0} von {1} Geräten auf deinem Zugang sind belegt", [Math.min(others + 1, max), max]) : T("Dein Zugang läuft gerade noch auf einem anderen Gerät");
+        },
+        /** Hinweis im Bild, verschwindet von selbst. Bei jedem Start, nur beim schnellen Durchschalten nicht ständig */
+        tell: function (others, max) {
+            if (Date.now() - this.shownAt < 60000) return;
+            this.shownAt = Date.now();
             this.hide();
             var n = h('div', 'same-acc' + (Nav.top() instanceof PlayerScreen ? '' : ' low')), ic = h('div', 'same-ic'), tx = h('div', 'same-tx'), self = this;
             ic.innerHTML = icon('users', 40);
             tx.appendChild(h('div', 'same-t', T("Mit deinen Zugangsdaten schaut gerade schon jemand")));
-            tx.appendChild(h('div', 'same-s', force ? this.only(max) : this.line(others, max)));
+            tx.appendChild(h('div', 'same-s', this.line(others, max)));
             n.appendChild(ic); n.appendChild(tx);
             $('#stage').appendChild(n);
             this.node = n;
@@ -4522,43 +4598,42 @@
         },
         hide: function () { clearTimeout(this.hideT); if (this.node && this.node.parentNode) this.node.parentNode.removeChild(this.node); this.node = null; },
         only: function (max) { return max === 1 ? T("Dein Anbieter erlaubt nur 1 Gerät gleichzeitig.") : Tf("Dein Anbieter erlaubt nur {0} Geräte gleichzeitig.", [max]); },
-        /**
-         * Anbieter lässt uns nicht rein. then(true) = der Zugang ist wirklich durch andere Geräte voll.
-         * Nur aussagekräftig, wenn vor diesem Versuch hier nichts lief (sonst zählt noch unsere eigene alte Verbindung).
-         */
-        refused: function () {
-            var self = this, was = this.clean;
-            this.refusedNow = true; clearTimeout(this.t);
-            if (!this.ok() || !was || this.blind()) return Promise.resolve(null);
-            return this.ask().then(function (x) { return x && x.max > 0 && x.n >= x.max ? x : null; });
+        /** Alle 10 s nachsehen; sobald ein Platz frei ist: go(). still() = false beendet das Warten (höchstens 30 Minuten) */
+        wait: function (still, go) {
+            var self = this, t0 = Date.now();
+            (function look() {
+                setTimeout(function () {
+                    if (!still() || Date.now() - t0 > 1800000) return;
+                    if (window.__imHidden || Net.off) { look(); return; }
+                    self.ask().then(function (y) {
+                        if (!still()) return;
+                        if (y && !self.isFull(y)) { self.sure(null); go(); } else { if (y) self.sure(y); look(); }
+                    });
+                }, 10000);
+            })();
         },
-        /** Fenster im Player: alles belegt. Sieht alle 10 s nach und startet von selbst, sobald ein Platz frei ist */
+        /** Fenster im Player: alles belegt. Startet von selbst, sobald ein Platz frei ist */
         full: function (scr, x) {
-            var self = this, at = scr.index, t0 = Date.now();
+            var at = scr.index;
             if (Nav.top() !== scr || Modal.node || window.__imHidden) return;
-            this.hide(); this.pre = null; this.shownAt = Date.now(); this.shownN = x.n;
+            this.hide();
             // Solange das Fenster steht, nicht im Hintergrund weiter verbinden
             clearTimeout(scr.t407); clearTimeout(scr.startT); clearTimeout(scr.longT);
             Player.stop();
-            function go() { if (Nav.top() === scr && scr.index === at) { scr.r407 = 0; scr.start(); } }
+            function go() { if (Nav.top() === scr && scr.index === at) { scr.r407 = 0; scr.startFails = 0; scr.retries = 0; scr.start(); } }
             Modal.open(T("Es schaut schon jemand"), T("Mit deinen Zugangsdaten läuft gerade schon ein anderes Gerät.") + ' ' + this.only(x.max) +
                 '\n\n' + T("Sobald dort ausgemacht wird, geht es hier von selbst los."), [
                 { label: T("Noch einmal versuchen"), primary: true, cls: 'sl-w', action: go },
                 { label: T("Zurück"), cls: 'sl-w', action: function () { if (Nav.top() === scr) Nav.back(); } }
             ], { cls: 'mb-sleep mb-same', icon: 'users', foot: T("Warst du das nicht? Dann frag deinen Anbieter nach neuen Zugangsdaten.") });
             var box = Modal.node;
-            (function look() {
-                setTimeout(function () {
-                    if (!box || Modal.node !== box || Nav.top() !== scr || window.__imHidden || Date.now() - t0 > 1800000) return;
-                    self.ask().then(function (y) {
-                        if (Modal.node !== box) return;
-                        if (y && y.n < y.max) { Modal.close(); toast(T("Jetzt ist ein Platz frei – es geht los …"), 3000); go(); } else look();
-                    });
-                }, 10000);
-            })();
+            this.wait(function () { return !!box && Modal.node === box && Nav.top() === scr; }, function () {
+                Modal.close(); toast(T("Jetzt ist ein Platz frei – es geht los …"), 3000); go();
+            });
         }
     };
-    setInterval(function () { try { if (Player.url && Player.gotReady && !SameAcc.refusedNow) SameAcc.mark(); } catch (e) { /* egal */ } }, 60000);
+    setInterval(function () { try { if (SameAcc.real()) SameAcc.mark(); } catch (e) { /* egal */ } }, 60000);
+    setInterval(function () { try { if (Date.now() - (Nav.userAt || 0) < 180000) SameAcc.peek(); } catch (e) { /* egal */ } }, 45000);
 
     var Watch = {
         cur: '', sent: null, sentAt: 0, timer: null,
@@ -7635,6 +7710,7 @@
             if (name === 'buffer') NetQ.onBuffer(!!a);
             if (name === 'ready') this.gotReady = true;
             if (name === 'buffer') this.isBuf = !!a;
+            if (name === 'frame' || name === 'ready') setTimeout(function () { try { SameAcc.picture(); } catch (eSa) { /* egal */ } }, 1500);
             if (name === 'frame') { this.gotFrame = true; try { Party.onFrame(); } catch (eP) { /* egal */ } }
             // Stand für die Fernhilfe (Admin sieht, ob der Sender läuft)
             var st = this.st || (this.st = { at: Date.now() });
@@ -13789,8 +13865,11 @@
         if (!isAlt && this.pvAlt && this.selected && this.pvAlt.base === this.selected.id && ch.id === this.selected.id) ch = this.pvAlt.c;
         if (!isAlt && !(this.pvAlt && this.selected && this.pvAlt.base === this.selected.id)) this.pvAlt = null;
         this.pvCur = ch;
+        var oldSame = this.previewBox.querySelector('.pv-same'); if (oldSame) oldSame.parentNode.removeChild(oldSame);
         Player.on({
-            error: function (msg) {
+            error: function onErr(msg, b, sure) {
+                if (sure !== true && !Player.gotFrame && !SURFACE_RE.test(msg || '') && !DECODER_RE.test(msg || '') &&
+                    self.sameGate(ch, BUSY_RE.test(msg || ''), function () { onErr(msg, b, true); })) { clearTimeout(self.pvT); return; }
                 // Verbindung beim Anbieter noch belegt (z. B. gerade App neu geöffnet): nicht andere Qualitäten durchprobieren
                 // (das öffnet nur weitere Verbindungen), sondern kurz warten und denselben Sender noch einmal
                 if (SURFACE_RE.test(msg || '')) SurfaceHint.seen(ch);
@@ -13804,7 +13883,6 @@
                 }
                 if (BUSY_RE.test(msg || '')) {
                     self.busyN = (self.busyN || 0) + 1;
-                    if (self.busyN === 1) SameAcc.refused().then(function (x) { if (x && Nav.top() === self) SameAcc.tell(x.n, x.max, true); });
                     if (self.busyN <= 6) {
                         var w = [3, 5, 8, 10, 12, 15][self.busyN - 1];
                         toast(Tf("Der Anbieter gibt die vorige Verbindung noch frei – neuer Versuch in {0} s …", [w]), (w - 0.5) * 1000);
@@ -13871,7 +13949,35 @@
         return true;
     };
     /** Vorschau zeigt kein Bild / startet nicht: merken (nur „geht auf diesem Gerät nicht“) und die nächste Qualität zeigen */
-    LiveScreen.prototype.previewNoPicture = function (ch, what, source) {
+    /** Zugang voll: steht groß im Vorschaubild, bis ein Platz frei wird (dann geht es von selbst los) */
+    LiveScreen.prototype.sameBox = function (x) {
+        var self = this, ch = this.pvCur, n = h('div', 'pv-same'), ic = h('div', 'same-ic');
+        if (!ch || !this.previewBox) return;
+        clearTimeout(this.pvT); clearTimeout(this.busyT); clearTimeout(this.recentT);
+        Player.stop();
+        var old = this.previewBox.querySelector('.pv-same'); if (old) old.parentNode.removeChild(old);
+        ic.innerHTML = icon('users', 44);
+        n.appendChild(ic);
+        n.appendChild(h('div', 'same-t', T("Es schaut schon jemand")));
+        n.appendChild(h('div', 'same-s', T("Mit deinen Zugangsdaten läuft gerade schon ein anderes Gerät.") + ' ' + SameAcc.only(x.max)));
+        this.previewBox.appendChild(n);
+        SameAcc.wait(function () { return Nav.top() === self && self.pvCur === ch && !!n.parentNode && !Player.url; }, function () {
+            n.parentNode.removeChild(n); self.startPreview(ch, true);
+        });
+    };
+    /** Kein Bild in der Vorschau: erst klären, ob der Zugang voll ist. true = wird gerade geklärt */
+    LiveScreen.prototype.sameGate = function (ch, rejected, rest) {
+        var self = this, g = SameAcc.gen;
+        return SameAcc.gate(function (x, stopped) {
+            if (Nav.top() !== self || self.pvCur !== ch || (!stopped && g !== SameAcc.gen)) return;
+            if (x) { self.sameBox(x); return; }
+            rest();
+            if (stopped && !Player.url && self.pvCur === ch) self.startPreview(ch, true);
+        }, rejected);
+    };
+    LiveScreen.prototype.previewNoPicture = function (ch, what, source, sure) {
+        var me = this;
+        if (!sure && this.sameGate(ch, false, function () { me.previewNoPicture(ch, what, source, true); })) return;
         if (!Net.check()) PicFail.fail(ch, what);
         if (!source) NoVideo.mark(ch.id);
         var why = what === 'startet nicht' ? 'Sender startet nicht' : T("Kein Bild");
@@ -23033,7 +23139,16 @@
         else if (s.fail) Health.record(s.sid, 'r', null, !!s.local);
     };
     /** Schwarzes Bild / Format nicht abspielbar: Variante auf diesem Gerät merken und auf die nächste Qualität wechseln */
-    PlayerScreen.prototype.noPicture = function (why, what, source) {
+    PlayerScreen.prototype.noPicture = function (why, what, source, sure) {
+        if (!sure) {
+            var me = this, at = this.index, gen = this.startGen;
+            if (SameAcc.gate(function (x, stopped) {
+                if (Nav.top() !== me || me.index !== at || me.startGen !== gen) return;
+                if (x) { SameAcc.full(me, x); return; }
+                me.noPicture(why, what, source, true);
+                if (stopped && !Player.url && me.startGen === gen) me.start();
+            })) return;
+        }
         this._stallAt = Date.now();
         if (this.kind !== 'live') { toast(why + (what ? ' (' + what + ')' : '') + '.', 6000); return; }
         var sid = this.hSid();
@@ -23111,6 +23226,13 @@
         this.startT = setTimeout(function () {
             if (Nav.top() !== self || self.index !== at || self.started) return;
             if (Net.check()) return;                         // Internet weg: warten, nicht umschalten
+            var gen = self.startGen;
+            if (!SameAcc.gate(function (x) {
+                if (Nav.top() !== self || self.index !== at || self.startGen !== gen || self.started) return;
+                if (x) SameAcc.full(self, x); else fail();
+            })) fail();
+        }, 5000);
+        function fail() {
             if (self.hs) self.hs.fail = true;
             Report.stall(self.item(), 'Sender startet nicht (5 s kein Bild)', self.openedAt);
             if (self.tryAlt('Sender startet nicht')) return;
@@ -23118,7 +23240,7 @@
             if (self.startFails <= 2) { toast(T("Sender startet nicht – neuer Versuch …"), 3000); self.start(); return; }
             toast(T("Dieser Sender startet gerade nicht. Später noch einmal versuchen oder einen anderen Sender wählen."), 8000);
             self.showOverlay();
-        }, 5000);
+        }
     };
     /**
      * Vor dem Start: hängt dieser Sender gerade bei mehreren anderen Kunden (Schwarm-Wissen) oder ist er 4K und
@@ -23273,7 +23395,15 @@
             }, 1200);
         }
     };
-    PlayerScreen.prototype.onError = function (msg) {
+    PlayerScreen.prototype.onError = function (msg, sure) {
+        // Kommt kein Bild, zuerst klären, ob der Zugang gerade auf einem anderen Gerät läuft (statt Ersatzsender durchzuprobieren)
+        if (!sure && !this.started && !this._seenOk && !SURFACE_RE.test(msg || '') && !DECODER_RE.test(msg || '') && !Net.off) {
+            var me = this, at = this.index, gen = this.startGen;
+            if (SameAcc.gate(function (x) {
+                if (Nav.top() !== me || me.index !== at || me.startGen !== gen) return;
+                if (x) SameAcc.full(me, x); else me.onError(msg, true);
+            }, BUSY_RE.test(msg || ''))) { clearTimeout(this.startT); return; }
+        }
         if (SURFACE_RE.test(msg || '')) SurfaceHint.seen(this.item());
         else PicFail.fail(this.item(), msg);
         if (SURFACE_RE.test(msg || '') && (this.surfN || 0) < 2) {
@@ -23301,12 +23431,6 @@
         if (BUSY_RE.test(msg || '')) {
             var waits = [3, 5, 8, 12, 15, 20];
             this.r407 = this.r407 || 0;
-            // Schaut ein anderes Gerät mit demselben Zugang? Dann genau das sagen (statt still weiter zu versuchen)
-            var meSa = this, atSa = this.index;
-            SameAcc.refused().then(function (x) {
-                if (!x || Nav.top() !== meSa || meSa.index !== atSa || Player.gotReady) return;
-                SameAcc.full(meSa, x);
-            });
             if (this.r407 >= 2 && this.tryAlt(T("Anbieter lehnt diesen Sender ab"))) return;
             if (this.r407 < waits.length) {
                 if (this.kind !== 'live' && this.startAt == null) { var bp4 = Math.max(Player.current() || 0, this.lastTime || 0); if (bp4 >= 5) this.startAt = bp4; }
