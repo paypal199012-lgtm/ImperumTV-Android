@@ -4858,8 +4858,26 @@
                 if (fromSupport.length && !markRead) self.notify(fromSupport[fromSupport.length - 1]);
             }, function () { self.busy = false; });
         },
+        /** Letzte Antwort vom Support (höchstens 3 Tage alt) – steht beim Schreiben über der Tastatur */
+        lastAnswer: function () {
+            for (var i = this.msgs.length - 1; i >= 0; i--) {
+                var m = this.msgs[i];
+                if (m.a && String(m.t || '').trim()) return Date.now() - new Date(m.at).getTime() < 3 * 86400000 ? m : null;
+            }
+            return null;
+        },
+        paintQuote: function () {
+            var q = this.quote, m = q && this.lastAnswer();
+            if (!m) return;
+            q.innerHTML = '';
+            q.appendChild(h('div', 'chat-q-who', T("Support") + ' · ' + this.fmt(m.at)));
+            q.appendChild(h('div', 'chat-q-t', String(m.t).trim()));
+            q.classList.remove('hidden');
+        },
         notify: function (m) {
             var self = this;
+            // Gerade am Schreiben: die neue Antwort steht sofort über der Tastatur, der angefangene Text bleibt
+            if (this.quote && Modal.node && Modal.node.contains(this.quote)) { this.paintQuote(); this.poll(true); return; }
             if (this.isOpen()) { this.view.topics = false; this.redraw(); this.poll(true); return; }
             if (Nav.top() instanceof PlayerScreen || Modal.node) {
                 // Beim Schauen: die Nachricht selbst groß oben einblenden – das Bild läuft weiter
@@ -5076,6 +5094,10 @@
             input.type = 'text'; input.maxLength = 1000; input.placeholder = T("Deine Nachricht …");
             input.setAttribute('autocomplete', 'off');
             focusable(input, 'chat-input', null, 'searchbox');
+            // Worauf antworte ich gerade? Letzte Nachricht vom Support über dem Textfeld (bei einem neuen Thema nicht)
+            this.quote = h('div', 'chat-quote hidden');
+            box.appendChild(this.quote);
+            if (!(this.view && this.view.topics)) this.paintQuote();
             box.appendChild(input);
             var kb = Keyboard.build(input, 'chat', { text: true });
             box.appendChild(kb);
