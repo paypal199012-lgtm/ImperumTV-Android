@@ -18886,7 +18886,11 @@
     };
     /** Zeilen rund um k, deren Sendung inzwischen zu Ende ist: die laufende Sendung in einem Aufruf nachschlagen */
     EpgNowScreen.prototype.renew = function (items, k, now) {
-        var old = items.slice(Math.max(1, k - 45), k + 46).filter(function (it) { return it.ch && it.end && it.end <= now && (it.asked || 0) < now - 60000; });
+        // Zeilen, die noch dastehen, schaltet tick() weiter (mit Titel und „Danach“) – hier nur die abgebauten
+        var da = this.rows.filter(function (r) { return r.row.isConnected; }).map(function (r) { return r.it; });
+        var old = items.slice(Math.max(1, k - 45), k + 46).filter(function (it) {
+            return it.ch && it.end && it.end <= now && (it.asked || 0) < now - 60000 && da.indexOf(it) < 0;
+        });
         if (!old.length) return;
         var map = {};
         try { map = Epg.atFull(old.map(function (it) { return it.ch; }), now) || {}; } catch (e) { map = {}; }
