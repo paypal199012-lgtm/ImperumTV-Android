@@ -52,6 +52,13 @@ jobs:
             printf '{"v":%s,"off":true}\n' "$V" > live.json
           else
             node --check app.js
+            # Kleiner packen (ohne Kommentare, kurze Variablennamen): die App startet schneller. Fester Packer aus tools/min (package-lock.json)
+            sh tools/min/min.sh app.js app.min.js
+            A=$(wc -c < app.js); B=$(wc -c < app.min.js)
+            # Sicherung: unter der Hälfte wäre etwas verloren gegangen
+            [ "$B" -gt $((A / 2)) ] && [ "$B" -le "$A" ] || { echo "Gepackte Datei hat eine unerwartete Größe: $A -> $B"; exit 1; }
+            grep -q 'window.ImperumTV=' app.min.js || { echo "Gepackte Datei unvollständig"; exit 1; }
+            mv app.min.js app.js
             SHA=$(sha256sum app.js | cut -d' ' -f1)
             CSS=$(sha256sum style.css | cut -d' ' -f1)
             printf '{"v":%s,"base":%s,"pct":%s,"sha256":"%s","sha256css":"%s","ref":"%s"}\n' "$V" "$BASE" "$PCT" "$SHA" "$CSS" "$REF" > live.json

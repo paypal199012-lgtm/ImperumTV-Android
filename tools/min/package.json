@@ -1,0 +1,7 @@
+{
+  "name": "imperumtv-min",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Packt app.js für das Live-Update kleiner (ohne Kommentare, kurze Namen für Variablen; Funktionsnamen bleiben).",
+  "dependencies": { "terser": "5.51.4" }
+}

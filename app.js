@@ -6,6 +6,7 @@
  */
 (function () {
     'use strict';
+    var JS0 = Date.now();                // ab hier läuft die App (Messung der Startabschnitte)
 
     // =====================================================================
     // Sprache der Oberfläche: Deutsch (Quelle), Englisch, Französisch, Italienisch, Türkisch, Griechisch.
@@ -903,13 +904,17 @@
                 Modal.returnFocus = node;
                 return;
             }
-            var prev = this.cur;
+            var prev = this.cur, zn = node.getAttribute('data-zone');
+            // Ins Bild holen, solange die Seite noch unverändert ist: Nachmessen nach dem Umfärben zwang den Browser bei jeder Taste,
+            // alles sofort neu anzuordnen. Poster-Raster und Listen ändern beim Markieren ihre Größe nicht.
+            var early = !noScroll && (node._vIndex !== undefined || zn === 'list' || zn === 'cats' || zn === 'fblist' || zn === 'tiles' || zn === 'circles');
+            if (early) ensureVisible(node);
             if (prev && prev !== node) prev.classList.remove('focused');
             this.cur = node;
             node.classList.add('focused');
             var zone = node.getAttribute('data-zone');
             if (zone) this.memory[zone] = node;
-            if (!noScroll) ensureVisible(node);
+            if (!noScroll && !early) ensureVisible(node);
             if (node._onFocus) node._onFocus();
             try { Flair.focus(node, prev); } catch (eF) { /* nur Zierde */ }
         },
@@ -1208,7 +1213,7 @@
     function batchRender(container, items, make, size, opt) {
         var from = opt && opt.from > 0 ? Math.min(opt.from, Math.max(0, items.length - 1)) : 0;
         var first = from, shown = from, spacer = null;
-        var pitch = (opt && opt.pitch) || 90, extraH = (opt && opt.extraH) || 44, extras = (opt && opt.extras) || null;
+        var minLeft = (opt && opt.min) || 120, pitch = (opt && opt.pitch) || 90, extraH = (opt && opt.extraH) || 44, extras = (opt && opt.extras) || null;
         function extraBefore(n) {
             if (!extras) return 0;
             var lo = 0, hi = extras.length;
@@ -1218,6 +1223,7 @@
         function est(n) { return n * pitch + extraBefore(n) * extraH; }
         var sc = container;
         while (sc && !(sc.classList && (sc.classList.contains('scroll') || sc.classList.contains('vscroll')))) sc = sc.parentElement;
+        function gone(node) { if (opt && opt.drop) { try { opt.drop(node); } catch (e) { /* egal */ } } }
         function build(index) {
             var node = make(items[index], index);
             var prev = node._onFocus;
@@ -1258,7 +1264,7 @@
             try {
                 if (!sc) return;
                 var n = (opt && opt.cut) || 150, kids = container.children, b0 = spacer ? 1 : 0;
-                if (kids.length - b0 < n + 120) return;
+                if (kids.length - b0 < n + minLeft) return;
                 var firstKid = kids[b0], cut = kids[b0 + n];
                 if (cut.offsetTop > sc.scrollTop - 1500) return;                                   // nur, was weit über dem Bild liegt
                 var fc = Focus.cur;
@@ -1266,7 +1272,7 @@
                 measure();
                 var hgt = cut.offsetTop - firstKid.offsetTop;
                 if (!spacer) { spacer = h('div', 'batch-gap'); spacer.style.height = '0px'; container.insertBefore(spacer, container.firstChild); }
-                for (var i = 0; i < n; i++) container.removeChild(spacer.nextSibling);
+                for (var i = 0; i < n; i++) gone(container.removeChild(spacer.nextSibling));
                 first += n;
                 spacer.style.height = ((parseFloat(spacer.style.height) || 0) + hgt) + 'px';
             } catch (e) { /* dann bleibt alles stehen */ }
@@ -1289,12 +1295,12 @@
             try {
                 if (!sc) return;
                 var n = (opt && opt.cut) || 150, kids = container.children, b0 = spacer ? 1 : 0;
-                if (kids.length - b0 < n + 120) return;
+                if (kids.length - b0 < n + minLeft) return;
                 var cut = kids[kids.length - n];
                 if (cut.offsetTop < sc.scrollTop + sc.clientHeight + 1500) return;               // nur, was weit unter dem Bild liegt
                 var fc = Focus.cur;
                 if (fc && container.contains(fc) && (cut.compareDocumentPosition(fc) & 4)) return;    // markierter Eintrag liegt dahinter: nichts abbauen
-                for (var i = 0; i < n; i++) container.removeChild(container.lastChild);
+                for (var i = 0; i < n; i++) gone(container.removeChild(container.lastChild));
                 shown -= n;
             } catch (e) { /* dann bleibt alles stehen */ }
         }
@@ -2206,18 +2212,43 @@
                 if (!this.startDone && name === 'Home') {
                     this.startDone = true; d.s++;
                     var t0 = window.performance && performance.timing && performance.timing.navigationStart;
-                    if (t0) { var st = now - t0; if (st > 0 && st < 300000) { d.start.n++; d.start.sum += st; if (st > d.start.max) d.start.max = st; } }
+                    if (t0) {
+                        var st = now - t0;
+                        if (st > 0 && st < 300000) {
+                            d.start.n++; d.start.sum += st; if (st > d.start.max) d.start.max = st;
+                            // Abschnitte: bis app.js läuft · bis die App loslegt · bis die gespeicherte Liste da ist · bis zur Startseite (Summen in ms)
+                            var m = this.m, last = 0, ab = d.start.ab || (d.start.ab = [0, 0, 0, 0]);
+                            [m.js, m.init, m.list, now].forEach(function (x, i) { var v = Math.max(last, (x || 0) - t0); if (x) { ab[i] += v - last; last = v; } });
+                            if (st > 10000) d.start.slow = (d.start.slow || 0) + 1;
+                        }
+                    }
                 }
                 this.sample(name);
                 if (now - this.saveAt > 60000) this.save(name);
             } catch (e2) { /* nur Messung */ }
         },
-        key: function (ms) {
-            try { var k = this.get().key; k.n++; if (ms > 300) k.slow++; if (ms > k.max) k.max = ms; } catch (e) { /* nur Messung */ }
+        m: { js: JS0, init: 0, list: 0 },
+        mark: function (k) { if (!this.m[k]) this.m[k] = Date.now(); },
+        /** wait = lag in der Warteschlange (etwas anderes lief noch), work = eigene Verarbeitung; scr = Bildschirm beim Drücken */
+        key: function (ms, wait, work, scr) {
+            try {
+                var k = this.get().key; k.n++; if (ms > k.max) k.max = ms;
+                if (ms <= 300) return;
+                k.slow++;
+                if (wait === undefined) return;
+                // Womit war die App beschäftigt? „wartet: …“ = Arbeit davor, „rechnet: …“ = die Taste selbst
+                var was = (wait > work ? 'wartet' : 'rechnet') + ': ' + String(scr || '?').replace(/Screen$/, '') +
+                    (wait > work && Busy.l && Date.now() - Busy.at < ms + 4000 ? ' · ' + Busy.l.slice(0, 40) : '');
+                var w = k.why || (k.why = {});
+                if (!w[was] && Object.keys(w).length >= 10) was = 'anderes';
+                var e = w[was] || (w[was] = [0, 0]);
+                e[0]++; e[1] += Math.min(60000, Math.round(ms));
+            } catch (e) { /* nur Messung */ }
         },
         /** Start aus dem Gerätespeicher: [Lesen, JSON, Entpacken] in ms, Größe in KB, Zahl der Sender (letzter Start) */
         cacheLoad: function (read, parse, unpack, chars, live) {
             this.get().cl = [read, parse, unpack, Math.round(chars / 1024), live];
+            this.mark('list');
         },
         /**
          * Taste → Bildschirm sichtbar und bedienbar (ms, gemessen nach dem ersten Bild). Mit „wird vorbereitet“: bis die fertige
@@ -2260,6 +2291,15 @@
                     ch: Data.channels ? Data.channels.length : 0, mv: Data.movies ? Data.movies.length : 0, se: Data.series ? Data.series.length : 0,
                     lv: d.lv || 0, since: d.since || 0, bench: d.bench || null, up: Bench.upSec(), tip: Storage.rawGet('rsTipN', 0) || 0,
                     vis: d.vis || null, cl: d.cl || null };
+                // Der Server nimmt höchstens 4000 Zeichen (dort mit Leerzeichen gezählt): erst die Gründe auf die häufigsten kürzen, dann weglassen
+                var size = function () { return JSON.stringify(out).replace(/[,:]/g, '$& ').length; };
+                if (d.key && d.key.why && size() > 3800) {
+                    var top = {}, wy = d.key.why, ko = {}, kk;
+                    Object.keys(wy).sort(function (a, b) { return wy[b][0] - wy[a][0]; }).slice(0, 3).forEach(function (x) { top[x] = wy[x]; });
+                    for (kk in d.key) if (d.key.hasOwnProperty(kk)) ko[kk] = d.key[kk];
+                    ko.why = top; out.key = ko;
+                    if (size() > 3800) delete ko.why;
+                }
                 Remote.rpc('device_metrics', { p_mac: Device.mac, p_key: Device.key, p_version: Report.version(), p_device: Report.platform(), p_data: out }).then(function (ok) {
                     if (ok !== true) return;
                     Storage.rawSet('metSent', Date.now());
@@ -2928,6 +2968,27 @@
         /** Startpuffer bei „Normal“ */
         normalText: function () { return '2,5 s'; },
         label: function (m) { return m === 'small' ? T("Klein · 1 s") : m === 'large' ? T("Groß · 5 s") : T("Normal · ") + this.normalText(); }
+    };
+
+    /**
+     * Wie lange ein Live-Sender bis zum ersten Bild haben darf. Nach 5 s wird nachgesehen: Kennt der Player die Spuren schon, kommen
+     * Daten an und er füllt nur noch seinen Vorrat (Puffer „Groß“ sammelt allein 5 s) – dann bekommt er etwas mehr Zeit.
+     * Kommt gar nichts an, geht es wie bisher nach 5 s weiter.
+     */
+    var StartWait = {
+        FIRST: 5000,
+        more: function () { var b = Buffer.available() ? Buffer.get() : 'normal'; return b === 'large' ? 4000 : b === 'small' ? 1500 : 2500; },
+        data: function () { try { return !!Player.android && (Player.trackList('audio').length > 0 || Player.trackList('text').length > 0); } catch (e) { return false; } },
+        /** open() = wartet noch jemand? fail(s, daten) nach Ablauf. Gibt den Zeitgeber über set() weiter, damit er sich abbrechen lässt */
+        run: function (set, open, fail) {
+            var self = this;
+            set(setTimeout(function () {
+                if (!open()) return;
+                if (!self.data()) { fail(5, false); return; }
+                var m = self.more();
+                set(setTimeout(function () { if (open()) fail(Math.round((self.FIRST + m) / 100) / 10, true); }, m));
+            }, this.FIRST));
+        }
     };
 
     var Favs = {
@@ -10496,7 +10557,7 @@
         maps = {};
         // Fassungen noch nicht gruppiert (kurz nach dem Start): erst das – in Stücken – dann zählen
         var dl = Dups.listOf(list[0] && list[0].type);
-        if (dl && !Dups.ready(dl)) Dups.groupsSoon(dl, function () { if (live()) go(); }); else go();
+        if (dl && !Dups.ready(dl, true)) Dups.groupsSoon(dl, function () { if (live()) go(); }); else go();
     }
 
     /** Suchfenster mit Tastatur. count(q) liefert die Trefferzahl, onDone(q) übernimmt die Suche.
@@ -12172,7 +12233,16 @@
             return t.replace(/[^a-z0-9+]+/g, ' ').trim();
         },
         /** Liste getauscht oder Speicher knapp: Verzeichnis loslassen (sonst bliebe die alte Senderliste im Speicher) */
-        drop: function () { this.index = null; this.of = null; },
+        drop: function () { this.index = null; this.of = null; this.loose = null; },
+        /**
+         * Name ohne Zusätze, die nur das Paket nennen: „DE: |PAKET| Sender“, „Sender (LOW BIT)“, „DE - Sender“.
+         * Nur für die Ersatzsuche, wenn es sonst keinen Ersatz gibt – in der Senderliste wird danach nichts zusammengefasst.
+         */
+        bare: function (c) {
+            var n = NameTidy.plain(c.name || ''), t = n.replace(/\|[^|]{1,20}\|/g, ' ').replace(/\((?:low|high|full)\s*bit(?:rate)?\)/ig, ' ')
+                .replace(/^(\s*[A-Za-z]{2,3})\s+-\s+/, '$1: ').replace(/^(\s*[A-Za-z]{2,3}\s*[:|])\s*[:|]\s*/, '$1 ').replace(/\s+/g, ' ').trim();
+            return t === n.replace(/\s+/g, ' ').trim() || t.length < 3 ? '' : Merge.key({ name: t, cat: c.cat });
+        },
         build: function () {
             if (this.of === Data.channels && this.index) return;
             var idx = {}, self = this;
@@ -12182,7 +12252,18 @@
                 if (!k || k.length < 3) return;
                 (idx[k] = idx[k] || []).push(c);
             });
-            this.index = idx; this.of = Data.channels;
+            this.index = idx; this.of = Data.channels; this.loose = null;
+        },
+        /** Verzeichnis nach dem Namen ohne Paket-Zusätze (erst, wenn es gebraucht wird) */
+        buildLoose: function () {
+            if (this.loose) return;
+            var l = {}, self = this;
+            Data.channels.forEach(function (c) {
+                if (NameTidy.isSep(c.name)) return;
+                var k = self.bare(c);
+                if (k && k.length >= 3) (l[k] = l[k] || []).push(c);
+            });
+            this.loose = l;
         },
         /** andere Varianten desselben Senders (gleiches Land oder ohne Länderkürzel), höchstens 8 */
         find: function (ch) {
@@ -12194,7 +12275,16 @@
                 var cc = self.cc(c);
                 return cc === co ? 0 : !cc ? 1 : cc === 'DE' ? 2 : 3;
             }
-            return (this.index[Merge.key(ch)] || []).filter(function (c) {
+            var out = this.pick(this.index[Merge.key(ch)] || [], ch, co, rank);
+            if (out.length) return out;
+            // Kein Treffer: Zusätze wie „|PAKET|“ oder „(LOW BIT)“ beiseitelassen
+            this.buildLoose();
+            var bk = this.bare(ch) || Merge.key(ch), all = (this.index[bk] || []).concat(this.loose[bk] || []), seen = {};
+            return this.pick(all.filter(function (c) { if (seen[c.id]) return false; seen[c.id] = 1; return true; }), ch, co, rank);
+        },
+        pick: function (l, ch, co, rank) {
+            var self = this;
+            return l.filter(function (c) {
                 if (c.id === ch.id || Hidden.has(c.id)) return false;
                 // Schwache Varianten (MOBILE, LOW, LQ, SD) nie als Ersatz – auf dem Fernseher zu unscharf
                 if (/mobile|(^|[^a-z])(low|lq|sd)([^a-z]|$)/i.test(NameTidy.plain(c.name))) return false;
@@ -14052,10 +14142,9 @@
         // Start überwachen: nach 5 s noch nicht gestartet (schwarz, lädt endlos) → nächste Qualität
         clearTimeout(this.pvT);
         if (!Player.gotReady) {
-            this.pvT = setTimeout(function () {
-                if (Nav.top() !== self || self.pvCur !== ch || Player.gotReady || Net.check()) return;
-                self.previewNoPicture(ch, 'startet nicht', true);
-            }, 5000);
+            StartWait.run(function (t) { self.pvT = t; }, function () {
+                return Nav.top() === self && self.pvCur === ch && Player.url === url && !Player.gotReady && !Net.check();
+            }, function () { self.previewNoPicture(ch, 'startet nicht', true); });
         }
         this.renderInfo(ch, []);
         Data.shortEpg(ch.id).then(function (list) {
@@ -14815,7 +14904,19 @@
             if (!all || !all.length) { if (done) done(); return; }
             var type = (all[0] && all[0].type) === 'series' ? 'series' : 'movie', c = this._c[type], self = this;
             if (c && c.all === all && c.len === all.length) { if (done) done(); return; }
-            if (this.tryRestore(type, all)) { if (done) done(); return; }
+            // Gemerkte Gruppen vom Gerät: in kurzen Stücken aufbauen, nie am Stück (öffnete man Filme gleich nach dem Start, stand sonst alles)
+            this.restoreSoon(type, all);
+            if (this._rj[type] && this._rj[type].all === all) {
+                (function back() {
+                    if (self.ready(all, true)) { if (done) done(); return; }
+                    var rj = self._rj[type], ws = warmSlice(function (full) { return full ? 40 : 20; });
+                    if (rj && rj.all === all) { self.restoreRun(rj, ws.budget); setTimeout(back, ws.pause); return; }
+                    if (self.listOf(type) !== all) { if (done) done(); return; }
+                    self.groupsSoon(all, done);                        // passte nicht: neu bilden (restoreSoon versucht es nur einmal)
+                })();
+                return;
+            }
+            if (this.ready(all, true)) { if (done) done(); return; }
             var job = (this._jobs[type] && this._jobs[type].all === all && this._jobs[type].len === all.length) ? this._jobs[type] : this.groupJob(all);
             (function go() {
                 if (self._jobs[type] !== job && !job.fin) { if (done) done(); return; }       // abgelöst
@@ -15456,7 +15557,7 @@
                 if (!loaded || !list || !list.length) { if (tries++ < 240) setTimeout(wait, 500); else if (done) done(); return; }
                 var sig = list.length + '|' + Parental.sig();
                 if (self.done[k] === list && self.doneSig[k] === sig) { if (done) done(); return; }
-                var i = 0, learned = Genre.load(), dup = Dups.on(), dt = k === 'movies' ? 'movie' : 'series';
+                var i = 0, learned = Genre.load(), dup = Dups.on(), dt = k === 'movies' ? 'movie' : 'series', asked = false;
                 (function step() {
                     if ((k === 'movies' ? Data.movies : Data.series) !== list) { if (done) done(); return; }
                     // Stücke nach Zeit statt nach Anzahl (höchstens ~12 ms, schwache Sticks 6 ms am Stück), damit Tasten
@@ -15466,7 +15567,10 @@
                     var t0 = Date.now(), ws = warmSlice(function (full) { return full ? 60 : 30; }), budget = ws.budget;
                     // auch doppelte Fassungen (4K/HD/Sprachen) schon hier zerlegen – das war beim Öffnen der größte Brocken
                     try {
-                        if (dup && Dups.ready(list)) dup = false;               // Fassungen gemerkt/fertig: nicht noch einmal zerlegen
+                        if (dup && !asked) { asked = true; Dups.restoreSoon(dt, list); }
+                        var rjE = dup && Dups._rj[dt];
+                        if (rjE && rjE.all === list) { Dups.restoreRun(rjE, budget); setTimeout(step, ws.pause); return; }     // gemerkte Gruppen in Stücken
+                        if (dup && Dups.ready(list, true)) dup = false;               // Fassungen gemerkt/fertig: nicht noch einmal zerlegen
                         if (dup && !Dups.learnStep(list, budget)) { setTimeout(step, ws.pause); return; }
                         while (i < list.length) {
                             var it = list[i++]; Genre.ofL(it, learned); if (dup && it && it.type === dt) Dups.parseC(it);
@@ -15628,7 +15732,7 @@
     /** Schlüssel der fertig sortierten Liste (sh.fcA für „Alle“, sonst sh.fc) – gleich für filter() und listSoon() */
     MoviesScreen.prototype.fcKey = function (ci) {
         var all = this.allItems(), items = this.items(), cat0 = this.categories()[ci];
-        return [cat0, ci, this.sortId(), items.length, Dups.on() ? Dups.mode() + (Dups.ready(all) ? 'r' : 'n') : 'off'].join('|');
+        return [cat0, ci, this.sortId(), items.length, Dups.on() ? Dups.mode() + (Dups.ready(all, true) ? 'r' : 'n') : 'off'].join('|');
     };
     MoviesScreen.prototype.filter = function (ro) {
         var cat0 = this.categories()[this.catIndex];
@@ -15637,7 +15741,7 @@
         var fixed = !this.query && this.catIndex !== 1 && cat0 !== RESUME_CAT && cat0 !== NEW_CAT && cat0 !== NEWEP_CAT && cat0 !== SEEN_CAT && cat0 !== UNSEEN_CAT && !isGenreCat(cat0);   // Genres lernt die App nach und nach dazu
         var sh = this.sh(), all = this.allItems(), items = fixed ? this.items() : null, key = null;
         if (fixed) {
-            key = [cat0, this.catIndex, this.sortId(), items.length, Dups.on() ? Dups.mode() + (Dups.ready(all) ? 'r' : 'n') : 'off'].join('|');
+            key = [cat0, this.catIndex, this.sortId(), items.length, Dups.on() ? Dups.mode() + (Dups.ready(all, true) ? 'r' : 'n') : 'off'].join('|');
             // Zwei Merkplätze: „Alle“ (fcA) und die zuletzt offene andere feste Kategorie (fc) – „Alle → große Kategorie → Alle“
             // muss dann nicht noch einmal 100.000 Filme sortieren und zusammenfassen
             var fc = this.catIndex === 0 ? sh.fcA : sh.fc;
@@ -15658,7 +15762,7 @@
         var self = this, sh = this.sh(), all = this.allItems();
         this.catIndex = 0; this.query = '';
         var cat0 = this.categories()[0], items = this.items(), id = this.sortId();
-        var key = [cat0, 0, id, items.length, Dups.on() ? Dups.mode() + (Dups.ready(all) ? 'r' : 'n') : 'off'].join('|');
+        var key = [cat0, 0, id, items.length, Dups.on() ? Dups.mode() + (Dups.ready(all, true) ? 'r' : 'n') : 'off'].join('|');
         var fc = sh.fcA;
         if (fc && fc.all === all && fc.items === items && fc.key === key) { done(); return; }
         var merge = id === 'az' || id === 'new';
@@ -15791,7 +15895,7 @@
         var all = this.allItems();
         // auch mittlere Listen (früher erst ab 15.000): auf Sticks stand „Filme“/„Serien“ sonst 0,5–1,1 s still
         if (!all || all.length < 1500) return false;
-        if (Dups.on() && !Dups.ready(all)) return true;
+        if (Dups.on() && !Dups.ready(all, true)) return true;              // nur nachsehen – nichts am Stück wiederherstellen
         var last = all[all.length - 1];
         if (!!last && last._gm === undefined) return true;    // Genres werden der Reihe nach vorbereitet: letzter Titel fehlt noch
         if (!this.countsReady()) return true;                 // Zahlen fehlen (z. B. nach Speicher-Aufräumen): in Stücken statt am Stück
@@ -18712,8 +18816,8 @@
             self.rows.push(r);
             self.wantNext(r);
             row._channel = ch;
-            return focusable(row, 'wlr-' + ch.id + '-' + it.start, function () { self.open(r); }, 'fblist');
-        }, 40, { pitch: 96 });
+            return focusable(row, it.key || (it.key = 'wlr-' + ch.id + '-' + it.start), function () { self.open(r); }, 'fblist');
+        }, 40, this.keepFew());
         if (this._want) {
             var k = this._want; this._want = null;
             if (Focus.cur === this._auto) { var tg = Focus.byKey(k) || Nav.loadUntil(k); if (tg) Focus.set(tg); }
@@ -18735,6 +18839,7 @@
         batchRender(list, items, function (it, k) {
             if (it.head) return self.headRow(it.head);
             var r = self.makeRow(it);
+            if (!it.wait) { if (it.nx && slot === 'now') self.setNext(r, it.nx); return r.node; }        // schon geholt (Zeile war zwischendurch abgebaut)
             r.row._load = function () {
                 r.row._load = null;
                 EpgQueue.add(function () {
@@ -18747,6 +18852,7 @@
                         it.wait = false;
                         if (e) { it.title = e.title; it.start = e.start; it.end = e.end; }
                         else it.none = true;
+                        it.nx = nx;
                         if (r.row.isConnected) { r.ti.textContent = it.none ? T("Kein Programm verfügbar") : it.title; r.tm.textContent = it.start ? fmtClock(new Date(it.start)) : '–'; self.addBar(r); self.paint(r); if (e && slot === 'now') self.setNext(r, nx); }
                     });
                 });
@@ -18755,7 +18861,24 @@
             var pf = r.row._onFocus;
             r.row._onFocus = function () { if (pf) pf(); if (r.row._load) r.row._load(); };
             return r.node;
-        }, 40, { pitch: 96 });
+        }, 40, this.keepFew(obs));
+    };
+    /**
+     * Lange Kategorien: nur gut 100 Zeilen behalten. Früher blieb jede je gezeigte Zeile stehen (700 Sender weiter unten 13.000 Elemente)
+     * und wurde alle 30 s neu beschriftet.
+     */
+    EpgNowScreen.prototype.keepFew = function (obs) {
+        var self = this;
+        return { pitch: 96, trim: true, keep: 90, cut: 40, min: 40, drop: function (node) {
+            if (obs) obs.unobserve(node);
+            if (self._gone) return;
+            self._gone = setTimeout(function () {                      // einmal für den ganzen Stapel
+                self._gone = null;
+                var live = function (r) { return r.row.isConnected; };
+                self.rows = self.rows.filter(live);
+                if (self._nx) self._nx = self._nx.filter(live);
+            }, 0);
+        } };
     };
     /** Eine Sendungs-Zeile (Uhrzeit · Logo und Sender · Titel · Stand · Knopf) */
     EpgNowScreen.prototype.makeRow = function (it) {
@@ -18780,7 +18903,7 @@
         this.paint(r);
         this.rows.push(r);
         row._channel = ch;
-        r.node = focusable(row, 'wlr-' + ch.id + '-' + (it.start || 'x'), function () { self.open(r); }, 'fblist');
+        r.node = focusable(row, it.key || (it.key = 'wlr-' + ch.id + '-' + (it.start || 'x')), function () { self.open(r); }, 'fblist');
         return r;
     };
     EpgNowScreen.prototype.addBar = function (r) {
@@ -18844,7 +18967,7 @@
     /** Sendung ist zu Ende: „Danach“ rückt nach vorn, die nächste wird nachgeschlagen */
     EpgNowScreen.prototype.advance = function (r) {
         var it = r.it, nx = r.nx;
-        r.nx = null; it.title = nx.title; it.start = nx.start; it.end = nx.end;
+        r.nx = null; it.nx = null; it.title = nx.title; it.start = nx.start; it.end = nx.end;
         r.ti.textContent = it.title; r.tm.textContent = fmtClock(new Date(it.start));
         r.row.removeChild(r.nb); r.nb = null; r.row.classList.remove('wl-two');
         this.addBar(r); this.wantNext(r);
@@ -19172,7 +19295,7 @@
                 self.epg[id] = cl;
                 if (!cl.length) (self._noEpg || (self._noEpg = {}))[id] = 1;
                 self.trimEpg(id);
-                if (Nav.top() === self && !Modal.node) self.draw();
+                if (Nav.top() === self && !Modal.node) self.draw(true);
             }, function () { if (self.loading[id] === owner) delete self.loading[id]; });
         });
     };
@@ -19195,85 +19318,100 @@
         this._epgOrd = keep.concat(o);
     };
 
-    EpgGridScreen.prototype.draw = function () {
-        var self = this, main = this.main;
+    /**
+     * keep = Taste/Blättern: Zeilen, an denen sich nichts geändert hat, bleiben stehen – nur Markierung und Platz werden angepasst.
+     * Ohne keep (jede halbe Minute, neue Aufnahme, Favorit, andere Kategorie) wird wie früher alles neu gezeichnet.
+     */
+    EpgGridScreen.prototype.draw = function (keep) {
+        var self = this, main = this.main, r, idx, ch, row;
         if (!main) return;
-        main.innerHTML = '';
         // Sichtbare Sender
         if (this.chIndex < this.rowTop) this.rowTop = this.chIndex;
         if (this.chIndex >= this.rowTop + this.ROWS) this.rowTop = this.chIndex - this.ROWS + 1;
-
-        // Zeitachse
-        var axis = h('div', 'eg-axis');
-        for (var t = this.winStart; t < this.winStart + this.SPAN; t += HALF_HOUR) {
-            var lbl = h('div', 'eg-time', fmtClock(new Date(t)));
-            lbl.style.left = (this.px(t) - this.X0) + 'px';
-            axis.appendChild(lbl);
+        var c = this._rc;
+        if (!keep || !c || c.main !== main || !main.contains(c.rows) || c.win !== this.winStart || c.list !== this.list || c.marks !== this.marks) {
+            main.innerHTML = '';
+            // Zeitachse
+            var axis = h('div', 'eg-axis');
+            for (var t = this.winStart; t < this.winStart + this.SPAN; t += HALF_HOUR) {
+                var lbl = h('div', 'eg-time', fmtClock(new Date(t)));
+                lbl.style.left = (this.px(t) - this.X0) + 'px';
+                axis.appendChild(lbl);
+            }
+            main.appendChild(axis);
+            c = this._rc = { main: main, win: this.winStart, list: this.list, marks: this.marks, rows: h('div', 'eg-rows'), at: {}, line: null };
+            main.appendChild(c.rows);
+            this._pvSig = null;
         }
-        main.appendChild(axis);
-
-        var rows = h('div', 'eg-rows');
-        var focused = this.focusedProgram();
-        var now = Date.now();
-        for (var r = 0; r < this.ROWS; r++) {
-            var idx = this.rowTop + r;
-            var ch = this.list[idx];
+        var focused = this.focusedProgram(), now = Date.now(), seen = {}, n = 0;
+        for (r = 0; r < this.ROWS; r++) {
+            idx = this.rowTop + r;
+            ch = this.list[idx];
             if (!ch) break;
+            n++; seen[idx] = 1;
             this.load(ch);
             var next = this.list[idx + this.ROWS];
             if (next) this.load(next);
-
-            var row = h('div', 'eg-row');
-            row.style.top = (r * this.ROW_H) + 'px';
-            var rowIdx = idx;
-            var nt = NameTidy.split(ch.name, ch.cat);
-            var cn = h('div', 'eg-chan' + (idx === this.chIndex ? ' sel' + (this.col === 'prog' ? ' cur' : '') : ''));
-            cn.appendChild(h('div', 'n', String(ch.num)));
-            var lg = h('div', 'lg');
-            if (ch.logo) { var im = h('img'); LazyImg.set(im, logoUrl(ch.logo)); im.onerror = function () { this.style.visibility = 'hidden'; }; lg.appendChild(im); }
-            cn.appendChild(lg);
-            cn.appendChild(h('div', 'nm', nt.name + (Favs.has('live', ch.id) ? ' ★' : '')));
-            if (nt.tags.length) cn.appendChild(h('span', 'ch-tag' + (/^(HD|FHD|UHD|4K|8K|HDR)$/.test(nt.tags[0]) ? ' q' : ''), nt.tags[0]));
-            cn.onclick = this.clickHandler(idx, null);
-            row.appendChild(cn);
-
-            this.programs(ch).forEach(function (p) {
-                var a = Math.max(p.start, self.winStart), b = Math.min(p.end, self.winStart + self.SPAN);
-                var cls = 'eg-prog';
-                if (p.placeholder) cls += ' empty' + (p.nolist ? ' nolist' : '');
-                if (!p.placeholder && p.start <= now && p.end > now) cls += ' now';
-                if (idx === self.chIndex && self.col === 'prog' && p === focused) cls += ' focus';
-                var block = h('div', cls);
-                block.style.left = (self.px(a) + 4) + 'px';
-                block.style.width = Math.max(20, self.px(b) - self.px(a) - 8) + 'px';
-                var mark = !p.placeholder && self.marks[ch.id + ':' + p.start];
-                var bell = !p.placeholder && p.start > now && Remind.has(ch.id, p.start);
-                block.appendChild(h('div', 't', (mark ? '● ' : '') + (bell ? '🔔 ' : '') + p.title));
-                if (!p.placeholder) block.appendChild(h('div', 'tm', fmtClock(new Date(p.start)) + ' – ' + fmtClock(new Date(p.end))));
-                if (!p.placeholder && p.start <= now && p.end > now) {
-                    var pb = h('div', 'eg-pb'); pb.style.width = Math.round((now - a) / Math.max(1, b - a) * 100) + '%'; block.appendChild(pb);
-                }
-                if (mark) block.classList.add('rec');
-                block.onclick = self.clickHandler(rowIdx, p);
-                row.appendChild(block);
-            });
-            rows.appendChild(row);
+            row = c.at[idx];
+            if (row && (row.ch !== ch || row.epg !== this.epg[ch.id])) { c.rows.removeChild(row.node); row = null; }      // Programm ist inzwischen da
+            if (!row) { row = c.at[idx] = this.makeGridRow(ch, idx, now); c.rows.appendChild(row.node); }
+            if (row.r !== r) { row.r = r; row.node.style.top = (r * this.ROW_H) + 'px'; }
+            var sel = idx === this.chIndex, cls = 'eg-chan' + (sel ? ' sel' + (this.col === 'prog' ? ' cur' : '') : '');
+            if (row.cls !== cls) { row.cls = cls; row.chan.className = cls; }
+            var hit = sel && this.col === 'prog' ? focused : null;
+            if (row.hit !== hit) {
+                row.hit = hit;
+                row.ps.forEach(function (x) { x.n.classList.toggle('focus', !!hit && x.p === hit); });
+            }
         }
-        main.appendChild(rows);
-
+        for (var k in c.at) if (c.at.hasOwnProperty(k) && !seen[k]) { c.rows.removeChild(c.at[k].node); delete c.at[k]; }
         // Linie „Jetzt“
-        if (now >= this.winStart && now < this.winStart + this.SPAN) {
-            var line = h('div', 'eg-nowline');
-            line.style.left = this.px(now) + 'px';
-            line.style.height = (Math.min(this.ROWS, this.list.length - this.rowTop) * this.ROW_H + 6) + 'px';
-            main.appendChild(line);
+        if (!c.line && now >= this.winStart && now < this.winStart + this.SPAN) {
+            c.line = h('div', 'eg-nowline');
+            c.line.style.left = this.px(now) + 'px';
+            main.appendChild(c.line);
             var nl = h('div', 'eg-nowlbl', T("JETZT"));
             nl.style.left = (this.px(now) - 30) + 'px';
             main.appendChild(nl);
         }
+        if (c.line && c.n !== n) { c.n = n; c.line.style.height = (n * this.ROW_H + 6) + 'px'; }
         this.drawChips();
         this.renderInfo(focused);
-        this.schedulePreview();
+        this.schedulePreview(keep);
+    };
+    /** Eine Zeile des Rasters: Sender links, seine Sendungen daneben */
+    EpgGridScreen.prototype.makeGridRow = function (ch, idx, now) {
+        var self = this, row = h('div', 'eg-row'), nt = NameTidy.split(ch.name, ch.cat), ps = [];
+        var cn = h('div', 'eg-chan');
+        cn.appendChild(h('div', 'n', String(ch.num)));
+        var lg = h('div', 'lg');
+        if (ch.logo) { var im = h('img'); LazyImg.set(im, logoUrl(ch.logo)); im.onerror = function () { this.style.visibility = 'hidden'; }; lg.appendChild(im); }
+        cn.appendChild(lg);
+        cn.appendChild(h('div', 'nm', nt.name + (Favs.has('live', ch.id) ? ' ★' : '')));
+        if (nt.tags.length) cn.appendChild(h('span', 'ch-tag' + (/^(HD|FHD|UHD|4K|8K|HDR)$/.test(nt.tags[0]) ? ' q' : ''), nt.tags[0]));
+        cn.onclick = this.clickHandler(idx, null);
+        row.appendChild(cn);
+        this.programs(ch).forEach(function (p) {
+            var a = Math.max(p.start, self.winStart), b = Math.min(p.end, self.winStart + self.SPAN);
+            var cls = 'eg-prog';
+            if (p.placeholder) cls += ' empty' + (p.nolist ? ' nolist' : '');
+            if (!p.placeholder && p.start <= now && p.end > now) cls += ' now';
+            var block = h('div', cls);
+            block.style.left = (self.px(a) + 4) + 'px';
+            block.style.width = Math.max(20, self.px(b) - self.px(a) - 8) + 'px';
+            var mark = !p.placeholder && self.marks[ch.id + ':' + p.start];
+            var bell = !p.placeholder && p.start > now && Remind.has(ch.id, p.start);
+            block.appendChild(h('div', 't', (mark ? '● ' : '') + (bell ? '🔔 ' : '') + p.title));
+            if (!p.placeholder) block.appendChild(h('div', 'tm', fmtClock(new Date(p.start)) + ' – ' + fmtClock(new Date(p.end))));
+            if (!p.placeholder && p.start <= now && p.end > now) {
+                var pb = h('div', 'eg-pb'); pb.style.width = Math.round((now - a) / Math.max(1, b - a) * 100) + '%'; block.appendChild(pb);
+            }
+            if (mark) block.classList.add('rec');
+            block.onclick = self.clickHandler(idx, p);
+            row.appendChild(block);
+            ps.push({ p: p, n: block });
+        });
+        return { ch: ch, epg: this.epg[ch.id], node: row, chan: cn, ps: ps, hit: null, cls: '', r: -1 };
     };
 
     EpgGridScreen.prototype.renderInfo = function (p) {
@@ -19333,9 +19471,13 @@
     }
 
     /** Vorschau des markierten Senders (startet erst, wenn man kurz verweilt) */
-    EpgGridScreen.prototype.schedulePreview = function () {
+    EpgGridScreen.prototype.schedulePreview = function (keep) {
         var self = this, ch = this.list[this.chIndex];
         if (!ch) return;
+        // Nur eine andere Sendung desselben Senders markiert: Beschriftung und Vorschau bleiben, wie sie sind
+        var pvs = this._pvSig, epv = this.epg[ch.id];
+        if (keep && pvs && pvs.ch === ch && pvs.epg === epv && this.previewId === ch.id) return;
+        this._pvSig = { ch: ch, epg: epv };
         var pn = NameTidy.split(ch.name, ch.cat), lb = this.previewLabel, tnow = Date.now();
         lb.innerHTML = '';
         var tl = h('div', 'pv-title', pn.name);
@@ -19386,7 +19528,7 @@
             if (p && !p.placeholder) self.cursor = Math.max(p.start, self.winStart) + 1000;
             else if (!p || p.placeholder) self.cursor = Math.max(self.cursor, Date.now());
             if (same) { self.choose(ch, self.focusedProgram()); return; }
-            self.draw();
+            self.draw(true);
         };
     };
 
@@ -19422,6 +19564,7 @@
         }
         if (!ch) return false;
         var earliest = floorHalfHour(Date.now()) - HALF_HOUR;
+        var full = false;
         switch (k) {
             case KEY.UP:
                 if (this.chIndex === 0) { this.col = 'cats'; this.chip = Math.min(this.catIndex + 1, (this.chipItems || [0]).length - 1); break; }
@@ -19443,13 +19586,14 @@
             case KEY.GREEN: this.moveTime(2 * 3600 * 1000); break;
             case KEY.BLUE: this.cursor = Date.now(); this.winStart = floorHalfHour(Date.now()); break;
             case KEY.YELLOW:
+                full = true;
                 var on = Favs.toggle('live', ch.id);
                 toast(on ? Tf("{0} zu Favoriten hinzugefügt", [ch.name]) : Tf("{0} aus Favoriten entfernt", [ch.name]));
                 break;
             case KEY.ENTER: this.choose(ch, p); return true;
             default: return false;
         }
-        this.draw();
+        this.draw(!full);
         return true;
     };
 
@@ -19480,7 +19624,7 @@
             if (ws !== this.winStart) { this.winStart = ws; this.cursor = Math.max(this.cursor + step * HALF_HOUR, ws); moved = true; }
         }
         if (this.col === 'cats') this.col = 'prog';
-        if (moved) this.draw();
+        if (moved) this.draw(true);
     };
 
     EpgGridScreen.prototype.onWheel = function (dx, dy) {
@@ -19500,7 +19644,7 @@
             this.moveTime(dir * HALF_HOUR);
             moved = true;
         }
-        if (moved) this.draw();
+        if (moved) this.draw(true);
     };
 
     EpgGridScreen.prototype.choose = function (ch, p) {
@@ -19764,7 +19908,7 @@
                 // Fassungen noch nicht gruppiert (kurz nach dem Start): die wenigen Treffer schon einmal unter sich zusammenfassen
                 // (gleicher Titel + Jahr → eine Kachel), im Hintergrund fertig gruppieren, dann genau neu zeichnen
                 var dl = Dups.on() ? Dups.listOf(type) : null;
-                if (dl && !Dups.ready(dl)) {
+                if (dl && !Dups.ready(dl, true)) {
                     items = Dups.collapseLocal(items);
                     // Rückruf kann sofort (noch während dieses Zeichnens) kommen – darum immer erst danach neu zeichnen,
                     // sonst entstand die Trefferliste doppelt (3 Filme → 6 Kacheln)
@@ -23814,18 +23958,19 @@
         if (this.kind !== 'live') return;
         var self = this, at = this.index;
         clearTimeout(this.startT);
-        this.startT = setTimeout(function () {
-            if (Nav.top() !== self || self.index !== at || self.started) return;
-            if (Net.check()) return;                         // Internet weg: warten, nicht umschalten
-            var gen = self.startGen;
+        var gen0 = this.startGen, sec = 5, came = false;
+        StartWait.run(function (t) { self.startT = t; }, function () {
+            return Nav.top() === self && self.index === at && !self.started && self.startGen === gen0 && !Net.check();    // Internet weg: warten, nicht umschalten
+        }, function (s, daten) {
+            sec = s; came = daten;
             if (!SameAcc.gate(function (x) {
-                if (Nav.top() !== self || self.index !== at || self.startGen !== gen || self.started) return;
+                if (Nav.top() !== self || self.index !== at || self.startGen !== gen0 || self.started) return;
                 if (x) SameAcc.full(self, x); else fail();
             })) fail();
-        }, 5000);
+        });
         function fail() {
             if (self.hs) self.hs.fail = true;
-            Report.stall(self.item(), 'Sender startet nicht (5 s kein Bild)', self.openedAt);
+            Report.stall(self.item(), 'Sender startet nicht (' + sec + ' s kein Bild' + (came ? ', Daten kamen an' : '') + ')', self.openedAt);
             if (self.tryAlt('Sender startet nicht')) return;
             self.startFails = (self.startFails || 0) + 1;
             if (self.startFails <= 2) { toast(T("Sender startet nicht – neuer Versuch …"), 3000); self.start(); return; }
@@ -25225,6 +25370,7 @@
     // =====================================================================
 
     function boot() {
+        Metrics.mark('init');
         if (AB) document.body.classList.add('android');
         applyScale();
         Clock.start();
@@ -25348,7 +25494,7 @@
         var okDoneAt = 0;
         function okKey(c) { return c === KEY.ENTER || c === KEY.PLAY || c === KEY.PAUSE || c === KEY.PLAYPAUSE; }
         window.__androidKey = function (code, repeat, sentAt, idleMs) {
-            var t0 = Date.now();
+            var t0 = Date.now(), scr0 = Nav.top();
             var inPlayer = okKey(code) && Nav.top() instanceof PlayerScreen;
             if (inPlayer && !repeat && sentAt && sentAt < okDoneAt + 150 && t0 - sentAt < 8000) return;
             Nav.userAt = t0;
@@ -25356,7 +25502,7 @@
             onKeyDown({ keyCode: code, repeat: !!repeat, preventDefault: function () { } });
             if (inPlayer) okDoneAt = Date.now();
             // Messung: kam die Taste verspätet in der Oberfläche an? (einmal pro Start melden)
-            if (sentAt) { Metrics.key(Date.now() - sentAt); Lite.lag(Date.now() - sentAt); }
+            if (sentAt) { Metrics.key(Date.now() - sentAt, t0 - sentAt, Date.now() - t0, scr0 && scr0.constructor && scr0.constructor.name); Lite.lag(Date.now() - sentAt); }
             if (sentAt && !window.__lagReported) {
                 var wait = t0 - sentAt, work = Date.now() - t0;
                 if (wait + work > 1200) {
@@ -25601,7 +25747,9 @@
             if (t === document || t === document.documentElement || t === document.body || (t && (t.id === 'stage' || t.id === 'app'))) fixAll();
         }, true);
         window.addEventListener('scroll', fixAll);
-        document.addEventListener('keyup', fixAll, true);
+        // Nach Tasten erst, wenn kurz Ruhe ist – das Nachsehen zwang den Browser sonst bei jeder Taste zu einer vollen Neuanordnung
+        var fxT = null;
+        document.addEventListener('keyup', function () { clearTimeout(fxT); fxT = setTimeout(fixAll, 250); }, true);
     })();
     // Druck-Feedback (Animation): markierter Eintrag federt bei OK kurz ein
     function pressFx() {
