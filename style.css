@@ -3062,3 +3062,6 @@ body:not(.finger):not(.ios) #toast { top: 14px; padding: 15px 30px; }
 .mb-sleep .modal-buttons .button.sl-d { width: 208px; margin-right: 14px; padding-left: 8px; padding-right: 8px; }
 .mb-sleep .modal-buttons .button.sl-w { display: flex; align-items: center; justify-content: center; width: 874px; min-height: 92px; }
 .mb-sleep .sl-w .btn-tx { flex: 0 1 auto; }
+/* Farbthema: acht gleich große Felder, darunter zwei breite Zeilen (wie beim Schlaf-Timer) */
+.mb-theme .modal-buttons .button.sl-d { min-height: 84px; line-height: 44px; padding-top: 20px; padding-bottom: 20px; }
+.mb-theme .modal-buttons .button.sl-w { min-height: 84px; }

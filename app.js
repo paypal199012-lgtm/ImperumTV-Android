@@ -19774,16 +19774,16 @@
         });
         row('theme', 'tv', T("Farbthema"), Theme.label(), function () {
             var cur = Theme.cur(), b = Theme.LIST.map(function (t) {
-                return { label: t[1], primary: t[0] === cur, focus: t[0] === cur, action: function () {
+                return { label: t[1], cls: 'sl-d', primary: t[0] === cur, focus: t[0] === cur, action: function () {
                     Theme.set(t[0]);
                     self.focusKey = 'set-theme';
                     Nav.show(self);
                     toast(T("Farbthema: ") + t[1]);
                 } };
             });
-            b.push({ svg: icon('drop', 26), label: noSym(T("🎨 Eigene Farbe …")), primary: cur === 'custom', focus: cur === 'custom', cls: 'own-line', action: function () { self.focusKey = 'set-theme'; Nav.push(new ThemeEditScreen()); } });
-            b.push({ label: T("Abbrechen"), cls: 'own-line' });   // eigene Zeile, nicht zwischen den Farben
-            Modal.open(T("Farbthema"), T("Farbe der Oberfläche auf diesem Gerät. Senderlogos, Cover und das Bild bleiben unverändert."), b);
+            b.push({ svg: icon('drop', 26), label: noSym(T("🎨 Eigene Farbe …")), primary: cur === 'custom', focus: cur === 'custom', cls: 'sl-w', action: function () { self.focusKey = 'set-theme'; Nav.push(new ThemeEditScreen()); } });
+            b.push({ label: T("Abbrechen"), cls: 'sl-w' });
+            Modal.open(T("Farbthema"), T("Farbe der Oberfläche auf diesem Gerät. Senderlogos, Cover und das Bild bleiben unverändert."), b, { cls: 'mb-sleep mb-theme', icon: 'paint' });
         });
         row('health', 'tv', T("Sender-Ampel"), Health.on() ? T("An") : T("Aus"), function (v) {
             Modal.choose(T("Sender-Ampel"), T("Ein Punkt neben dem Sender zeigt, wie er zuletzt lief."), Health.on(), [
