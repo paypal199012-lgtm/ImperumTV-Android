@@ -644,6 +644,10 @@
         mem: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
         device: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
         users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><circle cx="17" cy="8.5" r="2.8"/><path d="M17 14c2.8.2 4.8 2.3 4.8 5.5"/>',
+        // Player-Leiste (siehe PBIC)
+        rw: '<path d="M20.5 5.5l-8 6.5 8 6.5zM11.5 5.5l-8 6.5 8 6.5z"/>',
+        seek: '<path d="M2.500 12h6M15.500 12h6"/><circle cx="12" cy="12" r="3.500"/><path d="M5 8.500L2 12l3 3.500M19 8.500l3 3.500-3 3.500"/>',
+        cc: '<rect x="2.500" y="5" width="19" height="14" rx="2.500"/><path d="M10.500 10.200a2.400 2.400 0 1 0 0 3.600M17.300 10.200a2.400 2.400 0 1 0 0 3.600"/>',
         // Einstellungen: jede Zeile hat ihr eigenes Symbol (siehe SETIC)
         sliders: '<path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/>',
         playc: '<circle cx="12" cy="12" r="9"/><path d="M10 8.3l5.8 3.700-5.800 3.700z"/>',
@@ -684,6 +688,12 @@
             'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>';
     }
 
+    /** Symbole der Player-Leiste: gezeichnet statt Schriftzeichen (die sehen auf jedem Gerät anders aus); „*“ = ausgefüllt. Gemerkt, weil die Leiste oft neu entsteht */
+    function PBIC(name) {
+        var c = PBIC.c || (PBIC.c = {});
+        if (!c[name]) { var n = name.replace('*', ''); c[name] = n === name ? icon(n, 36) : icon(n, 36).replace('fill="none"', 'fill="currentColor"'); }
+        return c[name];
+    }
     /** Symbol im Goldkreis oben in Fenstern (Name aus ICONS) */
     function modalIc(name, small) {
         var d = h('div', 'modal-ic' + (small ? ' modal-ic-s' : ''));
@@ -23404,11 +23414,11 @@
         banner.appendChild(head);
 
         // Runde Symbol-Knöpfe; der Name erscheint nur über dem markierten Knopf
-        var buttons = h('div', 'pb-buttons'), moonSvg = icon('moon', 34);
-        function btn(key, icon, label, action) {
+        var buttons = h('div', 'pb-buttons');
+        function btn(key, ic, label, action) {
             var b = h('div', 'pb-btn');
             var pi = h('span', 'pb-ic');
-            if (icon === '☾') pi.innerHTML = moonSvg; else pi.textContent = icon;        // „☾“ zeigt Fire TV nur als Kästchen
+            pi.innerHTML = PBIC(ic);
             b.appendChild(pi);
             b.appendChild(h('span', 'pb-tip', label));
             focusable(b, key, function () { action(); self.showOverlay(); }, 'player');
@@ -23418,25 +23428,25 @@
         var playing = Player.isPlaying();
         if (this.kind === 'live') {
             // Live: keine Pause-Taste, Senderliste ganz vorne
-            if (this.items.length > 1) btn('pl-list', '☰', T("Senderliste"), function () { self.openZap(); });
+            if (this.items.length > 1) btn('pl-list', 'list', T("Senderliste"), function () { self.openZap(); });
             // Rechts neben der Senderliste (nicht davor – OK öffnet sonst aus Versehen das Aufholen): nur wenn er hinterherhängt
             this.behindBtn = false;
             if (this.behindMs() >= PlayerScreen.BEHIND_MIN) {
                 this.behindBtn = true;
-                btn('pl-live', '⏭', Tf("Zum Live-Bild ({0} s aufholen)", [Math.round(this.behindMs() / 1000)]), function () { self.catchUpLive(); });
+                btn('pl-live', 'next', Tf("Zum Live-Bild ({0} s aufholen)", [Math.round(this.behindMs() / 1000)]), function () { self.catchUpLive(); });
                 this.behindPill.classList.remove('hidden');
                 this.behindPill.textContent = Tf("{0} s hinter live", [Math.round(this.behindMs() / 1000)]);
             }
         } else {
-            btn('pl-seekbtn', '⇆', T("Spulen"), function () { self.seekWanted = true; });   // danach zeichnet die Leiste neu und markiert den Balken
-            btn('pl-rw', '«', T("10 s zurück"), function () { self.scrub(-1); });
-            btn('pl-play', playing ? '❚❚' : '▶', playing ? T("Pause") : T("Weiter"), function () { Party.toggle(); self.renderOverlay(); });
-            btn('pl-ff', '»', T("10 s vor"), function () { self.scrub(1); });
+            btn('pl-seekbtn', 'seek', T("Spulen"), function () { self.seekWanted = true; });   // danach zeichnet die Leiste neu und markiert den Balken
+            btn('pl-rw', 'rw', T("10 s zurück"), function () { self.scrub(-1); });
+            btn('pl-play', playing ? 'pause*' : 'play*', playing ? T("Pause") : T("Weiter"), function () { Party.toggle(); self.renderOverlay(); });
+            btn('pl-ff', 'ff', T("10 s vor"), function () { self.scrub(1); });
             // Nächste Folge: mit Abstand hinter „10 s vor“. Mitten in der Folge erst nach einem zweiten Druck –
             // so springt man beim schnellen Vorspulen nicht aus Versehen weiter. Im Abspann (letzte 3 Min.) reicht einmal.
             if (this.kind === 'episode' && this.index < this.items.length - 1) {
                 var armed = this.nextArm && Date.now() - this.nextArm < 3000;
-                btn('pl-nextep', '»|', armed ? T("Nochmal drücken: nächste Folge") : T("Nächste Folge"), function () {
+                btn('pl-nextep', 'next', armed ? T("Nochmal drücken: nächste Folge") : T("Nächste Folge"), function () {
                     var d = Player.duration(), c = Player.current();
                     var nearEnd = d > 0 && (d - c < 180 || c / d > 0.92);
                     if (nearEnd || (self.nextArm && Date.now() - self.nextArm < 3000)) { self.nextArm = 0; self.goNext(); return; }
@@ -23450,23 +23460,23 @@
             buttons.lastChild.classList.add('pb-gap-r');      // Abstand zu den übrigen Knöpfen (Gemeinsam schauen …)
         }
         if (this.kind === 'live' && Rec.available()) {
-            btn('pl-rec', '●', T("Aufnehmen"), function () { self.recordNow(); });
+            btn('pl-rec', 'rec', T("Aufnehmen"), function () { self.recordNow(); });
         }
         if (this.kind === 'live' && (EnginePick.ok() || this.engine === 'vlc')) {
-            btn('pl-engine', '⚙', this.engine === 'vlc' ? T("Player: VLC") : T("Player: ImperumTV"), function () { clearTimeout(self.hideTimer); self.engineMenu(); });
+            btn('pl-engine', 'playc', this.engine === 'vlc' ? T("Player: VLC") : T("Player: ImperumTV"), function () { clearTimeout(self.hideTimer); self.engineMenu(); });
         }
         if (TvCast.available()) {
-            btn('pl-tv', '📺', TvCast.on ? Tf("Auf {0}", [TvCast.dev.name]) : T("Auf Fernseher"), function () { clearTimeout(self.hideTimer); TvCast.menu(self); });
+            btn('pl-tv', 'tv', TvCast.on ? Tf("Auf {0}", [TvCast.dev.name]) : T("Auf Fernseher"), function () { clearTimeout(self.hideTimer); TvCast.menu(self); });
         }
         // „Gemeinsam schauen“ ausgeblendet: Knopf nur noch, solange eine laufende Runde beendet werden muss
-        if (Party.active()) btn('pl-party', '👥', Tf("Gemeinsam · {0}", [Party.code]), function () { clearTimeout(self.hideTimer); Party.menu(); });
+        if (Party.active()) btn('pl-party', 'users', Tf("Gemeinsam · {0}", [Party.code]), function () { clearTimeout(self.hideTimer); Party.menu(); });
         if (this.kind !== 'live' && this.resumable() && (VodPlayer.available() || (AB && AB.usingVlc))) {
-            btn('pl-switch', '⇄', T("Anderer Player"), function () { self.switchPlayer(); });
+            btn('pl-switch', 'swap', T("Anderer Player"), function () { self.switchPlayer(); });
         }
         if (this.kind === 'live' && it._mv) {
             var curQ = '';
             it._mv.forEach(function (v) { if (v.c.id === it.id) curQ = Merge.label(v.t); });
-            btn('pl-q', '◎', Tf("Qualität · {0}", [curQ]), function () {
+            btn('pl-q', 'spark', Tf("Qualität · {0}", [curQ]), function () {
                 clearTimeout(self.hideTimer);
                 Merge.menu(it, function (pick) {
                     if (!pick) { self.showOverlay(); return; }
@@ -23481,8 +23491,8 @@
                 });
             });
         }
-        btn('pl-aspect', '▭', T("Bildformat"), function () { self.aspectMenu(); });
-        btn('pl-sleep', '☾', Sleep.active() ? Tf("Schlaf-Timer · {0} Min", [Sleep.minutesLeft()]) : T("Schlaf-Timer"), function () {
+        btn('pl-aspect', 'full', T("Bildformat"), function () { self.aspectMenu(); });
+        btn('pl-sleep', 'moon', Sleep.active() ? Tf("Schlaf-Timer · {0} Min", [Sleep.minutesLeft()]) : T("Schlaf-Timer"), function () {
             var endMs = 0, label = '';
             if (self.kind === 'live') { var cur = self.epgNow(); if (cur && cur.end) { endMs = cur.end; label = T("Ende der Sendung"); } }
             else { var d = Player.duration(), c = Player.current(); if (d > 0) { endMs = Date.now() + (d - c) * 1000; label = self.kind === 'episode' ? T("Ende der Folge") : T("Ende des Films"); } }
@@ -23491,12 +23501,12 @@
         });
         // Filme/Serien: immer zeigen; Live: nur wenn der Sender eine Auswahl hat
         var vod = this.kind !== 'live';
-        if (vod || Player.trackList('audio').length > 1) btn('pl-audio', '♪', T("Sprache"), function () { self.trackMenu('audio'); });
-        if (vod || Player.trackList('text').length > 0) btn('pl-sub', 'CC', T("Untertitel"), function () { self.trackMenu('text'); });
+        if (vod || Player.trackList('audio').length > 1) btn('pl-audio', 'sound', T("Sprache"), function () { self.trackMenu('audio'); });
+        if (vod || Player.trackList('text').length > 0) btn('pl-sub', 'cc', T("Untertitel"), function () { self.trackMenu('text'); });
         if (this.kind !== 'episode' && it.type !== 'recording') {
             var favType = this.kind === 'live' ? 'live' : 'movie';
             var isFav = Favs.has(favType, it.id);
-            btn('pl-fav', isFav ? '★' : '☆', isFav ? T("Favorit entfernen") : T("Favorit"), function () {
+            btn('pl-fav', isFav ? 'star*' : 'star', isFav ? T("Favorit entfernen") : T("Favorit"), function () {
                 var on = Favs.toggle(favType, it.id);
                 toast(on ? T("Zu Favoriten hinzugefügt") : T("Aus Favoriten entfernt"));
                 self.renderOverlay();
