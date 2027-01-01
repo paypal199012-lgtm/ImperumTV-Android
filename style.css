@@ -3054,15 +3054,3 @@ body:not(.finger):not(.ios) #toast { top: 14px; padding: 15px 30px; }
 .mb-checks .up-neu { margin: 22px 0 8px; }
 .mb-checks .up-neu-p { font-size: 28px; }
 .mb-checks .modal-foot { text-align: left; font-size: 23px; color: #a7a39a; }
-
-/* Lade-Bildschirm: „Schon gewusst?“ unten */
-.ld-tip { position: absolute; left: 50%; bottom: 52px; width: 1440px; margin-left: -720px; box-sizing: border-box; padding: 18px 34px; display: -webkit-box; display: flex; align-items: center; text-align: left;
-    border-radius: 24px; background: rgba(20,17,12,.82); border: 2px solid rgba(207,168,88,.45); -webkit-animation: ldTip .5s ease-out; animation: ldTip .5s ease-out; }
-.ld-tip-ic { flex: none; margin-right: 28px; color: #f4dc9e; height: 46px; }
-.ld-tip-tx { flex: 1; min-width: 0; }
-.ld-tip-h { display: block; font-size: 23px; font-weight: 600; color: #d9b066; margin-bottom: 4px; }
-.ld-tip-t { display: block; font-size: 28px; line-height: 36px; font-weight: 600; color: #f2efe8; }
-#loader.sync .ld-tip { bottom: 22px; }
-#loader.ld-finished .ld-tip, #loader.sy-finished .ld-tip { opacity: 0; transition: opacity .3s; }
-@-webkit-keyframes ldTip { from { opacity: 0; } to { opacity: 1; } }
-@keyframes ldTip { from { opacity: 0; } to { opacity: 1; } }
