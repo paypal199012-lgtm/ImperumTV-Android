@@ -3300,12 +3300,13 @@
         },
         sync: function (tries) {
             var self = this;
-            if (!StateSync.ok() || this.busy || Nav.top() instanceof PlayerScreen) return;
+            if (this.busy) { this.again = true; return; }             // läuft gerade: gleich danach noch einmal
+            if (!StateSync.ok() || Nav.top() instanceof PlayerScreen) return;
             this.busy = true; this.lastAt = Date.now();
             var acc = Resume.accKey(), m = this.meta(), todo = m.todo || 0, have = typeof m.rev[acc] === 'number' ? m.rev[acc] : -1;
             var last = Array.isArray(m.last) ? m.last.slice().sort().join('\u0001') : null, dirty = last === null || todo > 0 || last !== this.keys().sort().join('\u0001');
             var base = { p_mac: Device.mac, p_key: Device.key, p_acc: FavSync.acc(), p_kind: 'prefs' };
-            function done() { self.busy = false; }
+            function done() { self.busy = false; if (self.again) { self.again = false; self.later(); } }
             function rev(r) { var x = self.meta(); x.rev[acc] = r || 0; if (r >= 0 && (x.todo || 0) === todo) delete x.todo; Storage.set('prefMeta', x); }
             Remote.rpc('sync_get', { p_mac: base.p_mac, p_key: base.p_key, p_acc: base.p_acc, p_kind: 'prefs', p_have: have }).then(function (r) {
                 if (!r || r.ok === false || Resume.accKey() !== acc) { done(); return; }
