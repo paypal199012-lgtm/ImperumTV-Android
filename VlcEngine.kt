@@ -173,6 +173,7 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
     }
 
     fun open(u: String, isLive: Boolean, bufferMode: String, startSec: Double = 0.0) {
+        if (mp != null && libLevel != Level.on) stop()          // „Gleiche Lautstärke“ umgestellt: Player freigeben, player() legt ihn neu an
         url = u
         live = isLive
         session++
