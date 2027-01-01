@@ -3085,3 +3085,17 @@ body:not(.finger):not(.ios) #toast { top: 14px; padding: 15px 30px; }
 .pv-same .same-t { font-size: 38px; }
 .pv-same .same-s { margin-top: 10px; font-size: 27px; line-height: 36px; }
 .mb-same .modal-foot { text-align: left; font-size: 25px; color: #cfc4ad; }
+
+/* ---------- Am Handy bearbeiten: links Erklärung, rechts der Code ---------- */
+.mb-handy { width: 1240px; margin-left: -620px; min-height: 560px; padding-right: 440px; box-sizing: border-box; }
+.mb-handy .up-neu { margin: 22px 0 28px; }
+.mb-handy .modal-buttons { display: flex; }
+.mb-handy .modal-buttons .button { flex: 1 1 0; text-align: center; margin: 0 18px 0 0; white-space: nowrap; }
+.mb-handy .modal-buttons .button:last-child { margin-right: 0; }
+.hy-qr { position: absolute; right: 48px; top: 48px; width: 344px; text-align: center; }
+.hy-qr .chat-qr { width: 344px; height: 344px; padding: 20px; margin: 0 0 22px; }
+.hy-st { display: inline-block; white-space: nowrap; font-size: 24px; font-weight: bold; color: #f4dc9e; }
+.hy-st i { display: inline-block; width: 16px; height: 16px; border-radius: 50%; margin-right: 12px; background: #d9b066; }
+.hy-st.ok { color: #8fe39a; } .hy-st.ok i { background: #57c96a; }
+.hy-st.bad { color: #ff9c7a; } .hy-st.bad i { background: #ff7a5c; }
+.hy-note { margin-top: 8px; font-size: 21px; line-height: 1.35; color: rgba(255,255,255,.72); }
