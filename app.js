@@ -4471,7 +4471,7 @@
         },
         /** Unser Server: auf wie vielen anderen ImperumTV-Geräten läuft derselbe Zugang gerade? −1 = weiß er nicht */
         others: function () {
-            var k = this.key();
+            var ac = Api.acc, k = ac && !ac.m3u && ac.username ? FavSync.acc() : '';     // gleiche Form wie beim Favoriten-Abgleich (Server vergleicht nur den Fingerabdruck)
             if (!k || !Device.validMac(Device.mac) || !Device.validKey(Device.key)) return Promise.resolve(-1);
             return new Promise(function (done) {
                 setTimeout(function () { done(-1); }, 4000);
