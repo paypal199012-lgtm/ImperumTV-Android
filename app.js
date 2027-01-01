@@ -19774,7 +19774,7 @@
         });
         row('theme', 'tv', T("Farbthema"), Theme.label(), function () {
             var cur = Theme.cur(), b = Theme.LIST.map(function (t) {
-                return { label: t[1], cls: 'sl-d', primary: t[0] === cur, focus: t[0] === cur, action: function () {
+                return { label: t[1], cls: 'sl-d' + (t[1].length > 9 ? ' sl-s' : ''), primary: t[0] === cur, focus: t[0] === cur, action: function () {
                     Theme.set(t[0]);
                     self.focusKey = 'set-theme';
                     Nav.show(self);
