@@ -3024,6 +3024,6 @@ body:not(.finger):not(.ios) #toast { top: 14px; padding: 15px 30px; }
 .up-neu-f { font-size: 23px; color: #a7a39a; margin-top: 16px; }
 
 /* Support-Chat: beim Schreiben steht die letzte Antwort über dem Textfeld */
-.chat-quote { width: 850px; box-sizing: border-box; margin: 4px 0 16px; padding: 14px 20px 16px; border-radius: 16px; background: rgba(255,255,255,.08); border-left: 5px solid #d9b066; }
+.chat-quote { width: 850px; box-sizing: border-box; margin: 14px 0 16px; padding: 14px 20px 16px; border-radius: 16px; background: rgba(255,255,255,.08); border-left: 5px solid #d9b066; }
 .chat-q-who { font-size: 21px; font-weight: 700; color: #f4dc9e; margin-bottom: 4px; }
 .chat-q-t { font-size: 25px; line-height: 33px; color: #f2efe8; max-height: 132px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; word-break: break-word; }
