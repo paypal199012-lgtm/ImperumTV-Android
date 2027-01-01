@@ -43,6 +43,7 @@ class LevelCore {
     private var energy = 0.0
     private var n = 0
     private var quietN = 0
+    private var loudN = 0
     private var gainDb = 0.0                // jetzt angewendet
     private var limit = 1f                  // Spitzenbremse
     private var node = 1f                   // Verstärkung am Ende des letzten Stückchens
@@ -83,7 +84,7 @@ class LevelCore {
 
     /** Neuer Sender/Film. startDb = Wert vom letzten Mal (NaN = unbekannt) */
     fun fresh(startDb: Double) {
-        energy = 0.0; n = 0; quietN = 0; blockN = 0; blockSum = 0.0; z.fill(0.0); limit = 1f
+        energy = 0.0; n = 0; quietN = 0; loudN = 0; blockN = 0; blockSum = 0.0; z.fill(0.0); limit = 1f
         if (!startDb.isNaN()) {
             gainDb = startDb.coerceIn(MAX_DOWN, MAX_UP)
             // gemerkter Wert zählt wie 2 Sekunden Messung: fängt richtig an und lernt trotzdem schnell um
@@ -105,13 +106,17 @@ class LevelCore {
             val low = l < now - 10
             quietN = if (low) quietN + 1 else max(0, quietN - 3)
             val tau = when {
-                low && quietN < (if (film) 1800 else 100) -> if (film) 600.0 else 90.0   // Film: bis 3 Minuten
+                low && quietN < (if (film) 1800 else 50) -> if (film) 600.0 else 90.0   // Film: bis 3 Minuten
                 film -> if (n < 100) 6.0 else 40.0
+                low -> 1.5                                       // seit 5 s deutlich leiser: jetzt zügig anheben
                 l > now + 3 -> 1.5                                // plötzlich laut (Werbung): schnell
                 else -> 4.0
             }
             val a = max(if (n < 30 && !low) 1.0 / (n + 1) else 0.0, 0.1 / tau).coerceAtMost(1.0)
-            energy += a * (e - energy)
+            // Ein kurzer Knall ist noch kein lauter Sender: ein einzelnes Stück zählt höchstens 8 dB über dem bisherigen Wert
+            loudN = if (l > now + 8) loudN + 1 else 0
+            val capped = if (n < 8 || loudN > 3) e else min(e, energy * 6.3)      // hält es länger an als 0,3 s, zählt es voll
+            energy += a * (capped - energy)
             if (n < 1_000_000) n++
         }
         val want = (TARGET - lufs(energy)).coerceIn(MAX_DOWN, MAX_UP)
