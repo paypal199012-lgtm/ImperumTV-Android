@@ -3043,3 +3043,8 @@ body:not(.finger):not(.ios) #toast { top: 14px; padding: 15px 30px; }
 .mb-ok .modal-ic svg { width: 74px; height: 74px; }
 .mb-ok .modal-buttons { text-align: center; }
 .mb-ok .modal-foot { font-size: 23px; color: #a7a39a; margin-top: 22px; }
+
+/* Fenster mit kurzen Haken-Punkten (Fernhilfe) */
+.mb-checks .up-neu { margin: 22px 0 8px; }
+.mb-checks .up-neu-p { font-size: 28px; }
+.mb-checks .modal-foot { text-align: left; font-size: 23px; color: #a7a39a; }
