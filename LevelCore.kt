@@ -66,7 +66,7 @@ class LevelCore {
         z = DoubleArray(ch * 4)
         // Android-Reihenfolge ab 5.1: links, rechts, Mitte, Bass, hinten …
         lfe = if (ch >= 6) 3 else -1
-        weight = DoubleArray(ch) { i -> if (i == lfe) 0.0 else if (ch >= 4 && i >= (if (ch >= 6) 4 else 2)) 1.41 else 1.0 }
+        weight = DoubleArray(ch) { i -> if (i == lfe) 0.0 else if (ch >= 4 && i >= (if (ch >= 6) 4 else if (ch == 5) 3 else 2)) 1.41 else 1.0 }
         // Filter 1: Höhen +4 dB (Kopfform)
         val f0 = 1681.974450955533; val g = 3.999843853973347; val q = 0.7071752369554196
         val k = tan(PI * f0 / rate); val vh = 10.0.pow(g / 20); val vb = vh.pow(0.4996667741545416)
@@ -124,6 +124,7 @@ class LevelCore {
     /** data: 16-Bit-Werte, Kanäle verschachtelt; wird an Ort und Stelle geändert */
     fun process(data: ShortArray, frames: Int) {
         if (ch == 0 || frames <= 0) return
+        if (!on && applied == 1f && limit == 1f) { node = 1f; return }          // ausgeschaltet: Ton unberührt, keine Rechenarbeit
         // 1. messen
         var p = 0
         for (f in 0 until frames) {
@@ -161,7 +162,7 @@ class LevelCore {
             val from = i * MINI * ch; val to = min(frames, (i + 1) * MINI) * ch
             for (q in from until to) { val v = abs(data[q].toInt()); if (v > pk) pk = v }
             val out = pk / 32768f * max(gs[i], if (i == 0) g0 else gs[i - 1])
-            t[i] = if (on && out > CEIL) CEIL / out else 1f
+            t[i] = if ((on || g0 != 1f) && out > CEIL) CEIL / out else 1f
         }
         for (i in m - 2 downTo 0) t[i] = min(t[i], t[i + 1] + 0.08f)           // vor der Spitze sanft herunter
         for (i in 0 until m) { limit = min(t[i], limit + 0.005f); t[i] = limit }   // ganz zurück in etwa 0,2 s
