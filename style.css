@@ -2701,6 +2701,11 @@ body.oldstick .circle::before { -webkit-transition: none; transition: none; }
 .zap-row.playing:not(.sel) { background: rgba(255,255,255,.04); }
 .zlive { background: #e5484d; color: #fff; border: none; font-weight: 800; }
 .kbd-key.w4 { width: 304px; font-size: 26px; }
+/* Suche: Symbol und Wort auf einer Taste */
+.kbd-key.kbd-both svg { margin-right: 11px; margin-top: -4px; }
+.kbd-key.kbd-both span { vertical-align: middle; }
+.kbd-key.kbd-both.w2 { font-size: 23px; }
+.kbd-key.kbd-both.w2 svg { width: 26px; height: 26px; margin-right: 7px; }
 
 /* ---------- EPG „Was läuft“ (wie die Sport-Seite) ---------- */
 .wl .fb-row.wl-row { height: 96px; }

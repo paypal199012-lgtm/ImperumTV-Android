@@ -644,6 +644,8 @@
         mem: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
         device: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
         users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><circle cx="17" cy="8.5" r="2.8"/><path d="M17 14c2.8.2 4.8 2.3 4.8 5.5"/>',
+        trash: '<path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v5.500M14 11v5.500"/>',
+        space: '<path d="M4 10v5h16v-5"/>',
         // Player-Leiste (siehe PBIC)
         rw: '<path d="M20.5 5.5l-8 6.5 8 6.5zM11.5 5.5l-8 6.5 8 6.5z"/>',
         seek: '<path d="M2.500 12h6M15.500 12h6"/><circle cx="12" cy="12" r="3.500"/><path d="M5 8.500L2 12l3 3.500M19 8.500l3 3.500-3 3.500"/>',
@@ -10142,6 +10144,12 @@
                 return k;
             }
             function keySvg(name, cls, keyName, action) { var k = key('', cls, keyName, action); k.innerHTML = icon(name, 32); return k; }
+            /** Symbol und Wort nebeneinander (Suche: Leerzeichen, Löschen, Leeren) */
+            function keyBoth(name, label, cls, keyName, action) {
+                var k = key('', cls + ' kbd-fn kbd-both', keyName, action);
+                k.innerHTML = icon(name, 30) + '<span></span>'; k.lastChild.textContent = label;
+                return k;
+            }
             this.ROWS.forEach(function (row, r) {
                 var line = h('div', 'kbd-row');
                 row.forEach(function (ch, c) {
@@ -10171,16 +10179,16 @@
                 // Untere Reihe genau unter den Spalten: ⇧ (2) · ?123 (2) · Leerzeichen (3) · ⌫ (2) · ✕ (2) = 11
                 var spT = key(T("Leerzeichen"), 'w3', 'space', function () { if (input.value && input.value.slice(-1) !== ' ') input.value += ' '; st.manual = false; autoShift(); paint(); });
                 var delT = keySvg('bksp', 'w2', 'del', function () { input.value = input.value.slice(0, -1); st.manual = false; autoShift(); paint(); });
-                var clrT = key('✕', 'w2', 'clear', function () { input.value = ''; st.manual = false; autoShift(); paint(); });
+                var clrT = keySvg('trash', 'w2', 'clear', function () { input.value = ''; st.manual = false; autoShift(); paint(); });
                 [shiftKey, symKey, spT, delT, clrT].forEach(function (k) { last.appendChild(k); });
                 bottom = [[shiftKey, 2], [symKey, 2], [spT, 3], [delT, 2], [clrT, 2]];
             } else {
                 // Suche: keine Groß/Klein-Taste (egal beim Suchen), aber „?123“ für Titel mit : ! ' usw.
                 // Untere Reihe genau unter den Spalten: ?123 unter Y X · Leerzeichen unter C V B N · Löschen unter M . & · Leeren unter + ß
                 symKey = key('?123', 'w2 kbd-fn', 'sym', nextPage);
-                var spS = key(T("Leerzeichen"), 'w4', 'space', function () { if (input.value && input.value.slice(-1) !== ' ') input.value += ' '; });
-                var delS = key(T("←  Löschen"), 'w3', 'del', function () { input.value = input.value.slice(0, -1); });
-                var clrS = key(T("✕  Leeren"), 'w2', 'clear', function () { input.value = ''; });
+                var spS = keyBoth('space', T("Leerzeichen"), 'w4', 'space', function () { if (input.value && input.value.slice(-1) !== ' ') input.value += ' '; });
+                var delS = keyBoth('bksp', noSym(T("←  Löschen")), 'w3', 'del', function () { input.value = input.value.slice(0, -1); });
+                var clrS = keyBoth('trash', noSym(T("✕  Leeren")), 'w2', 'clear', function () { input.value = ''; });
                 [symKey, spS, delS, clrS].forEach(function (k) { last.appendChild(k); });
                 bottom = [[symKey, 2], [spS, 4], [delS, 3], [clrS, 2]];
             }
