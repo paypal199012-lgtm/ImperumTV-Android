@@ -21346,7 +21346,9 @@
      */
     var Handy = {
         on: false, tok: '', done: 0, phone: null, sent: '', sentAt: 0, dirty: false, find: null, timer: null, since: 0, fails: 0, busy: false, node: null,
-        available: function () { return Device.validMac(Device.mac) && Device.validKey(Device.key) && !Profiles.isKids() && !!(Api.acc && !Api.acc.demo); },
+        /** Am Handy selbst gibt es den Punkt nicht (dort bedient man die App ja schon mit dem Finger) – auf Fernseher, Tablet und PC schon */
+        phoneSelf: function () { try { return fingerUi() && Math.min(screen.width, screen.height) < 600; } catch (e) { return false; } },
+        available: function () { return Device.validMac(Device.mac) && Device.validKey(Device.key) && !Profiles.isKids() && !!(Api.acc && !Api.acc.demo) && !this.phoneSelf(); },
         connected: function () { return this.on && this.phone !== null && this.phone < 25; },
         link: function () { return REMOTE.website + 'handy#t=' + this.tok + '&l=' + LANG_UI; },
         token: function () {
