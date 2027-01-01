@@ -3318,7 +3318,8 @@
                 M.nm = {};
                 M.keys.forEach(function (k) { if (k.charAt(0) === 's') { var id = k.slice(2); M.nm[id] = L.nm[id] || R.nm[id] || ''; } });
                 if (self.apply(M)) { toast(T("Ausgeblendetes von deinem anderen Gerät übernommen"), 3500); StateSync.refresh(); }
-                var same = r.data && M.keys.slice().sort().join('\u0001') === R.keys.slice().sort().join('\u0001') && JSON.stringify(M.del) === JSON.stringify(R.del);
+                var same = r.data && M.keys.slice().sort().join('\u0001') === R.keys.slice().sort().join('\u0001') && JSON.stringify(M.del) === JSON.stringify(R.del) &&
+                    M.keys.every(function (k) { return M.add[k] === R.add[k]; });             // auch nur neuere Uhrzeiten müssen hoch
                 if (same || (!M.keys.length && !Object.keys(M.del).length)) { rev(r.rev || 0); done(); return; }
                 rev(-1);                                               // klappt das Hochladen nicht, beim nächsten Mal wieder ganz vergleichen
                 return Remote.rpc('sync_put', { p_mac: base.p_mac, p_key: base.p_key, p_acc: base.p_acc, p_kind: 'prefs', p_data: M, p_rev: r.rev || 0 }).then(function (w) {
@@ -4370,10 +4371,13 @@
             if (!raw) return;
             var r;
             try { r = JSON.parse(raw); } catch (e2) { return; }
-            var when = r.at ? new Date(r.at).toLocaleString('de-DE') : '';
+            // Schon angekommen, aber auf dem Gerät nicht gelöscht (App gleich danach beendet): nicht noch einmal schicken
+            if (r.at && Storage.rawGet('crashSentAt', 0) === r.at) { try { AB.clearPendingCrash(); } catch (e4) { /* egal */ } return; }
+            var when = r.at ? new Date(r.at).toLocaleString('de-DE') : '', alt = r.at && Date.now() - r.at > 3600000 ? 'Alter Absturz vom ' + when + ' – erst jetzt gemeldet' + (Storage.rawGet('crashTryAt', 0) === r.at ? ' (vielleicht schon einmal geschickt)' : '') + '\n\n' : '';
+            if (r.at) Storage.rawSet('crashTryAt', r.at);
             var snap = ''; try { snap = Metrics.snapText(); } catch (eS) { snap = ''; }
-            this.send('absturz', r.text + '\n\nZeit: ' + when + '\nWebView: ' + (r.webview || '?') + (snap ? '\n' + snap : '')).then(function (ok) {
-                if (ok) { try { AB.clearPendingCrash(); } catch (e3) { /* egal */ } }
+            this.send('absturz', alt + r.text + '\n\nZeit: ' + when + '\nWebView: ' + (r.webview || '?') + (snap ? '\n' + snap : '')).then(function (ok) {
+                if (ok) { if (r.at) Storage.rawSet('crashSentAt', r.at); try { AB.clearPendingCrash(); } catch (e3) { /* egal */ } }
             });
         },
         /** Sender/Film spielt nicht: Name und Fehler (ohne Adresse und Zugangsdaten), je Sender nur einmal */
@@ -11785,7 +11789,9 @@
             }
             if ((m = /^text:([\s\S]*)$/.exec(c))) {
                 var inp = Focus.cur && Focus.cur.tagName === 'INPUT' ? Focus.cur : (document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null);
-                if (!inp) { var all = document.querySelectorAll('#app input'); for (var j = 0; j < all.length; j++) if (all[j].offsetParent !== null) { inp = all[j]; break; } }
+                // Offenes Fenster (Suche in einer Kategorie, Profil umbenennen …) zuerst, sonst landete der Text im Feld dahinter
+                var all = [].slice.call(document.querySelectorAll('#modal input')).concat(inp ? [] : [].slice.call(document.querySelectorAll('#app input')));
+                for (var j = 0; j < all.length; j++) if (all[j].offsetParent !== null && /^(text|search|)$/.test(all[j].type || '') && !all[j].getAttribute('data-secret')) { inp = all[j]; break; }
                 if (!inp) return;
                 inp.value = m[1];
                 try { inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) { /* alte Browser */ }
