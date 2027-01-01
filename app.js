@@ -636,6 +636,7 @@
         clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
         play: '<path d="M7.5 4.5l12 7.5-12 7.5z"/>',
         next: '<path d="M5.5 5l9 7-9 7zM18.5 5v14"/>',
+        server: '<rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M7.5 7.5h.01M7.5 16.5h.01M11 7.5h5M11 16.5h5"/>',
         speed: '<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 16l4.2-5"/>',
         mem: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
         device: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
@@ -20270,24 +20271,25 @@
         root.appendChild(topbar(T("Verbindungstest"), T("Dauert etwa 15 Sekunden")));
         var box = h('div', 'nt');
         this.rows = {};
+        // Ein Weg mit vier Stationen: Internet → Geschwindigkeit → Anbieter → Sender. So sieht man sofort, wo es hakt.
+        var way = h('div', 'nt-way');
         [
-            ['net', T("Internet")],
-            ['speed', T("Geschwindigkeit")],
-            ['server', T("Server deines Anbieters")],
-            ['stream', T("Test-Sender")]
+            ['net', T("Internet"), 'globe'],
+            ['speed', T("Geschwindigkeit"), 'speed'],
+            ['server', T("Server deines Anbieters"), 'server'],
+            ['stream', T("Test-Sender"), 'tv']
         ].forEach(function (r) {
             var row = h('div', 'nt-row wait');
-            var st = h('div', 'nt-st', '•');
-            var mid = h('div', 'nt-mid');
-            mid.appendChild(h('div', 'nt-l', r[1]));
+            var ic = h('div', 'nt-ic'); ic.innerHTML = icon(r[2], 92);
+            var spin = h('div', 'nt-spin hidden'); ic.appendChild(spin);
+            var st = h('div', 'nt-st', ''); ic.appendChild(st);
+            var val = h('div', 'nt-v', '–');
             var sub = h('div', 'nt-sub', T("wartet …"));
-            mid.appendChild(sub);
-            var bar = h('div', 'nt-bar hidden'); var fill = h('i'); bar.appendChild(fill); mid.appendChild(bar);
-            var val = h('div', 'nt-v', '');
-            row.appendChild(st); row.appendChild(mid); row.appendChild(val);
-            box.appendChild(row);
-            self.rows[r[0]] = { row: row, st: st, sub: sub, val: val, bar: bar, fill: fill };
+            row.appendChild(ic); row.appendChild(val); row.appendChild(h('div', 'nt-l', r[1])); row.appendChild(sub);
+            way.appendChild(row);
+            self.rows[r[0]] = { row: row, st: st, sub: sub, val: val, spin: spin };
         });
+        box.appendChild(way);
         var res = h('div', 'nt-res hidden');
         res.appendChild(h('div', 'nt-res-h', T("Ergebnis")));
         this.resText = h('div', 'nt-res-t', '');
@@ -20305,15 +20307,15 @@
         this.focusKey = 'nt-again';
         setTimeout(function () { if (Nav.top() === self) self.run(); }, 300);
     };
-    NetTestScreen.prototype.set = function (key, state, sub, val, pct) {
+    NetTestScreen.prototype.set = function (key, state, sub, val) {
         var r = this.rows[key];
         if (!r) return;
         r.row.className = 'nt-row ' + state;
-        r.st.innerHTML = state === 'ok' ? '&#10003;' : state === 'warn' ? '!' : state === 'bad' ? '&#10007;' : state === 'run' ? '<span class="spinner small"></span>' : state === 'skip' ? '–' : '•';
+        r.state = state;
+        r.st.innerHTML = state === 'ok' ? '&#10003;' : state === 'warn' ? '!' : state === 'bad' ? '&#10007;' : state === 'skip' ? '–' : '';
+        r.spin.classList[state === 'run' ? 'remove' : 'add']('hidden');
         r.sub.textContent = sub || '';
-        r.val.textContent = val || '';
-        if (pct === undefined || pct === null) r.bar.classList.add('hidden');
-        else { r.bar.classList.remove('hidden'); r.fill.style.width = Math.max(2, Math.min(100, pct)) + '%'; }
+        r.val.textContent = val || (state === 'run' ? '…' : '–');
     };
     NetTestScreen.prototype.run = function () {
         var self = this, out = { lines: [] };
@@ -20334,7 +20336,7 @@
                 out.lines.push(T("Internet: keine Verbindung"));
                 return null;
             }
-            self.set('net', 'ok', Tf("Antwortzeit {0} ms", [r.ms]), T("Verbunden"));
+            self.set('net', 'ok', T("Verbunden"), r.ms + ' ms');
             out.lines.push(Tf("Internet: verbunden, {0} ms", [r.ms]));
             // 2) Geschwindigkeit: bis zu 6 Sekunden herunterladen (öffentlicher Messserver von Cloudflare)
             self.set('speed', 'run', T("misst …"), '');
@@ -20349,7 +20351,7 @@
             } else {
                 var st = mb >= 10 ? 'ok' : mb >= 5 ? 'warn' : 'bad';
                 var txt = mb >= 25 ? T("Reicht auch für 4K") : mb >= 10 ? T("Reicht für HD (für 4K etwa 25 Mbit/s nötig)") : mb >= 5 ? T("Reicht knapp für HD") : T("Zu langsam für flüssiges HD");
-                self.set('speed', st, txt, N.num(mb, mb >= 10 ? 0 : 1) + ' Mbit/s', mb / 50 * 100);
+                self.set('speed', st, txt, N.num(mb, mb >= 10 ? 0 : 1) + ' Mbit/s');
                 out.lines.push(Tf("Geschwindigkeit: {0} Mbit/s", [N.num(mb)]));
             }
             // 3) Server des Anbieters: eine kleine Anfrage (Kontodaten)
@@ -20376,7 +20378,7 @@
                     out.full = full;
                     var st = String(info.status || '').toLowerCase() !== 'active' ? 'bad' : full || r.ms > 2000 ? 'warn' : 'ok';
                     out.inactive = st === 'bad';
-                    self.set('server', st, Tf("Antwortzeit {0} ms", [r.ms]) + (cons ? ' · ' + cons : '') + (out.inactive ? Tf(" · Zugang: {0}", [info.status || '?']) : ''), r.ms > 2000 ? T("Langsam") : out.inactive ? T("Gesperrt") : T("Erreichbar"));
+                    self.set('server', st, (out.inactive ? T("Gesperrt") : r.ms > 2000 ? T("Langsam") : T("Erreichbar")) + (cons ? ' · ' + cons : '') + (out.inactive ? Tf(" · Zugang: {0}", [info.status || '?']) : ''), r.ms + ' ms');
                     out.lines.push(Tf("Server: {0} ms{1}, Status {2}", [r.ms, cons ? ', ' + cons : '', info.status || '?']));
                 }
             }
@@ -20408,8 +20410,7 @@
                 } else {
                     var sec = r.first / 1000;
                     var st = sec < 2 ? 'ok' : sec < 4.5 ? 'warn' : 'bad';
-                    self.set('stream', st, Tf("{0} · Bilddaten nach {1} s", [name, N.num(sec)]) + (r.rate > 0 ? ' · ' + N.num(r.rate) + ' Mbit/s' : '') + (st !== 'ok' ? T(" (normal: unter 2 s)") : ''),
-                        st === 'ok' ? T("Schnell") : st === 'warn' ? T("Langsam") : T("Sehr langsam"));
+                    self.set('stream', st, (st === 'ok' ? T("Schnell") : st === 'warn' ? T("Langsam") : T("Sehr langsam")) + (st !== 'ok' ? T(" (normal: unter 2 s)") : '') + ' · ' + name, N.num(sec) + ' s');
                     out.lines.push(Tf("Sender {0}: erste Daten nach {1} s, {2} Mbit/s", [name, N.num(sec), N.num(r.rate)]));
                 }
             }
@@ -20441,6 +20442,8 @@
             text = T("Alles in Ordnung.");
             tip = T("Wenn ein einzelner Sender trotzdem hängt, liegt es meist an diesem Sender beim Anbieter.");
         }
+        // Stationen nach einem Abbruch: nicht weiter „wartet …“ anzeigen
+        for (var k in this.rows) { if (this.rows[k].state === 'wait' || this.rows[k].state === 'run') this.set(k, 'skip', '', '–'); }
         this.resText.textContent = text;
         this.resTip.textContent = tip;
         this.res.classList.remove('hidden');
