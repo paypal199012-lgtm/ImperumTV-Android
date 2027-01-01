@@ -11791,7 +11791,7 @@
                 var inp = Focus.cur && Focus.cur.tagName === 'INPUT' ? Focus.cur : (document.activeElement && document.activeElement.tagName === 'INPUT' ? document.activeElement : null);
                 // Offenes Fenster (Suche in einer Kategorie, Profil umbenennen …) zuerst, sonst landete der Text im Feld dahinter
                 var all = [].slice.call(document.querySelectorAll('#modal input')).concat(inp ? [] : [].slice.call(document.querySelectorAll('#app input')));
-                for (var j = 0; j < all.length; j++) if (all[j].offsetParent !== null && /^(text|search|)$/.test(all[j].type || '') && !all[j].getAttribute('data-secret')) { inp = all[j]; break; }
+                for (var j = 0; j < all.length; j++) if (all[j].offsetParent !== null && /^(text|search|)$/.test(all[j].type || '')) { inp = all[j]; break; }
                 if (!inp) return;
                 inp.value = m[1];
                 try { inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) { /* alte Browser */ }
@@ -12038,6 +12038,7 @@
         input.type = 'text';
         input.placeholder = hint || '';
         input.value = initial || '';
+        input.setAttribute('data-secret', '1');                    // Gerätedaten: gehen nie an die Handy-Seite
         input.setAttribute('autocomplete', 'off');
         input.setAttribute('autocapitalize', 'none');
         focusable(input, 'tp-input', null, 'searchbox');
@@ -21562,7 +21563,9 @@
             var l = document.querySelectorAll('#app input, #modal input'), i, n;
             for (i = l.length - 1; i >= 0; i--) {
                 n = l[i];
-                if (n.offsetParent === null || !/^(text|search|)$/.test(n.type || '') || n.getAttribute('data-secret') || Nav.top() instanceof PlaylistsScreen) continue;
+                if (n.offsetParent === null) continue;
+                if (n.getAttribute('data-secret') || Nav.top() instanceof PlaylistsScreen) return null;
+                if (!/^(text|search|)$/.test(n.type || '')) continue;
                 return { v: String(n.value || '').slice(0, 200), p: String(n.placeholder || '').slice(0, 80) };
             }
             return null;
