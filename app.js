@@ -4661,7 +4661,9 @@
             var sure = this.isFull(this.sure()), tries = this.idle() ? 2 : 5;
             var eben = Math.abs(Date.now() - this.last) < 15000;      // eben hatten noch wir den Platz
             clearTimeout(this.t);
+            var g0 = this.gen;
             this.look().then(function (r) {
+                if (g0 !== self.gen && Player.url) return;                // inzwischen läuft etwas anderes: das darf diese Antwort nicht anhalten
                 if (r.v === 'frei' || r.v === '?') { if (r.v === 'frei') self.sure(null); cb(null); return; }
                 if (r.v === 'voll' || sure || rejected) { self.sure(r.x.max > 0 ? r.x : null); cb(r.x); return; }
                 if (eben) { cb(null); return; }
@@ -4674,6 +4676,7 @@
                 (function again(n) {
                     setTimeout(function () {
                         self.look().then(function (y) {
+                            if (Player.url) return;                       // inzwischen selbst etwas eingeschaltet
                             if (y.v === 'frei' || y.v === '?') { self.okUrl = u; self.okAt = Date.now(); cb(null, true); }
                             else if (y.v === 'zahl' && n > 1) again(n - 1);
                             else { self.sure(y.x.max > 0 ? y.x : null); cb(y.x, true); }
@@ -4743,6 +4746,7 @@
                 { label: T("Zurück"), cls: 'sl-w', action: function () { if (Nav.top() === scr) Nav.back(); } }
             ], { cls: 'mb-sleep mb-same', icon: 'users' });
             var box = Modal.node;
+            Modal.onBack = function () { if (Nav.top() === scr) Nav.back(); };                // Zurück-Taste wie der Knopf „Zurück“, sonst bliebe das Bild schwarz
             this.wait(function () { return !!box && Modal.node === box && Nav.top() === scr; }, function () {
                 Modal.close(); toast(T("Jetzt ist ein Platz frei – es geht los …"), 3000); go();
             });
@@ -10098,6 +10102,9 @@
             if (!this.node) return;
             this.node.classList.add('modal-list');
             if (buttons.length > 7) this.node.classList.add('modal-many');
+            // Erst jetzt steht die Liste untereinander: gewählten Eintrag in die Mitte (ohne Rechtecke – das Fenster wächst gerade noch auf)
+            var li = this.node.querySelector('.modal-buttons'), fc = Focus.cur;
+            if (li && fc && li.contains(fc)) li.scrollTop = Math.max(0, fc.offsetTop - (li.clientHeight - fc.offsetHeight) / 2);
         },
         /** Fenster mit eigenem Inhalt (z. B. Tastatur). onClose: läuft einmal, wenn es zugeht (Knopf, Zurück oder ein anderes Fenster) */
         openBox: function (box, firstFocus, onClose) {
@@ -10114,7 +10121,7 @@
             if (firstFocus) Focus.set(firstFocus);
         },
         close: function () {
-            this.pinInput = null;
+            this.pinInput = null; this.onBack = null;
             if (!this.node) return;
             if (document.activeElement && this.node.contains(document.activeElement)) document.activeElement.blur();
             this.node.parentNode.removeChild(this.node);
@@ -21672,7 +21679,7 @@
         /** locked = ohne QR-Code verbunden und Kinderschutz an: erst die PIN am Handy, vorher geht nichts raus */
         start: function (locked) {
             if (this.on) return;
-            this.on = true; this.kurz = {}; this.kurzJs = ''; this.remote = !!locked; this.pinTry = 0; this.tok = this.token(); this.done = 0; this.phone = null; this.sent = ''; this.find = null; this.fails = 0; this.dirty = true; this.sentAt = 0; this.since = Date.now();
+            this.on = true; this.kurz = {}; this.kurzJs = ''; this.remote = !!locked; this.pinTry = 0; this.tok = this.token(); this.done = 0; this.phone = null; this.sent = ''; this.find = null; this.fails = 0; this.dirty = true; this.sentAt = 0; this.since = Date.now(); this.prof = ''; this.gen = Storage.gen;
             this.tick();
         },
         stop: function () {
@@ -21687,7 +21694,10 @@
             clearTimeout(this.timer);
             // Fenster zu und kein Handy da (oder 2 Stunden um): beenden
             if (Profiles.isKids() || (!open && !this.connected() && Date.now() - this.since > 60000) || Date.now() - this.since > 7200000) { this.stop(); return; }
-            var loaded = (Data.moviesLoaded ? 1 : 0) + (Data.seriesLoaded ? 2 : 0);
+            var loaded = (Data.moviesLoaded ? 1 : 0) + (Data.seriesLoaded ? 2 : 0), tok = this.tok, prof = Profiles.curId(), neu = this.prof && this.prof !== prof;
+            if (neu) this.sent = '';                                                       // anderes Profil am Fernseher: sofort den neuen Stand schicken
+            if (this.gen !== Storage.gen) { this.gen = Storage.gen; this.dirty = true; }    // am Fernseher selbst etwas geändert
+            this.prof = prof;
             if (!this.sent || loaded !== this.loaded || (this.dirty && Date.now() - this.sentAt > 6000) || Date.now() - this.sentAt > 300000) {
                 try { st = this.state(); js = JSON.stringify(st); } catch (e) { st = null; }
                 if (js && js === this.sent) st = null; else if (st) this.sent = js;
@@ -21701,13 +21711,15 @@
             Remote.rpc('handy_tv', { p_mac: Device.mac, p_key: Device.key, p_tok: this.tok, p_state: st, p_find: fd, p_done: this.done, p_end: false }).then(function (r) {
                 self.busy = false;
                 if (!self.on) return;
-                if (!r || r.ok === false) { self.kurzJs = ''; if (r && r.error === 'neu') { self.sent = ''; self.done = 0; } self.fail(); return; }
+                if (tok !== self.tok) { self.tick(); return; }                            // Antwort einer schon beendeten Verbindung
+                if (!r || r.ok === false) { self.kurzJs = ''; self.sent = ''; if (r && r.error === 'neu') { self.sent = ''; self.done = 0; } self.fail(); return; }
                 self.fails = 0; self.missing = false;
                 var was = self.connected(), did = 0, act = false;
                 self.phone = r.phone === null || r.phone === undefined ? null : +r.phone;
                 (r.ops || []).forEach(function (o) {
                     if (!(o.n > self.done)) return;
                     self.done = o.n;
+                    if (neu || Profiles.curId() !== prof) return;                                                       // galt noch dem vorherigen Profil
                     try { self.run(o); if (!/^(find|key|text|epg|film|chans|play|search)$/.test(o.t)) did++; else act = true; } catch (e) { /* ein Wunsch darf die anderen nicht aufhalten */ }
                 });
                 if (self.connected() !== was) { self.draw(); if (!was) toast(T("Handy verbunden"), 3000); }
@@ -21715,7 +21727,7 @@
                 var gap = self.connected() ? 1300 : open ? 2000 : 5000;
                 if (did || act || self.again) { self.again = false; gap = act && !did ? 120 : 250; }          // gleich melden, dass es erledigt ist
                 self.timer = setTimeout(function () { self.tick(); }, gap);
-            }, function (e) { self.busy = false; self.kurzJs = ''; if (e && e.status === 404) self.missing = true; self.fail(); });
+            }, function (e) { self.busy = false; if (tok !== self.tok) { if (self.on) self.tick(); return; } self.kurzJs = ''; self.sent = ''; if (e && e.status === 404) self.missing = true; self.fail(); });
         },
         fail: function () {
             var self = this;
@@ -25138,7 +25150,7 @@
                 e.preventDefault();
                 return;
             }
-            if (k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE) { Modal.pinInput = null; Modal.close(); e.preventDefault(); return; }
+            if (k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE) { var mb = Modal.onBack; Modal.pinInput = null; Modal.close(); if (mb) mb(); e.preventDefault(); return; }
             // ◀ ▶ in Fenstern: findet die Suche nach dem Nachbarn nichts, einfach zum vorigen/nächsten Knopf (kam auf manchen Fire TV vor)
             var mvDir = k === KEY.LEFT ? 'left' : k === KEY.UP ? 'up' : k === KEY.RIGHT ? 'right' : k === KEY.DOWN ? 'down' : '';
             if (mvDir) {
