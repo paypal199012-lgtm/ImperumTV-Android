@@ -18785,9 +18785,11 @@
         var head = slot === 'now' ? Tf("Jetzt läuft · {0}", [fmtClock(new Date(now))]) : slot === 'soon' ? T("Gleich · in der nächsten Stunde")
             : slot === 'eve' ? T("Heute Abend · um 20:15") : T("Morgen Abend · um 20:15");
         var items = [{ head: head + '  ·  ' + found.length }].concat(found);
-        var marks = Rec.available() ? Rec.marks() : {};
-        batchRender(list, items, function (it) {
+        var marks = this._marks = Rec.available() ? Rec.marks() : {};
+        batchRender(list, items, function (it, k) {
             if (it.head) return self.headRow(it.head);
+            now = Date.now();
+            if (slot === 'now' && it.end && it.end <= now) self.renew(items, k, now);     // war abgebaut, inzwischen läuft etwas anderes
             var ch = it.ch, running = it.start <= now && (!it.end || it.end > now);
             var row = h('div', 'fb-row wl-row' + (running ? ' wl-on' : ''));
             var tm = h('div', 'fb-time', it.start ? fmtClock(new Date(it.start)) : '–');
@@ -18833,11 +18835,13 @@
             en.forEach(function (e) { if (e.isIntersecting && e.target._load) { e.target._load(); obs.unobserve(e.target); } });
         }, { root: list, rootMargin: '300px 0px' });
         this.observer = obs;
-        this.rows = [];
+        this.rows = []; this._marks = {};
         var head = slot === 'now' ? Tf("Jetzt läuft · {0}", [fmtClock(new Date())]) : T("Danach");
         var items = [{ head: head + '  ·  ' + this.chs.length }].concat(this.chs.map(function (c, i) { return { ch: c, idx: i, title: '', start: 0, end: 0, wait: true }; }));
         batchRender(list, items, function (it, k) {
             if (it.head) return self.headRow(it.head);
+            // War abgebaut und die Sendung ist inzwischen zu Ende: noch einmal beim Anbieter fragen
+            if (!it.wait && it.end && it.end <= Date.now() && slot === 'now') { it.wait = true; it.nx = null; it.start = it.end = 0; it.title = ''; }
             var r = self.makeRow(it);
             if (!it.wait) { if (it.nx && slot === 'now') self.setNext(r, it.nx); return r.node; }        // schon geholt (Zeile war zwischendurch abgebaut)
             r.row._load = function () {
@@ -18880,6 +18884,18 @@
             }, 0);
         } };
     };
+    /** Zeilen rund um k, deren Sendung inzwischen zu Ende ist: die laufende Sendung in einem Aufruf nachschlagen */
+    EpgNowScreen.prototype.renew = function (items, k, now) {
+        var old = items.slice(Math.max(1, k - 45), k + 46).filter(function (it) { return it.ch && it.end && it.end <= now && (it.asked || 0) < now - 60000; });
+        if (!old.length) return;
+        var map = {};
+        try { map = Epg.atFull(old.map(function (it) { return it.ch; }), now) || {}; } catch (e) { map = {}; }
+        old.forEach(function (it) {
+            var e = it.ch.epg && map[it.ch.epg];
+            it.asked = now;                                            // Programm-Lücke: nicht bei jeder Zeile wieder fragen
+            if (e && e[0] && +e[1] > it.start) { it.title = e[0]; it.start = +e[1]; it.end = +e[2] || 0; it.nx = null; }
+        });
+    };
     /** Eine Sendungs-Zeile (Uhrzeit · Logo und Sender · Titel · Stand · Knopf) */
     EpgNowScreen.prototype.makeRow = function (it) {
         var self = this, ch = it.ch;
@@ -18898,7 +18914,7 @@
         row.appendChild(main);
         var st = h('div', 'wl-st'), act = h('div', 'wl-act');
         row.appendChild(st); row.appendChild(act);
-        var r = { row: row, it: it, sub: sub, ti: ti, tm: tm, main: main, bar: null, st: st, act: act, nm: nm, rec: null };
+        var r = { row: row, it: it, sub: sub, ti: ti, tm: tm, main: main, bar: null, st: st, act: act, nm: nm, rec: (this._marks && this._marks[ch.id + ':' + it.start]) || null };
         this.addBar(r);
         this.paint(r);
         this.rows.push(r);
@@ -19031,11 +19047,11 @@
         } });
         if (Rec.available() && it.end > it.start) {
             if (r.rec) buttons.push({ label: T("✕  Aufnahme löschen"), action: function () {
-                AB.recCancel(r.rec.id); r.rec = null; toast(T("Geplante Aufnahme gelöscht")); self.paint(r);
+                AB.recCancel(r.rec.id); r.rec = null; if (self._marks) delete self._marks[ch.id + ':' + p.start]; toast(T("Geplante Aufnahme gelöscht")); self.paint(r);
             } });
             else buttons.push({ label: T("●  Aufnahme planen"), action: function () {
                 var res = Rec.schedule(ch, p.title, p.start - 2 * 60000, p.end + 5 * 60000, p.start, p.end);
-                if (res === true) { toast(Tf("Aufnahme geplant: {0} ({1})", [p.title, dateText(p.start)]), 4500); r.rec = Rec.marks()[ch.id + ':' + p.start] || { id: '' }; self.paint(r); }
+                if (res === true) { toast(Tf("Aufnahme geplant: {0} ({1})", [p.title, dateText(p.start)]), 4500); r.rec = Rec.marks()[ch.id + ':' + p.start] || { id: '' }; if (self._marks) self._marks[ch.id + ':' + p.start] = r.rec; self.paint(r); }
                 else toast(res, 6000);
             } });
         }
