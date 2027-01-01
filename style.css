@@ -1341,6 +1341,8 @@ body.video-mode.osd #clock { display: block; }
 .set6.dense2 .set-row { height: 46px; margin-bottom: 5px; }
 .set6.dense2 .set-label { font-size: 22px; }
 .set6.dense2 .set-value { font-size: 19px; }
+.set6.dense3 .set-row { margin-bottom: 4px; }
+.set6.dense3 .set-label { font-size: 21px; }
 .set6-head { flex: none; display: flex; align-items: center; font-size: 21px; font-weight: 800; letter-spacing: 3px; color: #d9b066; margin: 2px 0 10px 6px; }
 .set6-head svg { margin-right: 10px; }
 .set6 .set-row { height: 58px; padding: 0 20px; margin-bottom: 8px; box-sizing: border-box; border-radius: 12px; background: rgba(0,0,0,.35); border: 2px solid rgba(255,255,255,.08); }

@@ -20255,8 +20255,21 @@
             for (var i = 0; i < ls.length; i++) if (tooLong(ls[i])) return true;
             return false;
         }
+        // Auch das reicht nicht (mit VPN 12 Zeilen und mehr): Zeilenhöhe genau ausrechnen, statt die letzte Zeile abzuschneiden
+        var rowH = 0;
+        function rowNeed() {
+            var ls = box.querySelectorAll('.set6-list'), best = 46;
+            for (var i = 0; i < ls.length; i++) if (tooLong(ls[i])) best = Math.min(best, Math.floor((ls[i].clientHeight - (ls[i].children.length - 1) * 4) / ls[i].children.length));
+            return Math.max(38, best);
+        }
+        function squeeze(px) {
+            var rs = box.querySelectorAll('.set-row');
+            rowH = px; box.classList.add('dense3');
+            for (var i = 0; i < rs.length; i++) rs[i].style.height = px + 'px';
+        }
         function fit() {
             if (overflows()) { box.classList.add('dense'); if (overflows()) box.classList.add('dense2'); }
+            if (!rowH && overflows()) squeeze(rowNeed());
             // Immer noch zu lang (viele Einträge): diese Karte scrollt in sich, statt über die Knöpfe unten zu ragen
             var ls = box.querySelectorAll('.set6-list');
             for (var i = 0; i < ls.length; i++) if (tooLong(ls[i])) ls[i].classList.add('vscroll', 'set6-scroll');
@@ -20276,12 +20289,13 @@
         function remember() {
             var sc = [], ls2 = box.querySelectorAll('.set6-list');
             for (var r = 0; r < ls2.length; r++) if (ls2[r].classList.contains('set6-scroll')) sc.push(r);
-            SettingsScreen.fitMemo = { sig: fsig, dense: box.classList.contains('dense'), dense2: box.classList.contains('dense2'), sc: sc };
+            SettingsScreen.fitMemo = { sig: fsig, dense: box.classList.contains('dense'), dense2: box.classList.contains('dense2'), rowH: rowH, sc: sc };
         }
         var fm = SettingsScreen.fitMemo;
         if (fm && fm.sig === fsig) {
             if (fm.dense) box.classList.add('dense');
             if (fm.dense2) box.classList.add('dense2');
+            if (fm.rowH) squeeze(fm.rowH);
             for (var si = 0; si < fm.sc.length; si++) if (lists0[fm.sc[si]]) lists0[fm.sc[si]].classList.add('vscroll', 'set6-scroll');
             requestAnimationFrame(function () { setTimeout(function () { if (document.body.contains(box)) { fit(); remember(); } }, 60); });
         } else {
