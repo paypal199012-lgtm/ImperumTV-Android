@@ -803,7 +803,7 @@ body.touch .settings { overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .cast-grid .actor .name { font-size: 17px; line-height: 21px; height: 42px; margin-top: 4px; }
 .cast-grid .cast-inner { white-space: normal; padding: 0; }
 .detail .body.with-plot .episodes { top: 400px; }
-.modal-list .modal-buttons { max-height: 640px; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; position: relative; padding: 4px 10px 4px 0; scrollbar-width: thin; scrollbar-color: rgba(217,176,102,.7) transparent; }
+.modal-list .modal-buttons { max-height: 716px; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; position: relative; padding: 4px 10px 4px 0; scrollbar-width: thin; scrollbar-color: rgba(217,176,102,.7) transparent; }
 .modal-list .modal-buttons::-webkit-scrollbar { width: 8px; }
 .modal-list .modal-buttons::-webkit-scrollbar-track { background: transparent; }
 .modal-list .modal-buttons::-webkit-scrollbar-thumb { background: rgba(217,176,102,.7); border-radius: 4px; }
@@ -3054,3 +3054,11 @@ body:not(.finger):not(.ios) #toast { top: 14px; padding: 15px 30px; }
 .mb-checks .up-neu { margin: 22px 0 8px; }
 .mb-checks .up-neu-p { font-size: 28px; }
 .mb-checks .modal-foot { text-align: left; font-size: 23px; color: #a7a39a; }
+
+/* Schlaf-Timer: vier gleich große Zeiten in einer Reihe, darunter „Abbrechen“ genauso groß geschrieben */
+.mb-sleep .modal-buttons { font-size: 0; }
+.mb-sleep .modal-buttons .button { box-sizing: border-box; margin: 0 0 14px 0; font-size: 32px; text-align: center; vertical-align: top; }
+.mb-sleep .modal-buttons .button.btn-rich { min-width: 0; }
+.mb-sleep .modal-buttons .button.sl-d { width: 208px; margin-right: 14px; padding-left: 8px; padding-right: 8px; }
+.mb-sleep .modal-buttons .button.sl-w { display: flex; align-items: center; justify-content: center; width: 874px; min-height: 92px; }
+.mb-sleep .sl-w .btn-tx { flex: 0 1 auto; }
