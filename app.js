@@ -644,6 +644,17 @@
         mem: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
         device: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
         users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6"/><circle cx="17" cy="8.5" r="2.8"/><path d="M17 14c2.8.2 4.8 2.3 4.8 5.5"/>',
+        // Einstellungen: jede Zeile hat ihr eigenes Symbol (siehe SETIC)
+        sliders: '<path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/>',
+        playc: '<circle cx="12" cy="12" r="9"/><path d="M10 8.3l5.8 3.700-5.800 3.700z"/>',
+        wave: '<path d="M2.5 9.500c2.400-3.300 4.700-3.300 7.100 0s4.700 3.300 7.100 0 3.300-2.700 4.800-2"/><path d="M2.5 16c2.400-3.300 4.700-3.300 7.100 0s4.700 3.300 7.100 0 3.300-2.700 4.800-2"/>',
+        swap: '<path d="M4 8h15M15.500 4.500L19 8l-3.500 3.500M20 16H5M8.500 12.500L5 16l3.500 3.500"/>',
+        full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+        tag: '<path d="M3.500 4.500v7l9 9 8-8-9-9h-7z"/><circle cx="8" cy="8.500" r="1.400"/>',
+        copy: '<rect x="8" y="8" width="12.500" height="12.500" rx="2"/><path d="M5.500 16h-.500a1.500 1.500 0 0 1-1.500-1.500V5A1.500 1.500 0 0 1 5 3.500h9.500A1.500 1.500 0 0 1 16 5v.500"/>',
+        paint: '<path d="M12 3a9 9 0 0 0 0 18c1.600 0 2.200-1 1.800-2.300-.5-1.700.4-2.900 2.200-2.900h1.700A3.300 3.300 0 0 0 21 12.500C21 7 17 3 12 3z"/><circle cx="7.500" cy="12" r=".8"/><circle cx="10" cy="7.800" r=".8"/><circle cx="15" cy="7.800" r=".8"/>',
+        key: '<circle cx="8" cy="15.500" r="4.500"/><path d="M11.300 12.300L20 3.500M16 7.500l3 3M13.500 10l2 2"/>',
+        devok: '<rect x="2.500" y="4.500" width="19" height="13" rx="2"/><path d="M8 21h8M12 17.500V21M8.500 11l2.500 2.500 4.500-5"/>',
         epg: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/><circle cx="5.2" cy="9" r=".4"/><circle cx="5.2" cy="13" r=".4"/><circle cx="5.2" cy="17" r=".4"/>'
     };
     /**
@@ -19558,9 +19569,14 @@
             card._list = lst;
             cols.appendChild(card);
         }
+        // Kein Symbol kommt zweimal vor – so findet man eine Zeile auch ohne Lesen wieder
+        var SETIC = { format: 'sliders', engine: 'playc', vodengine: 'series', tunnel: 'wave', merge: 'merge', altsw: 'swap', videoout: 'tv', buffer: 'drop', vodplayer: 'film', autonext: 'next',
+            intro: 'ff', sleep: 'moon', still: 'eye', lang: 'globe', lands: 'flag', hometiles: 'grid', fullscreen: 'full', genrescan: 'tag', dups: 'copy', theme: 'paint',
+            health: 'light', lite: 'speed', clock: 'clock', netq: 'bars', hidden: 'eyeoff', profiles: 'users', parental: 'lock', ovpn: 'key', 'ovpn-auto': 'refresh',
+            lists: 'list', backup: 'save', guide: 'help', devcheck: 'devok', chat: 'msg', help: 'shield', account: 'user' };
         function row(key, ic, label, value, action) {
             var r = h('div', 'set-row');
-            var l = h('div', 'set-label'); l.innerHTML = icon(ic, 26) + '<span></span>'; l.lastChild.textContent = label;
+            var l = h('div', 'set-label'); l.innerHTML = icon(SETIC[key] || ic, 26) + '<span></span>'; l.lastChild.textContent = label;
             r.appendChild(l);
             var v = h('div', 'set-value', value || '');
             r.appendChild(v);
