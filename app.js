@@ -21706,6 +21706,8 @@
             var self = this, open = !!(this.node && document.body.contains(this.node)), st = null, js = '', fd = null, kj = '';
             if (!this.on || this.busy) { if (now && this.busy) this.again = true; return; }
             clearTimeout(this.timer);
+            // Fernseher aus oder andere App vorn: ruhen und nichts ausführen, sonst liefe der Ton wieder an
+            if (window.__imHidden) { this.slept = true; this.timer = setTimeout(function () { self.tick(); }, 5000); return; }
             // Fenster zu und kein Handy da (oder 2 Stunden um): beenden
             if (Profiles.isKids() || (!open && !this.connected() && Date.now() - this.since > 60000) || Date.now() - this.since > 7200000) { this.stop(); return; }
             var loaded = (Data.moviesLoaded ? 1 : 0) + (Data.seriesLoaded ? 2 : 0), tok = this.tok, prof = Profiles.curId(), neu = this.prof && this.prof !== prof;
@@ -21725,14 +21727,17 @@
             Remote.rpc('handy_tv', { p_mac: Device.mac, p_key: Device.key, p_tok: this.tok, p_state: st, p_find: fd, p_done: this.done, p_end: false }).then(function (r) {
                 self.busy = false;
                 if (!self.on) return;
+                if (window.__imHidden) { self.kurzJs = ''; self.sent = ''; self.tick(); return; }          // inzwischen ausgeschaltet: Wünsche bleiben liegen
                 if (tok !== self.tok) { self.tick(); return; }                            // Antwort einer schon beendeten Verbindung
                 if (!r || r.ok === false) { self.kurzJs = ''; self.sent = ''; if (r && r.error === 'neu') { self.sent = ''; self.done = 0; } self.fail(); return; }
                 self.fails = 0; self.missing = false;
-                var was = self.connected(), did = 0, act = false;
+                var was = self.connected(), did = 0, act = false, old = self.slept;
+                self.slept = false;
                 self.phone = r.phone === null || r.phone === undefined ? null : +r.phone;
                 (r.ops || []).forEach(function (o) {
                     if (!(o.n > self.done)) return;
                     self.done = o.n;
+                    if (old && /^(key|play|search|text|sleep|find|epg|film|chans)$/.test(o.t)) return;       // lag dort, während der Fernseher aus war
                     if (neu || Profiles.curId() !== prof) return;                                                       // galt noch dem vorherigen Profil
                     try { self.run(o); if (!/^(find|key|text|epg|film|chans|play|search)$/.test(o.t)) did++; else act = true; } catch (e) { /* ein Wunsch darf die anderen nicht aufhalten */ }
                 });
@@ -21772,7 +21777,13 @@
             this.start();
             if (this.remote) { this.remote = false; this.pinTry = 0; this.sent = ''; }       // hier wurde die PIN gerade am Fernseher eingegeben
             // Filme und Serien im Hintergrund holen, damit auch ihre Kategorien am Handy stehen
-            try { if (!Data.moviesLoaded) Data.loadMovies().then(null, function () { /* egal */ }); if (!Data.seriesLoaded) Data.loadSeries().then(null, function () { /* egal */ }); } catch (e) { /* egal */ }
+            // – nacheinander (wenig Arbeitsspeicher) und gar nicht, wenn das Gerät eben erst wegen Speichermangel abgestürzt ist
+            try {
+                if (!safeMode()) {
+                    var ser = function () { if (!Data.seriesLoaded) Data.loadSeries().then(null, function () { /* egal */ }); };
+                    if (!Data.moviesLoaded) Data.loadMovies().then(ser, ser); else ser();
+                }
+            } catch (e) { /* egal */ }
             var b = [{ label: T("Schließen"), primary: true }];
             b.push({ label: T("Gemerkte Handys"), action: function () { setTimeout(function () { self.phones(); }, 0); } });
             Modal.open(T("Am Handy bearbeiten"), this.phoneSelf() ? T("Scanne den Code mit einem anderen Handy oder Tablet. Dort bearbeitest du dann, was hier in der App steht.") : T("Scanne den Code mit der Kamera. Dann ordnest du am Handy, was hier am Fernseher steht."), b, { cls: 'mb-handy', icon: 'phone' });
