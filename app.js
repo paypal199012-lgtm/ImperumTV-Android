@@ -3289,16 +3289,24 @@
             if (this.applying) return;
             clearTimeout(this.timer);
             this.timer = setTimeout(function () { self.sync(); }, 4000);
+            // Uhrzeit gleich festhalten, auch ohne Internet: sonst gälte eine alte Änderung beim nächsten Abgleich als die neueste
+            clearTimeout(this.markT);
+            this.markT = setTimeout(function () { self.mark(); }, 300);
+        },
+        mark: function () {
+            if (Profiles.curId() !== 'p0' || !Array.isArray(this.meta().last)) return;
+            this.local();
+            var m = this.meta(); m.todo = (m.todo || 0) + 1; Storage.set('prefMeta', m);
         },
         sync: function (tries) {
             var self = this;
             if (!StateSync.ok() || this.busy || Nav.top() instanceof PlayerScreen) return;
             this.busy = true; this.lastAt = Date.now();
-            var acc = Resume.accKey(), m = this.meta(), have = typeof m.rev[acc] === 'number' ? m.rev[acc] : -1;
-            var last = Array.isArray(m.last) ? m.last.slice().sort().join('\u0001') : null, dirty = last === null || last !== this.keys().sort().join('\u0001');
+            var acc = Resume.accKey(), m = this.meta(), todo = m.todo || 0, have = typeof m.rev[acc] === 'number' ? m.rev[acc] : -1;
+            var last = Array.isArray(m.last) ? m.last.slice().sort().join('\u0001') : null, dirty = last === null || todo > 0 || last !== this.keys().sort().join('\u0001');
             var base = { p_mac: Device.mac, p_key: Device.key, p_acc: FavSync.acc(), p_kind: 'prefs' };
             function done() { self.busy = false; }
-            function rev(r) { var x = self.meta(); x.rev[acc] = r || 0; Storage.set('prefMeta', x); }
+            function rev(r) { var x = self.meta(); x.rev[acc] = r || 0; if (r >= 0 && (x.todo || 0) === todo) delete x.todo; Storage.set('prefMeta', x); }
             Remote.rpc('sync_get', { p_mac: base.p_mac, p_key: base.p_key, p_acc: base.p_acc, p_kind: 'prefs', p_have: have }).then(function (r) {
                 if (!r || r.ok === false || Resume.accKey() !== acc) { done(); return; }
                 if (r.same && !dirty) { done(); return; }
@@ -3311,7 +3319,7 @@
                 M.keys.forEach(function (k) { if (k.charAt(0) === 's') { var id = k.slice(2); M.nm[id] = L.nm[id] || R.nm[id] || ''; } });
                 if (self.apply(M)) { toast(T("Ausgeblendetes von deinem anderen Gerät übernommen"), 3500); StateSync.refresh(); }
                 var same = r.data && M.keys.slice().sort().join('\u0001') === R.keys.slice().sort().join('\u0001') && JSON.stringify(M.del) === JSON.stringify(R.del);
-                if (same || (!M.keys.length && !Object.keys(M.del).length)) { rev(r.rev); done(); return; }
+                if (same || (!M.keys.length && !Object.keys(M.del).length)) { rev(r.rev || 0); done(); return; }
                 rev(-1);                                               // klappt das Hochladen nicht, beim nächsten Mal wieder ganz vergleichen
                 return Remote.rpc('sync_put', { p_mac: base.p_mac, p_key: base.p_key, p_acc: base.p_acc, p_kind: 'prefs', p_data: M, p_rev: r.rev || 0 }).then(function (w) {
                     done();
@@ -24760,8 +24768,10 @@
             bar.addEventListener('pointercancel', cancel);
             bar.addEventListener('lostpointercapture', cancel);         // Kontakt verloren ohne Loslassen
         } else {
-            bar.addEventListener('mousedown', down); bar.addEventListener('mousemove', move);
-            document.addEventListener('mouseup', function (ev) { if (g) up(ev); });   // auch außerhalb der Leiste losgelassen
+            // Loslassen auch außerhalb der Leiste – nur während der Geste, sonst bliebe jede alte Leiste im Speicher
+            var docUp = function (ev) { document.removeEventListener('mouseup', docUp); if (g) up(ev); };
+            bar.addEventListener('mousedown', function (ev) { document.removeEventListener('mouseup', docUp); document.addEventListener('mouseup', docUp); down(ev); });
+            bar.addEventListener('mousemove', move);
             bar.addEventListener('touchstart', down); bar.addEventListener('touchmove', move); bar.addEventListener('touchend', up);
             bar.addEventListener('touchcancel', cancel);
         }
