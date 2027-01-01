@@ -23,7 +23,7 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
     val available = true
 
     private var lib: LibVLC? = null
-    private var libLevel = false
+    private var libLevel = -1
     private var mp: MediaPlayer? = null
     private var layout: VLCVideoLayout? = null
     private var attached = false
@@ -74,8 +74,8 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
     private fun player(): MediaPlayer {
         mp?.let { return it }
         // „Gleiche Lautstärke“ umgestellt: VLC übernimmt Filter nur beim Anlegen – also neu anlegen
-        if (lib != null && libLevel != Level.on) { try { lib?.release() } catch (e: Throwable) { }; lib = null }
-        libLevel = Level.on
+        if (lib != null && libLevel != Level.mode) { try { lib?.release() } catch (e: Throwable) { }; lib = null }
+        libLevel = Level.mode
         val options = arrayListOf(
             "--http-reconnect",
             "--network-caching=$cacheMs",
@@ -85,8 +85,9 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
         // VLC kann nicht messen wie der eingebaute Player: hier macht ein Kompressor Lautes leiser und hebt alles etwas an
         if (Level.on) options.addAll(listOf(
             "--audio-filter=compressor",
-            "--compressor-rms-peak=0.0", "--compressor-attack=60.0", "--compressor-release=800.0",
-            "--compressor-threshold=-30.0", "--compressor-ratio=10.0", "--compressor-knee=6.0", "--compressor-makeup-gain=11.0"
+            "--compressor-rms-peak=0.0", "--compressor-attack=60.0", "--compressor-release=800.0", "--compressor-threshold=-30.0",
+            "--compressor-ratio=" + (if (Level.mode == 2) "20.0" else "10.0"), "--compressor-knee=" + (if (Level.mode == 2) "2.0" else "6.0"),
+            "--compressor-makeup-gain=" + (if (Level.mode == 2) "12.0" else "11.0")
         ))
         val l = lib ?: LibVLC(ctx, options).also { lib = it }
         val p = MediaPlayer(l)
@@ -173,7 +174,7 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
     }
 
     fun open(u: String, isLive: Boolean, bufferMode: String, startSec: Double = 0.0) {
-        if (mp != null && libLevel != Level.on) stop()          // „Gleiche Lautstärke“ umgestellt: Player freigeben, player() legt ihn neu an
+        if (mp != null && libLevel != Level.mode) stop()          // „Gleiche Lautstärke“ umgestellt: Player freigeben, player() legt ihn neu an
         url = u
         live = isLive
         session++

@@ -9,8 +9,10 @@ import java.nio.ByteOrder
 
 /** „Gleiche Lautstärke“ für den eingebauten Player: Einstellung, Gedächtnis je Sender und der Baustein in der Tonkette */
 object Level {
-    @Volatile var on = true
+    /** 0 = aus · 1 = nur Sender und Filme untereinander · 2 = immer gleich, auch leise Stimmen und laute Szenen */
+    @Volatile var mode = 2
         private set
+    val on: Boolean get() = mode > 0
     private var app: Context? = null
     private const val KEEP = 400
     /** Sender (nur ein Zahlenwert aus der Adresse, nie die Adresse selbst) → zuletzt nötige Verstärkung in dB */
@@ -24,7 +26,7 @@ object Level {
         if (app != null) return
         app = c.applicationContext
         val p = prefs(c)
-        on = p.getBoolean("level", true)
+        mode = p.getInt("levelMode", if (p.getBoolean("level", true)) 2 else 0).coerceIn(0, 2)   // in 1.0.454 gab es nur an/aus
         try {
             (p.getString("levelMem", "") ?: "").split(';').forEach { e ->
                 val x = e.split('='); val v = x.getOrNull(1)?.toFloatOrNull()
@@ -33,9 +35,9 @@ object Level {
         } catch (e: Throwable) { memory.clear() }
     }
 
-    fun set(v: Boolean) {
-        on = v
-        app?.let { prefs(it).edit().putBoolean("level", v).apply() }
+    fun set(m: Int) {
+        mode = m.coerceIn(0, 2)
+        app?.let { prefs(it).edit().putInt("levelMode", mode).putBoolean("level", mode > 0).apply() }
     }
 
     fun key(url: String): String = Integer.toHexString(url.hashCode())
@@ -95,9 +97,10 @@ class LevelProcessor : BaseAudioProcessor() {
         val ch = inputAudioFormat.channelCount
         if (buf.size < n) buf = ShortArray(n)
         inputBuffer.order(ByteOrder.nativeOrder()).asShortBuffer().get(buf, 0, n)
-        core.on = Level.on
+        val m = Level.mode
+        core.on = m > 0; core.even = m == 2
         try { core.process(buf, n / ch) } catch (e: Throwable) { /* lieber unverändert als stumm */ }
-        gainNow = core.gain; measured = core.blocks > 30
+        gainNow = core.gainNow; measured = core.blocks > 30
         out.order(ByteOrder.nativeOrder()).asShortBuffer().put(buf, 0, n)
         out.position(size)
         out.flip()

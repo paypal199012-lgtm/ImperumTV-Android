@@ -21,6 +21,8 @@ class LevelCore {
         const val MAX_UP = 12.0             // höchstens so viel lauter (dB)
         const val MAX_DOWN = -16.0          // höchstens so viel leiser (dB)
         private const val SILENCE = -55.0   // darunter zählt es als Stille: nichts ändern (sonst käme Rauschen hoch)
+        private const val QUIET = -60.0     // leiser als das ist Grundrauschen: nicht weiter anheben
+        private const val PEAK_OVER = 1.5   // Sprache liegt in ihren lauten Silben so viel über dem Mittel
         private const val CEIL = 0.89f      // −1 dB: lauter wird keine Spitze
         private const val MINI = 48         // Länge eines Stückchens für die Spitzenbremse (1 ms)
     }
@@ -52,11 +54,19 @@ class LevelCore {
     private var gs = FloatArray(0)
 
     @Volatile var on = true
+    /** „Immer gleich“: auch leise Stimmen hoch und laute Szenen herunter – nicht nur Sender untereinander angleichen */
+    @Volatile var even = true
+    private var fastLen = 0; private var fastN = 0; private var fastSum = 0.0
+    private var env = -120.0                // wie laut gesprochen wird (folgt schnell nach oben, langsam nach unten)
+    private var hold = 0                    // Sprechpause: so lange nichts anheben (sonst rauscht es zwischen den Wörtern)
+    private var smooth = 0.0
+    private var evenDb = 0.0                // Verstärkung in dieser Stufe
     /** Film/Folge: viel träger, damit leise Szenen leise bleiben dürfen */
     @Volatile var film = false
 
     val loudness: Double get() = if (n == 0) Double.NaN else lufs(energy)
     val gain: Double get() = gainDb
+    val gainNow: Double get() = if (even) evenDb else gainDb
     val blocks: Int get() = n
 
     private fun lufs(e: Double): Double = if (e <= 1e-12) -120.0 else -0.691 + 10 * log10(e)
@@ -79,6 +89,7 @@ class LevelCore {
         val k1 = tan(PI * f1 / rate); val d = 1 + k1 / q1 + k1 * k1
         c1 = 2 * (k1 * k1 - 1) / d; c2 = (1 - k1 / q1 + k1 * k1) / d
         blockLen = max(1, rate / 10); blockN = 0; blockSum = 0.0
+        fastLen = max(1, rate / 50); fastN = 0; fastSum = 0.0; env = -120.0; smooth = 0.0; hold = 0
         limit = 1f
     }
 
@@ -90,7 +101,8 @@ class LevelCore {
             // gemerkter Wert zählt wie 2 Sekunden Messung: fängt richtig an und lernt trotzdem schnell um
             energy = 10.0.pow((TARGET - gainDb + 0.691) / 10); n = 20
         } else gainDb = min(0.0, gainDb)                   // unbekannt: nie mit einer Anhebung vom vorigen Sender starten
-        applied = if (on) lin(gainDb) else 1f
+        fastN = 0; fastSum = 0.0; env = -120.0; smooth = 0.0; hold = 0; evenDb = gainDb
+        applied = if (on) lin(gainNow) else 1f
         node = applied
     }
 
@@ -126,6 +138,21 @@ class LevelCore {
         gainDb += (want - gainDb).coerceIn(-down, up)
     }
 
+    /** Ein Stück von 20 ms ist gemessen (Stufe „Immer gleich“) */
+    private fun fast(e: Double) {
+        // wie das Ohr: über etwa eine Viertelsekunde gemittelt; ein plötzlicher Knall wird trotzdem sofort bemerkt
+        smooth += (e - smooth) * 0.08
+        val now = lufs(e)
+        val l = max(lufs(smooth), now - 9)
+        if (l > env) { env = l; hold = 20 }
+        else if (now > QUIET) { if (hold > 0) hold-- else env = max(l, env - 0.45) }           // nach 0,4 s: 22 dB je Sekunde nach unten
+        // Grundlage ist die Lautstärke des Senders, dazu kommt, was gerade zu leise oder zu laut ist
+        val base = TARGET + PEAK_OVER
+        val want = (gainDb + (base - (env + gainDb)) * 0.9).coerceIn(MAX_DOWN - 8, 24.0)
+        val goal = if (env < QUIET) gainDb else want
+        evenDb += (goal - evenDb).coerceIn(-3.0, 0.5)                                         // je 20 ms: schnell leiser, sanfter lauter
+    }
+
     /** data: 16-Bit-Werte, Kanäle verschachtelt; wird an Ort und Stelle geändert */
     fun process(data: ShortArray, frames: Int) {
         if (ch == 0 || frames <= 0) return
@@ -148,13 +175,14 @@ class LevelCore {
                     s += w * v * v
                 }
             }
-            blockSum += s
+            blockSum += s; fastSum += s
             p += ch
+            if (++fastN >= fastLen) { fast(fastSum / fastN); fastN = 0; fastSum = 0.0 }
             if (++blockN >= blockLen) { block(blockSum / blockN); blockN = 0; blockSum = 0.0 }
         }
         // sehr kleine Reste auf null (sonst rechnen manche Prozessoren bei Stille langsam)
         for (i in z.indices) if (abs(z[i]) < 1e-20) z[i] = 0.0
-        val g = if (on) lin(gainDb) else 1f
+        val g = if (on) lin(gainNow) else 1f
         val g0 = applied
         applied = g
         if (g == 1f && g0 == 1f && limit == 1f && !loudPeak(data, frames * ch)) return

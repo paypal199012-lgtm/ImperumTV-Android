@@ -2611,7 +2611,14 @@ class MainActivity : Activity() {
 
         /** „Gleiche Lautstärke“ (alle Sender und Filme etwa gleich laut) – gilt sofort, VLC übernimmt es beim nächsten Öffnen */
         @JavascriptInterface
-        fun setLevel(on: Boolean) { Level.set(on) }
+        fun setLevel(on: Boolean) { Level.set(if (on) 2 else 0) }
+
+        /** 0 = aus · 1 = Sender untereinander · 2 = immer gleich (auch leise Stimmen) */
+        @JavascriptInterface
+        fun setLevelMode(mode: Int) { Level.set(mode) }
+
+        @JavascriptInterface
+        fun getLevelMode(): Int = Level.mode
 
         @JavascriptInterface
         fun getLevel(): Boolean = Level.on
