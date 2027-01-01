@@ -479,6 +479,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Level.init(this)
         if (intent?.getBooleanExtra(ChatPush.EXTRA_OPEN_CHAT, false) == true) { openChatPending = true; intent.removeExtra(ChatPush.EXTRA_OPEN_CHAT) }
         refreshLauncherTileAfterUpdate()
         // Absturz-Bericht: Fehler merken und beim nächsten Start anzeigen (zum Abfotografieren)
@@ -570,6 +571,9 @@ class MainActivity : Activity() {
     private fun playItem(): MediaItem =
         if (SyncTap.active && currentIsLive && ptsProbe) MediaItem.fromUri(SyncTap.uri()) else MediaItem.fromUri(currentUrl)
 
+    /** „Gleiche Lautstärke“ im jetzigen Player */
+    private var level: LevelProcessor? = null
+
     /** Player bauen (beim Start und wenn der Puffer in den Einstellungen geändert wird) */
     private fun createPlayer(http: DefaultHttpDataSource.Factory, bufferMode: String? = null): ExoPlayer {
         // Ton, den das Gerät selbst nicht kann (MP2 vieler TV-Sender, Dolby, DTS …): FFmpeg springt ein, falls eingebaut.
@@ -577,6 +581,8 @@ class MainActivity : Activity() {
         // Ton immer selbst entschlüsseln und als PCM ausgeben: kein „Durchreichen“ von Dolby an den Fernseher
         // (kann der Fernseher das Format nicht, bleibt es sonst stumm – ohne Fehlermeldung).
         // Decoder des Geräts zuerst; FFmpeg nur für Ton, den das Gerät nicht kann (MP2, DTS …).
+        val lp = LevelProcessor()
+        level = lp
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? {
                 @Suppress("DEPRECATION")
@@ -584,6 +590,7 @@ class MainActivity : Activity() {
                     .setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(lp))          // „Gleiche Lautstärke“
                     .build()
             }
         }
@@ -2602,6 +2609,20 @@ class MainActivity : Activity() {
             (mi.totalMem / (1024 * 1024)).toInt()
         } catch (e: Throwable) { 0 }
 
+        /** „Gleiche Lautstärke“ (alle Sender und Filme etwa gleich laut) – gilt sofort, VLC übernimmt es beim nächsten Öffnen */
+        @JavascriptInterface
+        fun setLevel(on: Boolean) { Level.set(on) }
+
+        @JavascriptInterface
+        fun getLevel(): Boolean = Level.on
+
+        /** Was gerade angepasst wird: dB (+ lauter, − leiser) oder leer, wenn noch nichts gemessen ist oder VLC spielt */
+        @JavascriptInterface
+        fun levelInfo(): String {
+            val l = level
+            return if (!Level.on || useVlc || l == null || !l.measured) "" else String.format(java.util.Locale.US, "%.1f", l.gainNow)
+        }
+
         @JavascriptInterface
         fun getBuffer(): String =
             getSharedPreferences("imptv_native", Context.MODE_PRIVATE).getString("buffer", "normal") ?: "normal"
@@ -2684,6 +2705,7 @@ class MainActivity : Activity() {
                 vlc.stop()
                 placeVideo(x, y, w, h)
                 player.setPlaybackSpeed(1f)
+                level?.next(url, !currentIsLive)
                 // Gemeinsam schauen (Test): Live-Sender über den eigenen Vorrat, damit das Gerät an jede Stelle springen kann
                 if (currentIsLive && ptsProbe && !url.contains(".m3u8")) player.setMediaItem(MediaItem.fromUri(SyncTap.start(url, httpFactory)))
                 else { SyncTap.stop(); player.setMediaItem(MediaItem.fromUri(url)) }

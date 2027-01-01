@@ -23,6 +23,7 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
     val available = true
 
     private var lib: LibVLC? = null
+    private var libLevel = false
     private var mp: MediaPlayer? = null
     private var layout: VLCVideoLayout? = null
     private var attached = false
@@ -72,12 +73,21 @@ class VlcEngine(private val ctx: Context, private val emit: (String, Any?) -> Un
 
     private fun player(): MediaPlayer {
         mp?.let { return it }
+        // „Gleiche Lautstärke“ umgestellt: VLC übernimmt Filter nur beim Anlegen – also neu anlegen
+        if (lib != null && libLevel != Level.on) { try { lib?.release() } catch (e: Throwable) { }; lib = null }
+        libLevel = Level.on
         val options = arrayListOf(
             "--http-reconnect",
             "--network-caching=$cacheMs",
             "--audio-time-stretch",
             "--avcodec-skiploopfilter=1"
         )
+        // VLC kann nicht messen wie der eingebaute Player: hier macht ein Kompressor Lautes leiser und hebt alles etwas an
+        if (Level.on) options.addAll(listOf(
+            "--audio-filter=compressor",
+            "--compressor-rms-peak=0.0", "--compressor-attack=60.0", "--compressor-release=800.0",
+            "--compressor-threshold=-28.0", "--compressor-ratio=6.0", "--compressor-knee=6.0", "--compressor-makeup-gain=8.0"
+        ))
         val l = lib ?: LibVLC(ctx, options).also { lib = it }
         val p = MediaPlayer(l)
         p.setEventListener { e -> onEvent(e) }

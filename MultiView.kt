@@ -37,7 +37,7 @@ class MultiView(
     /** Ereignis an die Oberfläche: {"i":0,"ev":"ready","info":""} */
     private val send: (String) -> Unit
 ) {
-    private class Slot(val player: ExoPlayer, val view: PlayerView) { var url = "" }
+    private class Slot(val player: ExoPlayer, val view: PlayerView, val level: LevelProcessor) { var url = "" }
 
     private val slots = arrayOfNulls<Slot>(4)
     private var audio = 0
@@ -51,7 +51,15 @@ class MultiView(
     private fun slot(i: Int): Slot {
         slots[i]?.let { return it }
         // Gerät zuerst, klappt der Decoder nicht (z. B. alle Hardware-Decoder belegt): nächsten nehmen
-        val renderers = DefaultRenderersFactory(ctx)
+        val lp = LevelProcessor()
+        val renderers = object : DefaultRenderersFactory(ctx) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? =
+                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(lp))          // „Gleiche Lautstärke“
+                    .build()
+        }
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         // Kleiner Vorrat je Fenster (4 Sender gleichzeitig brauchen sonst zu viel Speicher)
@@ -97,7 +105,7 @@ class MultiView(
                 event(i, "error", error.errorCodeName)
             }
         })
-        val s = Slot(p, v)
+        val s = Slot(p, v, lp)
         slots[i] = s
         return s
     }
@@ -118,6 +126,7 @@ class MultiView(
         place(s.view, x, y, w, h)
         s.url = url
         s.player.volume = if (i == audio) 1f else 0f
+        s.level.next(url, false)
         s.player.setMediaItem(MediaItem.fromUri(url))
         s.player.prepare()
         s.player.playWhenReady = true
