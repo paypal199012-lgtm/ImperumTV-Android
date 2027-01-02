@@ -14131,6 +14131,9 @@
         act('lv-cu', T("↺  Verpasst?"), false, function () { var ch = target(); if (ch && ch.arch) Nav.push(new CatchupScreen(ch)); });
         this.cuBtn = acts.querySelector('[data-key="lv-cu"]');
         if (this.cuBtn) this.cuBtn.classList.add('hidden');
+        // Fernseher: Knöpfe direkt unter dem Bild, darunter das Programm des Senders als Liste. Handy/Tablet: wie bisher drei Kästen
+        this.abend = !fingerUi();
+        if (this.abend) { this.nextBox.classList.add('lv-tag'); acts.classList.add('hoch'); }
         info.appendChild(acts);
         columns.appendChild(info);
         root.appendChild(columns);
@@ -14145,6 +14148,7 @@
             this.previewBox.style.width = iw + 'px'; this.previewBox.style.height = ph + 'px';
             this.nextBox.style.width = iw + 'px'; this.nextBox.style.top = (ph + 28) + 'px';
             acts.style.top = (ph + 128) + 'px';
+            if (this.abend) { acts.style.top = (ph + 28) + 'px'; this.nextBox.style.top = (ph + 106) + 'px'; }
         }
         // Hintergrund sofort legen (sonst blitzt beim Öffnen kurz Schwarz durch), danach zur Sicherheit noch einmal
         // Fenster tief in der Liste: Platz der nicht gebauten Zeilen genau setzen und den gemerkten Sender ins Bild holen
@@ -14474,7 +14478,10 @@
         var nb = this.nextBox;
         if (!nb) return;
         nb.innerHTML = '';
+        clearTimeout(this._tagT);
         var next = list.filter(function (e) { return e !== cur; }).slice(0, 3);
+        if (this.abend && (cur || next.length)) { this.renderTag(ch, epg, list, cur, now, nt.name); return; }
+        nb.classList.remove('voll');
         if (!next.length) { nb.appendChild(h('div', 'lv-nx empty', list.length || cur ? T("Danach: kein weiteres Programm") : T("Kein Programm verfügbar"))); return; }
         next.forEach(function (e) {
             var c = h('div', 'lv-nx');
@@ -14482,6 +14489,24 @@
             c.appendChild(h('span', null, e.title));
             nb.appendChild(c);
         });
+    };
+    /** Programm des Senders unter dem Bild: laufende Sendung und was danach kommt (so viele Zeilen, wie Platz ist) */
+    LiveScreen.prototype.renderTag = function (ch, epg, list, cur, now, name) {
+        var self = this, nb = this.nextBox, free = nb.parentNode ? nb.parentNode.clientHeight - nb.offsetTop - 14 : 0;
+        var rows = Math.max(1, Math.min(6, Math.floor((free - 58) / 54)));
+        nb.classList.add('voll');
+        nb.appendChild(h('div', 'lt-k', Tf("{0} · Programm", [name])));
+        list.slice(0, rows).forEach(function (e) {
+            var r = h('div', 'lt-z' + (e === cur ? ' an' : ''));
+            r.appendChild(h('b', null, e.start ? fmtClock(new Date(e.start)) : ''));
+            r.appendChild(h('span', null, e.title));
+            if (e === cur && e.end > now) r.appendChild(h('i', null, Tf("noch {0} Min", [Math.max(1, Math.ceil((e.end - now) / 60000))])));
+            nb.appendChild(r);
+        });
+        // Jede Minute nachziehen: Restzeit, Balken und die nächste Sendung, sobald eine zu Ende ist
+        this._tagT = setTimeout(function () {
+            if (Nav.top() === self && self.nextBox === nb && nb.parentNode) self.renderInfo(ch, epg);
+        }, 60000);
     };
     LiveScreen.prototype.openFullscreen = function (index) {
         Player.on({});
@@ -14570,6 +14595,7 @@
         // wartende Programm-Abfragen („Jetzt läuft“) beenden – nach dem Verlassen nichts mehr beim Gerät abfragen
         this.nowGen = (this.nowGen || 0) + 1;
         clearTimeout(this._nowT); clearTimeout(this._nowLaterT); this._nowT = this._nowLaterT = null;
+        clearTimeout(this._tagT);
         if (this.moving) { this.moving = null; document.body.classList.remove('fav-moving'); }
         Player.on({});
         if (this.handoff) this.handoff = false;        // Vollbild übernimmt den laufenden Sender
