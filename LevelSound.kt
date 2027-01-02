@@ -10,7 +10,7 @@ import java.nio.ByteOrder
 /** „Gleiche Lautstärke“ für den eingebauten Player: Einstellung, Gedächtnis je Sender und der Baustein in der Tonkette */
 object Level {
     /** 0 = aus · 1 = nur Sender und Filme untereinander · 2 = immer gleich, auch leise Stimmen und laute Szenen */
-    @Volatile var mode = 2
+    @Volatile var mode = 0
         private set
     val on: Boolean get() = mode > 0
     private var app: Context? = null
@@ -26,7 +26,7 @@ object Level {
         if (app != null) return
         app = c.applicationContext
         val p = prefs(c)
-        mode = p.getInt("levelMode", if (p.getBoolean("level", true)) 2 else 0).coerceIn(0, 2)   // in 1.0.454 gab es nur an/aus
+        mode = p.getInt("levelMode", 0).coerceIn(0, 2)                          // Voreinstellung: aus
         try {
             (p.getString("levelMem", "") ?: "").split(';').forEach { e ->
                 val x = e.split('='); val v = x.getOrNull(1)?.toFloatOrNull()
