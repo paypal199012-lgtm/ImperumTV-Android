@@ -10655,13 +10655,18 @@
      *  - beim Start mit der Lade-Animation: die gespeicherten Listen sind sofort da, neu geholt wird dabei wirklich. Nach höchstens
      *    5 Sekunden (oder mit OK) geht es zur Startseite, der Rest lädt still im Hintergrund weiter.
      *  - beim Wieder-Öffnen ganz still (ListAuto).
-     * Höchstens alle 10 Minuten, sehr große Listen nur einmal am Tag (beim Neuladen liegt kurz alles doppelt im Speicher).
+     * Beim Start immer, beim Wieder-Öffnen höchstens alle 10 Minuten, für den Gerätespeicher sehr große Listen nur einmal am Tag (beim Neuladen liegt kurz vieles doppelt im Speicher).
      * Stürzt die Oberfläche dabei ab, macht dieses Gerät einen Tag Pause.
      */
     var AutoFresh = {
         OPEN: 10 * 60000, DAY: 20 * 3600000, CAP: 4300, seq: 0,
-        big: function (c, m, s) { return c > 40000 || m > 60000 || s > 40000; },
-        due: function (c, m, s) {
+        /** Zu groß für den Speicher dieses Geräts? Nur dann einmal am Tag: bis 1,4 GB ab 70.000 Einträgen, bis 2,2 GB ab 150.000, darüber nie */
+        big: function (c, m, s) {
+            var n = Math.max(0, c) + Math.max(0, m) + Math.max(0, s), ram = Lite.mem() || 1000;
+            return ram < 1400 ? n > 70000 : ram < 2200 ? n > 150000 : false;
+        },
+        /** start = App wird gerade gestartet: immer neu holen (nur nicht, wenn es vor weniger als 1 Minute war, z. B. Neustart nach einem Update) */
+        due: function (c, m, s, start) {
             try {
                 var now = Date.now(), at = +Storage.rawGet('afRun', 0) || 0, pause = +Storage.rawGet('afPause', 0) || 0;
                 // letzter Lauf wurde nicht fertig UND danach ist die Oberfläche abgestürzt: einen Tag nicht von selbst
@@ -10671,7 +10676,7 @@
                 }
                 if (pause > now && pause < now + 25 * 3600000) return false;
                 var age = now - (+Storage.get('listFreshAt', 0) || 0);
-                return age < 0 || age >= (this.big(c, m, s) ? this.DAY : this.OPEN);
+                return age < 0 || age >= (this.big(c, m, s) ? this.DAY : start ? 60000 : this.OPEN);
             } catch (e) { return false; }
         },
         /**
@@ -25659,7 +25664,7 @@
             early = null;
             OVpn.whenReady(function () {
                 ListCache.get(acc).then(function (c) {
-                    // Mit den gespeicherten Listen starten. Sind sie älter als 10 Minuten, holt die Lade-Animation dabei frische
+                    // Mit den gespeicherten Listen starten. Die Lade-Animation holt dabei frische
                     // (höchstens 5 Sekunden, der Rest still im Hintergrund); sonst nur kurz die gespeicherten Zahlen zeigen
                     if (c && !safeMode()) startCached(acc, c, null);
                     else normalStart(acc, pending);
@@ -25697,7 +25702,7 @@
                 Updater.autoCheck();
                 DevCheck.firstRun();
             };
-            var auto = AutoFresh.due(zahl.live, zahl.movies, zahl.series);
+            var auto = AutoFresh.due(zahl.live, zahl.movies, zahl.series, true);
             if (auto) AutoFresh.start(acc, zahl, weiter);
             else Sync.quick(T("ImperumTV wird gestartet …"), zahl.live, zahl.movies, zahl.series, weiter);
             // Alte Speicherart (alles in einer großen Datei): einmal in der neuen, schnelleren Art speichern
