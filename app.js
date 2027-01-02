@@ -511,6 +511,7 @@
         var before = Storage.get(key, null);
         var finished = false, left = 2, mvOk = true, srOk = true;
         function fresh(now, old) { return before && old > 0 && now > old ? now - old : 0; }
+        AutoFresh.stop();
         Sync.show(title);
         Sync.card('live', 'load', 0, 0, T("Anmelden …"));
         (pending ? pending.then(function (r) { Data.applyLive(r); }) :
@@ -7592,31 +7593,6 @@
             }
         },
 
-        /** Im Hintergrund frisch laden und die Listen austauschen (Sender, dann Filme, dann Serien) */
-        refreshQuiet: function (acc, livePromise) {
-            var self = this, gen = this.gen;
-            return livePromise.then(function (r) {
-                if (gen !== self.gen) return;
-                self.status = r.status; self.expiry = r.expiry;
-                if (self.swapLive(r.list)) self.epgCache = {};
-                if (!Remote.gone) Storage.set('account', r.acc);     // gelöschte Liste nicht wieder merken
-                if (safeMode()) return;
-                return quietly(1500, 2500, 45000).then(function () {
-                    if (gen !== self.gen) return null;
-                    return Api.list('get_vod_streams', 'movie', Api.call('get_vod_categories'));
-                }).then(function (mv) {
-                    if (gen === self.gen && mv && mv.length) { try { Dups.carry(self.movies, mv); } catch (eC) { /* egal */ } self.movies = mv; self.moviesLoaded = true; }
-                }, function () { /* gespeicherte Filme bleiben */ }).then(function () {
-                    if (gen !== self.gen) return;
-                    return quietly(0, 2500, 45000).then(function () { return Api.list('get_series', 'series', Api.call('get_series_categories')); }).then(function (sr) {
-                        if (gen === self.gen && sr && sr.length) { try { Dups.carry(self.series, sr); } catch (eC) { /* egal */ } self.series = sr; self.seriesLoaded = true; }
-                    }, function () { /* gespeicherte Serien bleiben */ });
-                }).then(function () {
-                    if (gen === self.gen) { ListCache.saveSoon(acc); Storage.set('listFreshAt', Date.now()); }
-                });
-            });
-        },
-
         gen: 0, moviesPromise: null, seriesPromise: null,
         /**
          * Frische Filme/Serien einsetzen, die bis dahin aus dem Gerätespeicher kamen – nicht mitten im Stöbern
@@ -10675,6 +10651,126 @@
     };
 
     /**
+     * Inhalte von selbst aktualisieren (Live TV, Filme, Serien):
+     *  - beim Start mit der Lade-Animation: die gespeicherten Listen sind sofort da, neu geholt wird dabei wirklich. Nach höchstens
+     *    5 Sekunden (oder mit OK) geht es zur Startseite, der Rest lädt still im Hintergrund weiter.
+     *  - beim Wieder-Öffnen ganz still (ListAuto).
+     * Höchstens alle 10 Minuten, sehr große Listen nur einmal am Tag (beim Neuladen liegt kurz alles doppelt im Speicher).
+     * Stürzt die Oberfläche dabei ab, macht dieses Gerät einen Tag Pause.
+     */
+    var AutoFresh = {
+        OPEN: 10 * 60000, DAY: 20 * 3600000, CAP: 4300, seq: 0,
+        big: function (c, m, s) { return c > 40000 || m > 60000 || s > 40000; },
+        due: function (c, m, s) {
+            try {
+                var now = Date.now(), at = +Storage.rawGet('afRun', 0) || 0, pause = +Storage.rawGet('afPause', 0) || 0;
+                // letzter Lauf wurde nicht fertig UND danach ist die Oberfläche abgestürzt: einen Tag nicht von selbst
+                if (at) {
+                    var lc = 0; try { lc = AB && AB.lastCrash ? +AB.lastCrash() || 0 : 0; } catch (eL) { lc = 0; }
+                    if (lc > at) { Storage.rawSet('afPause', now + 24 * 3600000); Storage.rawSet('afRun', 0); return false; }
+                }
+                if (pause > now && pause < now + 25 * 3600000) return false;
+                var age = now - (+Storage.get('listFreshAt', 0) || 0);
+                return age < 0 || age >= (this.big(c, m, s) ? this.DAY : this.OPEN);
+            } catch (e) { return false; }
+        },
+        /**
+         * Alles neu holen, eins nach dem anderen. step(art, zustand, anzahl, neu) für die Karten;
+         * calm() = true: vor dem nächsten Schritt warten, bis kurz niemand drückt und nichts läuft.
+         */
+        work: function (acc, step, calm) {
+            var self = this, id = ++this.seq, gen = Data.gen;
+            function alive() { return id === self.seq && gen === Data.gen && !Remote.gone; }
+            function end(ok) {
+                if (id !== self.seq) return ok;
+                clearTimeout(self.guard);
+                Storage.rawSet('afRun', 0);
+                Fresh.set(false);
+                return ok;
+            }
+            function pause() { return calm() ? quietly(0, 2500, 45000) : Promise.resolve(); }
+            function vod(K, kind, a, b, art) {
+                if (!alive()) return null;
+                return pause().then(function () {
+                    if (!alive()) return null;
+                    step(art, 'load');
+                    return Api.list(a, kind, Api.call(b)).then(function (list) {
+                        // die gespeicherten werden gerade noch vom Gerät gelesen: erst die, dann tauschen
+                        return Promise.resolve(K === 'movies' ? Data.vodMv : Data.vodSe).then(function () {
+                            if (!alive()) return;
+                            if (!list || !list.length) { step(art, 'fail'); return; }
+                            var old = Data[K + 'Loaded'] ? Data[K].length : 0;
+                            if (old) Data.swapVod(K, list); else { Data[K] = list; Data[K + 'Loaded'] = true; }
+                            step(art, 'done', list.length, old && list.length > old ? list.length - old : 0);
+                        });
+                    }, function () { if (alive()) step(art, 'fail'); });      // gespeicherte bleiben
+                });
+            }
+            Storage.rawSet('afRun', Date.now());
+            Fresh.set(true);
+            clearTimeout(this.guard);
+            // Antwortet der Anbieter gar nicht: Anzeige „wird aktualisiert …“ nicht ewig stehen lassen
+            this.guard = setTimeout(function g() { if (watchingNow()) { self.guard = setTimeout(g, 60000); return; } self.stop(); }, 5 * 60000);
+            step('live', 'load');
+            return Data.fetchLive(acc, null).then(function (r) {
+                if (!alive()) return end(false);
+                var old = Data.channels.length;
+                Data.status = r.status; Data.expiry = r.expiry;
+                if (Data.swapLive(r.list)) Data.epgCache = {};
+                Storage.set('account', r.acc);
+                step('live', 'done', r.list.length, old && r.list.length > old ? r.list.length - old : 0);
+                return Promise.resolve(vod('movies', 'movie', 'get_vod_streams', 'get_vod_categories', 'movies')).then(function () {
+                    return vod('series', 'series', 'get_series', 'get_series_categories', 'series');
+                }).then(function () {
+                    if (!alive()) return end(false);
+                    Storage.set('listFreshAt', Date.now());
+                    // Speichern, sobald die neuen Filme/Serien eingesetzt sind (das wartet, solange man darin stöbert)
+                    (function save() { if (gen !== Data.gen) return; if (Data._pendmovies || Data._pendseries) { setTimeout(save, 3000); return; } ListCache.saveSoon(acc); })();
+                    return end(true);
+                });
+            }, function () { step('live', 'fail'); return end(false); });
+        },
+        /** Es wird von Hand aktualisiert oder eine andere Liste geladen: den stillen Lauf beenden (nie zwei gleichzeitig) */
+        stop: function () {
+            if (!this.seq) return;
+            this.seq++; clearTimeout(this.guard); ListAuto.busy = false;
+            Storage.rawSet('afRun', 0); Fresh.set(false);
+        },
+        /** Start mit Lade-Animation. saved = gespeicherte Zahlen { live, movies, series } (-1 = nicht gespeichert) */
+        start: function (acc, saved, then) {
+            var left = false, st = { live: 0, movies: 0, series: 0 }, t0 = Date.now(), cap = null;
+            function go(ms) {
+                if (left) return;
+                left = true; clearTimeout(cap);
+                if (!ms) { Sync.hide(); then(); return; }
+                if (st.live === 'fail') { Sync.finish(T("Keine Verbindung zum Anbieter – gespeicherte Listen werden angezeigt"), then, 1500); return; }
+                // Was noch nicht fertig ist: gespeicherte Zahl zeigen und dazu, dass es weiter lädt
+                ['live', 'movies', 'series'].forEach(function (k) {
+                    if (st[k] === 'done' || st[k] === 'fail') return;
+                    Sync.card(k, 'later', 0, 0, T("lädt im Hintergrund"));
+                    if (saved[k] > 0) Sync.cards[k].num.textContent = fmtNum(saved[k]);
+                });
+                Sync.finish(st.movies === 'done' && st.series === 'done' ? T("Alles aktuell") : T("Alles bereit"), then, 700);
+            }
+            Sync.show(T("ImperumTV wird gestartet …"));
+            Sync.allowSkip(function () { go(0); });
+            cap = setTimeout(function () { go(700); }, this.CAP);
+            return this.work(acc, function (k, state, n, fresh) {
+                st[k] = state;
+                if (left) return;
+                if (state === 'done' && saved[k] > 0) fresh = Math.max(0, n - saved[k]);      // gegen die gespeicherte Zahl (die Filme selbst sind evtl. noch nicht gelesen)
+                if (state === 'fail' && saved[k] > 0) { Sync.card(k, 'fail'); Sync.cards[k].num.textContent = fmtNum(saved[k]); }
+                else Sync.card(k, state, n, fresh);
+                if (k === 'live' && state === 'fail') go(1500);
+            }, function () { return left; }).then(function (ok) {
+                // Schnell fertig: die Karten trotzdem kurz stehen lassen, damit man sie lesen kann
+                if (!left && ok) setTimeout(function () { go(900); }, Math.max(0, 1200 - (Date.now() - t0)));
+                else if (!left && st.live !== 'fail') go(700);
+            });
+        }
+    };
+
+    /**
      * Neue Sender, Filme und Serien von selbst holen – still im Hintergrund wie beim Start, ohne Ladebildschirm:
      *  - jedes Mal, wenn die App wieder geöffnet wird (zuletzt vor mehr als 10 Minuten geholt),
      *  - und alle 4 Stunden, wenn sie lange durchläuft (Fire TV wird oft tagelang nicht neu gestartet).
@@ -10683,13 +10779,13 @@
     var ListAuto = {
         EVERY: 4 * 3600000, OPEN: 10 * 60000, busy: false, pending: false, on: false,
         run: function (why) {
-            // Aus (Wunsch des Betreibers): Listen nur noch über „Aktualisieren“ oben rechts neu holen – wie früher
-            if (!ListAuto.on) return false;
+            // Die 4-Stunden-Automatik bleibt aus (on); beim Wieder-Öffnen wird still aktualisiert
+            if (!ListAuto.on && why !== 'resume' && !this.pending) return false;
             try {
                 if (this.busy || Fresh.busy || !Api.acc || Api.acc.demo || window.__imHidden || Remote.gone) return false;
                 var age = Date.now() - (+Storage.get('listFreshAt', 0) || 0);
-                if (why === 'resume' && age >= this.OPEN) this.pending = true;
-                if (!(this.pending ? age >= this.OPEN : age >= this.EVERY)) { this.pending = false; return false; }
+                if (why === 'resume' && !safeMode() && AutoFresh.due(Data.channels.length, Data.movies.length, Data.series.length)) this.pending = true;
+                if (!(this.pending ? age >= this.OPEN : this.on && age >= this.EVERY)) { this.pending = false; return false; }
                 var top = Nav.top();
                 if (!top || top instanceof PlayerScreen || (typeof MultiViewScreen !== 'undefined' && top instanceof MultiViewScreen)) return false;
                 if (Modal.node || UpdateLock.on) return false;
@@ -10698,18 +10794,12 @@
                 if (why !== 'resume' && Date.now() - (Nav.userAt || 0) < (this.pending ? 8000 : 30000)) return false;
                 var acc = Api.acc, self = this;
                 this.busy = true; this.pending = false;
-                Fresh.set(true);
-                Data.refreshQuiet(acc, Data.fetchLive(acc, null)).then(function () {
+                AutoFresh.work(acc, function () { /* keine Karten */ }, function () { return true; }).then(function (ok) {
                     self.busy = false;
-                    Storage.set('listFreshAt', Date.now());
-                    Fresh.set(false);
+                    if (!ok) return;                                          // Anbieter nicht erreichbar: beim nächsten Öffnen wieder
                     whenQuiet(function () { Epg.sync(false); }, 6000, 3000, 60000);
                     whenQuiet(function () { NewEps.check(); }, 15000, 4000, 120000);
-                }, function () {
-                    self.busy = false;
-                    Storage.set('listFreshAt', Date.now() - self.EVERY + 30 * 60000);   // Anbieter nicht erreichbar: in 30 Min. wieder
-                    Fresh.set(false);
-                });
+                }, function () { self.busy = false; });
                 return true;
             } catch (e) { this.busy = false; return false; }
         }
@@ -25569,8 +25659,8 @@
             early = null;
             OVpn.whenReady(function () {
                 ListCache.get(acc).then(function (c) {
-                    // Wie früher: mit den gespeicherten Listen starten – neu geholt wird nur über „Aktualisieren“ oben rechts
-                    // (spart beim Start das Laden und Umrechnen von zehntausenden Einträgen – schneller und flüssiger)
+                    // Mit den gespeicherten Listen starten. Sind sie älter als 10 Minuten, holt die Lade-Animation dabei frische
+                    // (höchstens 5 Sekunden, der Rest still im Hintergrund); sonst nur kurz die gespeicherten Zahlen zeigen
                     if (c && !safeMode()) startCached(acc, c, null);
                     else normalStart(acc, pending);
                 }, function () { normalStart(acc, pending); });
@@ -25600,18 +25690,21 @@
         function startCached(acc, c, pending) {
             Data.useCache(acc, c);
             var vl = c.vodLater;
-            Sync.quick(T("ImperumTV wird gestartet …"), c.live.length, c.movies ? c.movies.length : vl && vl.mv >= 0 ? vl.mvN : -1,
-                c.series ? c.series.length : vl && vl.se >= 0 ? vl.seN : -1, function () {
+            var zahl = { live: c.live.length, movies: c.movies ? c.movies.length : vl && vl.mv >= 0 ? vl.mvN : -1, series: c.series ? c.series.length : vl && vl.se >= 0 ? vl.seN : -1 };
+            var weiter = function () {
                 if (Remote.gone) return;                 // Liste wurde inzwischen gelöscht: die Auswahl bleibt stehen
                 Nav.replace(new HomeScreen());
                 Updater.autoCheck();
                 DevCheck.firstRun();
-            });
+            };
+            var auto = AutoFresh.due(zahl.live, zahl.movies, zahl.series);
+            if (auto) AutoFresh.start(acc, zahl, weiter);
+            else Sync.quick(T("ImperumTV wird gestartet …"), zahl.live, zahl.movies, zahl.series, weiter);
             // Alte Speicherart (alles in einer großen Datei): einmal in der neuen, schnelleren Art speichern
             if (c.oldFormat) whenQuiet(function () { ListCache.saveSoon(acc); }, 20000, 5000, 180000);
-            // Sender/Filme/Serien NICHT im Hintergrund neu holen (nur per „Aktualisieren“); Programm und neue Folgen schon
-            whenQuiet(function () { Epg.sync(false); }, 6000, 3000, 60000);
-            whenQuiet(function () { NewEps.check(); }, 15000, 4000, 120000);
+            // Programm und neue Folgen erst, wenn kurz Ruhe ist (holt der Start gerade neue Listen: etwas später)
+            whenQuiet(function () { Epg.sync(false); }, auto ? 20000 : 6000, 3000, 60000);
+            whenQuiet(function () { NewEps.check(); }, auto ? 30000 : 15000, 4000, 120000);
             void pending;
         }
 
